@@ -45,6 +45,9 @@ final class RelayShowCmd implements Callable<Integer> {
         Out.line("REDIS_URL                 " + shown(s.redisUrl(), reveal));
         Out.line("UPSTASH_REDIS_REST_URL    " + shown(s.restUrl(), reveal));
         Out.line("UPSTASH_REDIS_REST_TOKEN  " + shown(s.restToken(), reveal));
+        Out.line("wormholeMailboxUrl        " + orDefault(s.wormholeMailboxUrl(), "public magic-wormhole mailbox"));
+        Out.line("wormholeTransitRelay      " + orDefault(s.wormholeTransitRelay(), "public magic-wormhole transit relay")
+                 + " ('off' = direct only)");
         Out.line("relayFileCapMb            " + RelayCap.mb(s) + " (largest file through the relay; cfucli relay cap <MB>, at most " + RelayCap.MAX_MB + ")");
         Out.line("");
         Out.line(configured(s)
@@ -59,6 +62,10 @@ final class RelayShowCmd implements Callable<Integer> {
     static String shown(String v, boolean reveal) {
         if (v == null || v.isBlank()) return "(not set)";
         return reveal ? v : "<set, " + v.length() + " chars>";
+    }
+
+    static String orDefault(String v, String fallback) {
+        return v == null || v.isBlank() ? "(default: " + fallback + ")" : v;
     }
 
     static boolean configured(Settings s) {
