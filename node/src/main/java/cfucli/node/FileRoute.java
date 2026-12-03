@@ -4,9 +4,8 @@ import module java.base;
 
 /** Which way a file travels, and why, in words a person reads.
  *  <p>
- *  One machine: the far end copies. A private link (LAN): straight across. A small file (under
- *  {@code largeFileThresholdBytes}) goes through the relay, where it is a handful of messages and
- *  nothing is quicker. Anything bigger tries, in order: magic-wormhole, the sender's Google Drive
+ *  One machine: the far end copies. A private link (LAN): straight across. Every other file, small or
+ *  large, tries in order (relay traffic counts against the relay quota, so it comes last): magic-wormhole, the sender's Google Drive
  *  (encrypted before upload), the shared exchange folder when both ends have one, and last the
  *  relay, only up to {@code relayFileCapMb}. A route that fails at run time falls through to the
  *  next; when none is left the person is told what was tried and why each failed.
@@ -43,8 +42,6 @@ public final class FileRoute {
     static FilePlan auto(String name, long size, RouteFacts f) {
         if (f.sameMachine()) return plan(size, "both ends are this machine, so nothing is transferred", SAME_MACHINE);
         if (f.directLink()) return plan(size, "over the direct link to the other machine - no relay, no size limit", DIRECT);
-        if (size <= f.threshold()) return plan(size, "through the relay - " + messages(size) + ", quicker than"
-                                                      + " setting up a wormhole for something this small", RELAY);
         var order = new ArrayList<String>();
         var skipped = new ArrayList<String>();
         if (f.wormhole()) order.add(WORMHOLE); else skipped.add("wormhole is switched off");

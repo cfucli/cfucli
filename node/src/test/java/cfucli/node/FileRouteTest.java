@@ -45,8 +45,8 @@ class FileRouteTest {
     }
 
     @Test
-    void smallFilesStillTakeTheRelayAndLanAndSameMachineWin() {
-        assertEquals(List.of(RELAY), choose(AUTO, "s.txt", 1000, facts()).candidates());
+    void smallFilesAlsoTryWormholeFirstAndLanAndSameMachineWin() {
+        assertEquals(List.of(WORMHOLE, DRIVE, RELAY), choose(AUTO, "s.txt", 1000, facts()).candidates());
         assertEquals(DIRECT, choose(AUTO, "a", 100 * MB, facts().directLink(true)).route());
         assertEquals(SAME_MACHINE, choose(AUTO, "a", 100 * MB, facts().sameMachine(true)).route());
     }
