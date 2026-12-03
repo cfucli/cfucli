@@ -2,7 +2,8 @@ package cfucli.relay;
 
 import module java.base;
 
-/** Native first, REST second, and it says which one it got and why the other was not used.
+/** Cloudflare first when a rendezvous resolves and answers, then native, then REST, and it says
+ *  which one it got and why the others were not used.
  *  A transport that silently degrades is the failure mode the originating project lost most time
  *  to, so the reason string is part of the result, not a log line nobody reads. */
 public final class TransportFactory {
@@ -61,6 +62,14 @@ public final class TransportFactory {
     public static TransportChoice open(Settings s) {
         var pref = TransportPreference.of(s.transportPreference());
         var notes = new ArrayList<String>();
+        if (pref == TransportPreference.AUTO || pref == TransportPreference.CLOUDFLARE_ONLY) {
+            var cf = cloudflare(s, notes);
+            if (cf != null) return cf;
+            if (pref == TransportPreference.CLOUDFLARE_ONLY) {
+                if (notes.isEmpty()) notes.add("no rendezvousUrl in " + SettingsStore.FILE + " and " + Rendezvous.CONFIG + " is not live");
+                throw new IllegalStateException("cloudflare transport required but unavailable - " + String.join("; ", notes));
+            }
+        }
         if (pref != TransportPreference.REST_ONLY && has(s.redisUrl())) {
             var t = (LettuceTransport) null;
             try {
@@ -93,6 +102,23 @@ public final class TransportFactory {
                     + "; REST also failed: " + rootMessage(e), e);
         }
         return new TransportChoice(rest, "Upstash REST over HTTPS", List.copyOf(notes));
+    }
+
+    /** Null when no address resolves - silently, so a machine with nothing deployed sees exactly
+     *  the notes it saw before the Cloudflare relay existed - or when the one that resolves does
+     *  not answer {@code /health}, which is noted. */
+    static TransportChoice cloudflare(Settings s, List<String> notes) {
+        var addr = Rendezvous.resolve(s);
+        if (addr.isEmpty()) return null;
+        var t = WorkerTransport.open(addr.get().url());
+        try {
+            t.ping();
+            return new TransportChoice(t, "Cloudflare relay at " + addr.get().url(), List.of("rendezvous from " + addr.get().source()));
+        } catch (RuntimeException e) {
+            t.close();
+            notes.add("cloudflare unavailable at " + addr.get().url() + " (" + addr.get().source() + "): " + rootMessage(e));
+            return null;
+        }
     }
 
     static boolean has(String s) {

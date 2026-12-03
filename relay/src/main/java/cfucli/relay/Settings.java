@@ -7,6 +7,7 @@ public final class Settings extends Settings_A {
     String redisUrl;
     String restUrl;
     String restToken;
+    String rendezvousUrl;
     String transportPreference = TransportPreference.AUTO.name();
     String defaultShell = Platform.defaultShell();
     Integer idleTimeoutMinutes = 15;

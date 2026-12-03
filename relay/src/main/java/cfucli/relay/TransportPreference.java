@@ -1,7 +1,7 @@
 package cfucli.relay;
 
 public enum TransportPreference {
-    AUTO, NATIVE_ONLY, REST_ONLY;
+    AUTO, NATIVE_ONLY, REST_ONLY, CLOUDFLARE_ONLY;
 
     public static TransportPreference of(String s) {
         if (s == null || s.isBlank()) return AUTO;

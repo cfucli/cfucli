@@ -15,6 +15,8 @@ public final class NodeService implements AutoCloseable {
     final RecordDb store;
     final Housekeeping housekeeping;
     final PresenceBeat presenceBeat;
+    final DirectoryLink directory;
+    final DirectoryVerbs dirVerbs;
 
     volatile TransportChoice transport, viewerTransport;
     volatile HostSession host;
@@ -30,6 +32,8 @@ public final class NodeService implements AutoCloseable {
         this.store = RecordDb.open(node);
         this.housekeeping = Housekeeping.start(this::sweep);
         this.presenceBeat = PresenceBeat.start(settings, node, this::relay);
+        this.directory = DirectoryLink.start(settings, node);
+        this.dirVerbs = new DirectoryVerbs(this, directory);
     }
 
     /** What the timer runs. Whatever is live here is excluded by name rather than by age, because a
@@ -114,12 +118,13 @@ public final class NodeService implements AutoCloseable {
             case "status" -> status(a);
             case "host" -> startHost(a);
             case "join" -> join(a);
-            case "available" -> setAvailable(a);
-            case "online" -> online();
-            case "request" -> request(a);
-            case "requests" -> pendingRequests();
-            case "approve" -> approve(a);
-            case "decline" -> decline(a);
+            case "available" -> directory.signedIn() ? dirVerbs.available(a) : setAvailable(a);
+            case "online" -> directory.signedIn() ? dirVerbs.online() : online();
+            case "request" -> directory.signedIn() ? dirVerbs.request(a) : request(a);
+            case "requests" -> directory.signedIn() ? dirVerbs.requests() : pendingRequests();
+            case "approve" -> directory.signedIn() ? dirVerbs.approve(a) : approve(a);
+            case "decline" -> directory.signedIn() ? dirVerbs.decline(a) : decline(a);
+            case "dir" -> dirVerbs.dir(a);
             case "keys" -> keys(a);
             case "exec" -> exec(a);
             case "wait" -> waitFor(a);
@@ -169,6 +174,12 @@ public final class NodeService implements AutoCloseable {
         n.put("pid", ProcessHandle.current().pid());
         n.put("store", store.location().toString());
         n.put("transport", transportName());
+        var acct = directory.account();
+        if (acct != null) {
+            n.put("signedInAs", acct.email());
+            n.put("directoryConnected", directory.connected());
+            if (directory.lastError() != null) n.put("directoryError", directory.lastError());
+        }
         var w = window;
         n.put("hasWindow", w != null);
         if (w != null) n.put("windowVisible", w.visible());
@@ -724,6 +735,11 @@ public final class NodeService implements AutoCloseable {
             presenceBeat.close();
         } catch (Throwable t) {
             System.err.println("[node] stopping the presence beat failed: " + t);
+        }
+        try {
+            directory.close();
+        } catch (Throwable t) {
+            System.err.println("[node] closing the directory link failed: " + t);
         }
         try {
             var v = viewer;

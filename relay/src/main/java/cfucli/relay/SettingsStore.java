@@ -2,6 +2,9 @@ package cfucli.relay;
 
 import module java.base;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
+import datapotter.datahelper.*;
+
+import static cfucli.relay.Settings_IR.*;
 
 /** Reads ~/cfucli/settings.toml. Credential keys are accepted under the names
  *  Upstash's own console uses, because that is what a person pastes, and under camelCase, because
@@ -45,36 +48,33 @@ public final class SettingsStore {
         }
     }
 
+    /** The credentials, written under the names Upstash's console uses; then the rest in this
+     *  order. Both lists are the on-disk layout, so a new field goes into one of them. */
+    static final Map<Field_I<Settings, ?>, String> CREDENTIALS = linked(
+            $redisUrl, "REDIS_URL", $restUrl, "UPSTASH_REDIS_REST_URL", $restToken, "UPSTASH_REDIS_REST_TOKEN");
+    static final List<Field_I<Settings, ?>> OTHER = List.of($rendezvousUrl, $transportPreference, $defaultShell,
+            $idleTimeoutMinutes, $maxSessionHours, $logRetentionDays, $recordOutput, $largeFileExchangeDir,
+            $largeFileThresholdBytes, $terminalFontSize, $appJar, $lanDirect, $identityName, $presenceAvailable);
+
+    /** A key absent from the file leaves the field at its default; a number that does not parse is
+     *  treated as absent rather than stopping the node. */
     public static Settings load() {
         var raw = readRaw();
         var s = new Settings();
-        s.redisUrl(str(raw, "redisUrl"));
-        s.restUrl(str(raw, "restUrl"));
-        s.restToken(str(raw, "restToken"));
-        var pref = str(raw, "transportPreference");
-        if (pref != null) s.transportPreference(pref);
-        var shell = str(raw, "defaultShell");
-        if (shell != null) s.defaultShell(shell);
-        var idle = num(raw, "idleTimeoutMinutes");
-        if (idle != null) s.idleTimeoutMinutes(idle.intValue());
-        var max = num(raw, "maxSessionHours");
-        if (max != null) s.maxSessionHours(max.intValue());
-        var keep = num(raw, "logRetentionDays");
-        if (keep != null) s.logRetentionDays(keep.intValue());
-        var rec = raw.get("recordoutput");
-        if (rec != null) s.recordOutput(Boolean.parseBoolean(String.valueOf(rec)));
-        s.largeFileExchangeDir(str(raw, "largeFileExchangeDir"));
-        var thr = num(raw, "largeFileThresholdBytes");
-        if (thr != null) s.largeFileThresholdBytes(thr.longValue());
-        var font = num(raw, "terminalFontSize");
-        if (font != null) s.terminalFontSize(font.doubleValue());
-        s.appJar(str(raw, "appJar"));
-        var lan = raw.get("landirect");
-        if (lan != null) s.lanDirect(Boolean.parseBoolean(String.valueOf(lan)));
-        s.identityName(str(raw, "identityName"));
-        var avail = raw.get("presenceavailable");
-        if (avail != null) s.presenceAvailable(Boolean.parseBoolean(String.valueOf(avail)));
+        for (var f : Settings.FIELDS) {
+            var v = value(raw, f.name(), f.type());
+            if (v != null) s.setPropertyByName(f.name(), v);
+        }
         return s;
+    }
+
+    static Object value(Map<String, Object> raw, String field, Class<?> type) {
+        if (type == String.class) return str(raw, field);
+        var v = lookup(raw, field);
+        if (v == null) return null;
+        if (type == Boolean.class) return Boolean.parseBoolean(String.valueOf(v));
+        var n = num(raw, field);
+        return n == null ? null : DataHelper_I.convertType(n, type);
     }
 
     /** Writes one field back without disturbing the rest, which matters because the file holds the
@@ -90,23 +90,9 @@ public final class SettingsStore {
         lines.add("# cfucli settings. Credentials come from the Upstash console:");
         lines.add("# Redis tab for REDIS_URL, REST tab for the two UPSTASH_REDIS_REST_* values.");
         lines.add("");
-        put(lines, "REDIS_URL", s.redisUrl());
-        put(lines, "UPSTASH_REDIS_REST_URL", s.restUrl());
-        put(lines, "UPSTASH_REDIS_REST_TOKEN", s.restToken());
+        CREDENTIALS.forEach((f, key) -> put(lines, key, s.getPropertyByName(f.name())));
         lines.add("");
-        put(lines, "transportPreference", s.transportPreference());
-        put(lines, "defaultShell", s.defaultShell());
-        put(lines, "idleTimeoutMinutes", s.idleTimeoutMinutes());
-        put(lines, "maxSessionHours", s.maxSessionHours());
-        put(lines, "logRetentionDays", s.logRetentionDays());
-        put(lines, "recordOutput", s.recordOutput());
-        put(lines, "largeFileExchangeDir", s.largeFileExchangeDir());
-        put(lines, "largeFileThresholdBytes", s.largeFileThresholdBytes());
-        put(lines, "terminalFontSize", s.terminalFontSize());
-        put(lines, "appJar", s.appJar());
-        put(lines, "lanDirect", s.lanDirect());
-        put(lines, "identityName", s.identityName());
-        put(lines, "presenceAvailable", s.presenceAvailable());
+        OTHER.forEach(f -> put(lines, f.name(), s.getPropertyByName(f.name())));
         try {
             Files.writeString(path(), String.join(System.lineSeparator(), lines) + System.lineSeparator(),
                     StandardCharsets.UTF_8);
@@ -119,6 +105,12 @@ public final class SettingsStore {
         if (value == null) return;
         var v = value instanceof String s ? "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" : String.valueOf(value);
         lines.add(key + " = " + v);
+    }
+
+    static Map<Field_I<Settings, ?>, String> linked(Object... pairs) {
+        var m = new LinkedHashMap<Field_I<Settings, ?>, String>();
+        for (var i = 0; i + 1 < pairs.length; i += 2) m.put((Field_I<Settings, ?>) pairs[i], (String) pairs[i + 1]);
+        return Collections.unmodifiableMap(m);
     }
 
     static Map<String, Object> readRaw() {

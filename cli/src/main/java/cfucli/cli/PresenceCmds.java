@@ -52,7 +52,9 @@ final class OnlineCmd implements Callable<Integer> {
             return 0;
         }
         for (var e : r) {
-            Out.line(e.path("identity").asText() + "  (" + e.path("node").asText() + ", seen "
+            if (e.has("online")) Out.line(Out.pad(e.path("identity").asText(), 36) + (e.path("online").asBoolean() ? "online   " : "offline  ")
+                    + e.path("groups").asText());
+            else Out.line(e.path("identity").asText() + "  (" + e.path("node").asText() + ", seen "
                     + e.path("lastSeenSecondsAgo").asLong() + "s ago)");
         }
         return 0;
@@ -64,7 +66,7 @@ final class RequestCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
 
-    @Parameters(index = "0", description = "their identity name, as shown by 'online'")
+    @Parameters(index = "0", description = "their email (when signed in) or identity name, as shown by 'online'")
     String identity;
 
     @Option(names = {"-t", "--timeout"}, description = "seconds to wait for them to answer (default: ${DEFAULT-VALUE})")
@@ -105,8 +107,9 @@ final class RequestsCmd implements Callable<Integer> {
             return 0;
         }
         for (var e : r) {
+            var from = e.path("fromNode").asText("");
             Out.line(e.path("requesterIdentity").asText() + "  requestId=" + e.path("requestId").asText()
-                    + "  from " + e.path("fromNode").asText() + ", " + e.path("secondsAgo").asLong() + "s ago");
+                    + (from.isBlank() ? "  " : "  from " + from + ", ") + e.path("secondsAgo").asLong() + "s ago");
         }
         Out.line("");
         Out.line("cfucli approve <requestId>   or   cfucli decline <requestId>");

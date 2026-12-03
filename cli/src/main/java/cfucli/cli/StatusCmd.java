@@ -31,6 +31,9 @@ public final class StatusCmd implements Callable<Integer> {
         Out.line("node      " + r.path("node").asText() + "  pid " + r.path("pid").asLong());
         Out.line("transport " + r.path("transport").asText());
         for (var note : r.path("transportNotes")) Out.line("          " + note.asText());
+        if (r.hasNonNull("signedInAs")) Out.line("signed in " + r.path("signedInAs").asText()
+                + (r.path("directoryConnected").asBoolean() ? " (online to your groups)" : " (not connected to the directory)")
+                + (r.hasNonNull("directoryError") ? " - " + r.path("directoryError").asText() : ""));
         Out.line("store     " + r.path("store").asText());
         var host = r.path("host");
         if (host.isNull() || host.isMissingNode()) {
