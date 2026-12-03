@@ -33,7 +33,7 @@ public final class FileMover implements AutoCloseable {
     /** Send a file to the far end. Blocks until the far end says it has it, or until the wait runs
      *  out, and reports which route was taken either way. */
     public ObjectNode put(String localPath, String dest, String via, boolean force, Duration wait) {
-        requireAttached();
+        FileAttach.require(end);
         var source = FilePaths.require(localPath);
         var size = FilePaths.size(source);
         var plan = FileRoute.choose(via, source.getFileName().toString(), size,
@@ -48,7 +48,7 @@ public final class FileMover implements AutoCloseable {
     /** Fetch a file from the far end. The local destination is resolved before anything is asked
      *  for, so "it already exists" costs nothing and arrives before the transfer rather than after. */
     public ObjectNode get(String remotePath, String localDest, String via, boolean force, Duration wait) {
-        requireAttached();
+        FileAttach.require(end);
         var name = FilePaths.nameOf(remotePath);
         var target = FilePaths.resolveDest(localDest, name, force);
         var xferId = newXferId();
@@ -117,23 +117,6 @@ public final class FileMover implements AutoCloseable {
         }
         end.note(xferId + (Wire.bool(payload, OK, false)
                 ? " confirmed by the far end" : " refused by the far end: " + Wire.str(payload, ERROR, "no reason given")));
-    }
-
-    /** Fail in three seconds with the reason, rather than in five minutes with nothing.
-     *  <p>
-     *  Measured: a put issued against a windowed host that had not yet approved the connection sat
-     *  for its full timeout and printed nothing, because the frames were going into a session the
-     *  host had not attached to. The short wait is there because a viewer that has only just joined
-     *  is legitimately a moment away from hearing the host's first STATE. */
-    void requireAttached() {
-        var deadline = System.nanoTime() + ATTACH_WAIT.toNanos();
-        while (!end.attached()) {
-            if (System.nanoTime() >= deadline) {
-                throw new IllegalStateException("the far end has not joined this session yet - if it is running the"
-                        + " window, someone there has to approve the connection first. 'status' says which it is.");
-            }
-            HostSession.sleep(Duration.ofMillis(100));
-        }
     }
 
     void submit(String xferId, Runnable work) {
