@@ -1,47 +1,83 @@
 package cfucli.node;
 
 import module java.base;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import cfucli.relay.FrameType;
 import static cfucli.node.FileWire.*;
 
-/** The sending half of a transfer, whichever end is doing the sending: a viewer pushing a file at
- *  the host, or a host answering a request for one.
+/** The sending half, whichever end sends: a viewer pushing a file, or a host answering a get.
  *  <p>
- *  Runs off the frame-dispatch thread, always. Reading a hundred megabytes to digest it, waiting on
- *  a sync product, and pushing two hundred encrypted chunks are all things that must not stop the
- *  session's own traffic while they happen. */
+ *  Walks the plan's routes in order. Wormhole and Drive report back, so a failure there falls
+ *  through to the next route; a wormhole that broke after bytes moved is tried once more under a
+ *  fresh code, which resumes from the receiver's part file. The relay, the shared folder, a direct
+ *  link and same-machine are last in any order and end it. Runs off the frame thread, always. */
 final class FileSend {
 
-    static void run(FileEnd end, String xferId, Path source, String dest, FilePlan plan, boolean force, long waitMs) {
-        var name = source.getFileName().toString();
-        var offer = Wire.obj();
-        offer.put(XFER, xferId).put(NAME, name).put(DEST, dest == null ? "" : dest)
-                .put(SIZE, plan.size()).put(ROUTE, plan.route()).put(WHY, plan.why())
-                .put(CHUNKS, plan.chunks()).put(CHUNK_BYTES, plan.chunkBytes())
-                .put(FORCE, force).put(WAIT_MS, waitMs);
+    static void run(FileMover mover, String xferId, Path source, String dest, FilePlan plan, boolean force, long waitMs) {
+        var end = mover.end;
+        var offer = offer(xferId, source, dest, plan, force, waitMs);
+        var tried = new ArrayList<String>();
+        for (var route : plan.candidates()) {
+            var p = plan.as(route);
+            try {
+                switch (route) {
+                    case FileRoute.WORMHOLE -> wormhole(mover, xferId, source, offer, waitMs);
+                    case FileRoute.DRIVE -> DriveSend.run(mover, xferId, source, offer, waitMs);
+                    default -> { terminal(end, xferId, source, offer, p); return; }
+                }
+                return;
+            } catch (RuntimeException e) {
+                var why = e.getMessage() == null ? e.toString() : e.getMessage();
+                tried.add(route + ": " + why);
+                end.note(xferId + " " + route + " did not work (" + why + ")"
+                         + (route.equals(plan.candidates().getLast()) ? "" : ", trying the next route"));
+            }
+        }
+        throw new IllegalStateException(source.getFileName() + " could not be sent. Tried:"
+                + String.join("", tried.stream().map(s -> System.lineSeparator() + "  - " + s).toList()));
+    }
+
+    static void wormhole(FileMover mover, String xferId, Path source, ObjectNode offer, long waitMs) {
+        var moved = new AtomicBoolean();
+        try {
+            WormholeSend.run(mover, xferId, source, offer, waitMs, moved);
+        } catch (RuntimeException e) {
+            if (!moved.get()) throw e;
+            mover.end.note(xferId + " wormhole broke mid-transfer (" + e.getMessage() + "), resuming under a fresh code");
+            WormholeSend.run(mover, xferId, source, offer, waitMs, new AtomicBoolean());
+        }
+    }
+
+    static ObjectNode offer(String xferId, Path source, String dest, FilePlan plan, boolean force, long waitMs) {
+        var o = Wire.obj();
+        o.put(XFER, xferId).put(NAME, source.getFileName().toString()).put(DEST, dest == null ? "" : dest)
+                .put(SIZE, plan.size()).put(WHY, plan.why()).put(FORCE, force).put(WAIT_MS, waitMs).put(SHA, "");
+        return o;
+    }
+
+    static void terminal(FileEnd end, String xferId, Path source, ObjectNode offer, FilePlan plan) {
+        offer.put(ROUTE, plan.route()).put(CHUNKS, plan.chunks()).put(CHUNK_BYTES, plan.chunkBytes()).remove(ATTEMPT);
         if (plan.sameMachine()) {
-            // Nothing crosses anything: the far end is this filesystem, and the copy it makes is
-            // verified by the operating system. Digesting a large file to prove that would be work
-            // done for nothing.
-            offer.put(SOURCE, source.toString()).put(SHA, "");
+            offer.put(SOURCE, source.toString());
             end.send(FrameType.FILE_OFFER, bytes(offer));
             return;
         }
         offer.put(SHA, FilePaths.sha256(source));
         if (plan.shared()) {
-            stage(end, xferId, source, name, offer);
+            stage(end, xferId, source, offer);
             return;
         }
         end.send(FrameType.FILE_OFFER, bytes(offer));
         chunks(end, xferId, source, plan);
     }
 
-    static void stage(FileEnd end, String xferId, Path source, String name, com.fasterxml.jackson.databind.node.ObjectNode offer) {
+    static void stage(FileEnd end, String xferId, Path source, ObjectNode offer) {
         var root = FileStage.root(end.settings());
         if (root == null) {
             throw new IllegalStateException("no shared exchange folder is configured on this end -"
                     + " set largeFileExchangeDir in " + cfucli.relay.SettingsStore.path());
         }
+        var name = source.getFileName().toString();
         var relative = FileStage.relative(xferId, name);
         FileStage.stage(root, relative, source);
         offer.put(RELATIVE, relative);
@@ -49,8 +85,7 @@ final class FileSend {
         end.note("staged " + name + " in " + root.resolve(FileStage.DIR) + " - the far end is waiting for it to sync");
     }
 
-    /** readNBytes rather than read: a stream is entitled to hand back a short read at any time, and
-     *  a short chunk here would leave the receiver's count right and its file wrong. */
+    /** readNBytes rather than read: a short chunk would leave the receiver's count right and its file wrong. */
     static void chunks(FileEnd end, String xferId, Path source, FilePlan plan) {
         try (var in = new BufferedInputStream(Files.newInputStream(source), 1 << 16)) {
             var buf = new byte[plan.chunkBytes()];

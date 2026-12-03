@@ -1,110 +1,76 @@
 package cfucli.node;
 
 import module java.base;
-import cfucli.relay.SettingsStore;
 
-/** How a file gets from one end to the other, and the reasoning made explicit.
+/** Which way a file travels, and why, in words a person reads.
  *  <p>
- *  Four ways, cheapest first. Two ends on one machine share a filesystem, so there is nothing to
- *  transfer and the far end simply copies. Two ends on a private wire - a LAN, or a future
- *  NAT-punched link - have real bandwidth and nothing metered, so a file of any size goes straight
- *  across in large chunks. Otherwise a small file goes through the relay as encrypted chunks sized
- *  to stay well under Upstash's own limits. A large one, with no direct link available, goes
- *  through a folder both machines already have mounted - a synced Google Drive folder is what that
- *  is for - because a hundred megabytes of base64 through a metered message bus is an abuse of the
- *  message bus and a month's command allowance.
+ *  One machine: the far end copies. A private link (LAN): straight across. A small file (under
+ *  {@code largeFileThresholdBytes}) goes through the relay, where it is a handful of messages and
+ *  nothing is quicker. Anything bigger tries, in order: magic-wormhole, the sender's Google Drive
+ *  (encrypted before upload), the shared exchange folder when both ends have one, and last the
+ *  relay, only up to {@code relayFileCapMb}. A route that fails at run time falls through to the
+ *  next; when none is left the person is told what was tried and why each failed.
  *  <p>
- *  Strings rather than an enum for the same reason {@link cfucli.record.Streams} is:
- *  these names go on the wire and into recordings, where outliving a code change is worth more
- *  than a compile-time check. */
+ *  Strings rather than an enum: these names go on the wire and into recordings. */
 public final class FileRoute {
 
     public static final String SAME_MACHINE = "same-machine", RELAY = "relay", SHARED = "shared",
-            DIRECT = "direct", AUTO = "auto";
+            DIRECT = "direct", WORMHOLE = "wormhole", DRIVE = "drive", AUTO = "auto";
 
     public static final long DEFAULT_THRESHOLD = 256L * 1024;
 
-    /** The most the relay will carry, even when asked. Not a setting, on purpose: the relay is one
-     *  free Upstash database shared by everyone who has the credential, capped at 256MB of storage,
-     *  and a file costs nearly twice its size there once it is encrypted and base64'd. A 116MB push
-     *  in 2026-09 left a 211MB stream behind it, and the 25MB one in 2026-10 hung the session it was
-     *  pushed through. The shell is what the relay is for; bulk files go another way. */
-    public static final long RELAY_MAX = 10L * 1024 * 1024;
-
-    /** @param asked what the caller insisted on, or auto
-     *  @param directLink true when the link the two ends are actually talking over right now is a
-     *          private one - see {@link FileEnd#directLink()} - so neither the relay's size ceiling
-     *          nor its small chunking applies
-     *  @throws IllegalArgumentException when nothing fits, with the whole explanation as the
-     *          message - it is printed to the person, so it carries both ways out. */
-    public static FilePlan choose(String asked, String name, long size, long threshold,
-                                  boolean sameMachine, boolean directLink, boolean senderShared, boolean receiverShared) {
+    /** @throws IllegalArgumentException when nothing fits, with the whole explanation as the message */
+    public static FilePlan choose(String asked, String name, long size, RouteFacts f) {
         var via = asked == null || asked.isBlank() ? AUTO : asked.trim().toLowerCase();
-        var limit = threshold <= 0 ? DEFAULT_THRESHOLD : threshold;
-        var bothShared = senderShared && receiverShared;
         return switch (via) {
-            case SAME_MACHINE -> sameMachine
-                    ? plan(SAME_MACHINE, size, "both ends are this machine, so the far end copies it directly")
+            case SAME_MACHINE -> f.sameMachine() ? plan(size, "both ends are this machine, so the far end copies it", SAME_MACHINE)
                     : refuse("--via same-machine, but the two ends are not on one machine");
-            case DIRECT -> directLink
-                    ? plan(DIRECT, size, "over the direct link because you asked for it", FileWire.CHUNK_BYTES_DIRECT)
-                    : refuse("--via direct, but this session is not on a direct link right now - it is going through the relay");
-            case RELAY -> size > RELAY_MAX ? refuse(tooBigForRelay(name, size)) : plan(RELAY, size, "through the relay because you asked for it"
-                                            + (size > limit ? " - " + messages(size) + ", over the "
-                                                              + human(limit) + " threshold" : ""));
-            case SHARED -> bothShared
-                    ? plan(SHARED, size, "through the shared exchange folder because you asked for it")
-                    : refuse("--via shared, but " + missing(senderShared, receiverShared));
-            case AUTO -> auto(name, size, limit, sameMachine, directLink, bothShared, senderShared, receiverShared);
-            default -> refuse("unknown route '" + asked + "' - one of auto, relay, shared, same-machine, direct");
+            case DIRECT -> f.directLink() ? plan(size, "over the direct link because you asked for it", DIRECT)
+                    : refuse("--via direct, but this session is not on a direct link right now");
+            case WORMHOLE -> f.wormhole() ? plan(size, "by magic-wormhole because you asked for it", WORMHOLE)
+                    : refuse("--via wormhole, but the wormhole route is switched off on this end");
+            case DRIVE -> f.drive() ? plan(size, "through Google Drive because you asked for it", DRIVE)
+                    : refuse("--via drive, but " + f.driveMissing());
+            case SHARED -> f.bothShared() ? plan(size, "through the shared exchange folder because you asked for it", SHARED)
+                    : refuse("--via shared, but " + missing(f));
+            case RELAY -> size > f.relayCap() ? refuse(overCap(name, size, f.relayCap()))
+                    : plan(size, "through the relay because you asked for it", RELAY);
+            case AUTO -> auto(name, size, f);
+            default -> refuse("unknown route '" + asked + "' - one of auto, wormhole, drive, relay, shared, same-machine, direct");
         };
     }
 
-    static FilePlan auto(String name, long size, long limit, boolean sameMachine, boolean directLink,
-                         boolean bothShared, boolean senderShared, boolean receiverShared) {
-        if (sameMachine) return plan(SAME_MACHINE, size, "both ends are this machine, so nothing is transferred");
-        if (directLink) return plan(DIRECT, size, "over the direct link to the other machine - no relay involved, "
-                                                   + "no quota spent, and no size limit", FileWire.CHUNK_BYTES_DIRECT);
-        if (size <= limit) return plan(RELAY, size, "through the relay - " + messages(size));
-        if (bothShared) return plan(SHARED, size, "through the shared exchange folder, being over the "
-                                                  + human(limit) + " relay threshold");
-        if (size > RELAY_MAX) return refuse(tooBigForRelay(name, size) + System.lineSeparator()
-                      + "  (" + missing(senderShared, receiverShared) + ")");
-        return refuse(name + " is " + human(size) + ", over the " + human(limit)
-                      + " relay threshold, and " + missing(senderShared, receiverShared) + "."
-                      + System.lineSeparator() + "Two ways on:"
-                      + System.lineSeparator() + "  - set largeFileExchangeDir in " + SettingsStore.path()
-                      + " on BOTH machines, to a folder they both have mounted; a Google Drive folder they"
-                      + " already sync is exactly what this is for"
-                      + System.lineSeparator() + "  - pass --via relay to push it through the relay anyway: "
-                      + messages(size));
+    static FilePlan auto(String name, long size, RouteFacts f) {
+        if (f.sameMachine()) return plan(size, "both ends are this machine, so nothing is transferred", SAME_MACHINE);
+        if (f.directLink()) return plan(size, "over the direct link to the other machine - no relay, no size limit", DIRECT);
+        if (size <= f.threshold()) return plan(size, "through the relay - " + messages(size) + ", quicker than"
+                                                      + " setting up a wormhole for something this small", RELAY);
+        var order = new ArrayList<String>();
+        var skipped = new ArrayList<String>();
+        if (f.wormhole()) order.add(WORMHOLE); else skipped.add("wormhole is switched off");
+        if (f.drive()) order.add(DRIVE); else skipped.add("Drive: " + f.driveMissing());
+        if (f.bothShared()) order.add(SHARED);
+        else if (size <= f.relayCap()) order.add(RELAY);
+        else skipped.add("relay: " + human(size) + " is over its " + human(f.relayCap()) + " cap");
+        if (order.isEmpty()) return refuse(name + " (" + human(size) + ") has no route:"
+                + String.join("", skipped.stream().map(s -> System.lineSeparator() + "  - " + s).toList()));
+        var why = "trying " + String.join(", then ", order)
+                  + (skipped.isEmpty() ? "" : " (not " + String.join("; ", skipped) + ")");
+        return plan(size, why, order.toArray(String[]::new));
     }
 
-    static String tooBigForRelay(String name, long size) {
-        var nl = System.lineSeparator();
-        return name + " is " + human(size) + ", and the relay carries at most " + human(RELAY_MAX) + " - it is for the"
-               + " shell, and every machine on this relay shares one small database." + nl + "Ways on:"
-               + nl + "  - compress it first (gzip, zip, strip a binary) if that brings it under " + human(RELAY_MAX)
-               + nl + "  - set largeFileExchangeDir in " + SettingsStore.path() + " on BOTH machines, to a folder"
-               + " they both have mounted (a synced Google Drive folder)"
-               + nl + "  - publish it somewhere (a GitHub release, a Drive link) and download it on the far end"
-               + " with cfucli exec"
-               + nl + "  - on the same network, a direct link has no limit: check lanDirect is on at both ends";
+    static String overCap(String name, long size, long cap) {
+        return name + " is " + human(size) + ", over the relay's " + human(cap) + " cap (relayFileCapMb, at most "
+               + cfucli.relay.RelayCap.MAX_MB + " MB) - use --via wormhole or --via drive, or leave --via at auto";
     }
 
-    static String missing(boolean senderShared, boolean receiverShared) {
-        if (!senderShared && !receiverShared) return "neither end has a shared exchange folder configured";
-        return (senderShared ? "the far end" : "this end") + " has no shared exchange folder configured";
+    static String missing(RouteFacts f) {
+        if (!f.senderShared() && !f.receiverShared()) return "neither end has a shared exchange folder configured";
+        return (f.senderShared() ? "the far end" : "this end") + " has no shared exchange folder configured";
     }
 
-    static FilePlan plan(String route, long size, String why) {
-        return plan(route, size, why, FileWire.CHUNK_BYTES_DEFAULT);
-    }
-
-    static FilePlan plan(String route, long size, String why, int chunkBytes) {
-        var chunked = RELAY.equals(route) || DIRECT.equals(route);
-        var chunks = chunked ? (int) Math.max(1, (size + chunkBytes - 1) / chunkBytes) : 0;
-        return new FilePlan().route(route).why(why).size(size).chunks(chunks).chunkBytes(chunkBytes);
+    static FilePlan plan(long size, String why, String... order) {
+        return new FilePlan().why(why).size(size).candidates(List.of(order)).as(order[0]);
     }
 
     static FilePlan refuse(String why) {

@@ -17,6 +17,7 @@ public final class FileMover implements AutoCloseable {
 
     final FileEnd end;
     final FileTake take = new FileTake(this);
+    final FileAttempts attempts = new FileAttempts();
     final Map<String, CompletableFuture<ObjectNode>> pending = new ConcurrentHashMap<>();
     final Map<String, Path> wanted = new ConcurrentHashMap<>();
     final ExecutorService workers = Executors.newCachedThreadPool(r -> {
@@ -35,13 +36,12 @@ public final class FileMover implements AutoCloseable {
         requireAttached();
         var source = FilePaths.require(localPath);
         var size = FilePaths.size(source);
-        var plan = FileRoute.choose(via, source.getFileName().toString(), size, threshold(),
-                end.sameMachine(), end.directLink(), FileStage.available(end.settings()),
-                end.peerShared() || end.sameMachine());
+        var plan = FileRoute.choose(via, source.getFileName().toString(), size,
+                FileFacts.of(end, end.peerShared() || end.sameMachine()));
         var xferId = newXferId();
         var f = track(xferId);
         end.note("put " + xferId + ": " + source.getFileName() + " " + FileRoute.human(size) + " - " + plan.why());
-        submit(xferId, () -> FileSend.run(end, xferId, source, dest, plan, force, millis(wait)));
+        submit(xferId, () -> FileSend.run(this, xferId, source, dest, plan, force, millis(wait)));
         return awaited(xferId, f, wait, plan.route(), source.getFileName().toString());
     }
 
@@ -83,7 +83,9 @@ public final class FileMover implements AutoCloseable {
     void complete(String xferId, Path target, long bytes, long millis, String route) {
         var n = result(xferId, route);
         n.put(OK, true).put(PATH, target.toString()).put(BYTES, bytes).put(MILLIS, millis);
-        end.note(xferId + " done: " + target + " " + FileRoute.human(bytes) + " in " + millis + "ms");
+        n.put(ATTEMPT, take.attemptOf(xferId));
+        end.note(xferId + " done over " + route + ": " + target + " " + FileRoute.human(bytes) + " in " + millis + "ms");
+        wanted.remove(xferId);
         finish(xferId, n);
         end.send(FrameType.FILE_DONE, bytes(n));
     }
@@ -93,6 +95,7 @@ public final class FileMover implements AutoCloseable {
     void abort(String xferId, Throwable cause) {
         take.drop(xferId);
         wanted.remove(xferId);
+        attempts.forget(xferId);
         var why = cause.getMessage() == null ? cause.toString() : cause.getMessage();
         var n = result(xferId, null);
         n.put(OK, false).put(ERROR, why);
@@ -103,6 +106,9 @@ public final class FileMover implements AutoCloseable {
 
     void done(com.fasterxml.jackson.databind.JsonNode payload) {
         var xferId = Wire.str(payload, XFER, "");
+        var answered = attempts.answer(payload);
+        if (Wire.bool(payload, FALLBACK, false)) return;
+        if (answered && !Wire.bool(payload, OK, false)) return;
         if (!Wire.bool(payload, OK, false)) take.drop(xferId);
         var f = pending.remove(xferId);
         if (f != null) {
@@ -140,9 +146,14 @@ public final class FileMover implements AutoCloseable {
         });
     }
 
-    long threshold() {
-        var t = end.settings() == null ? null : end.settings().largeFileThresholdBytes();
-        return t == null ? FileRoute.DEFAULT_THRESHOLD : t;
+    /** A wormhole or Drive attempt failed on this, the receiving, end: the sender is told so it can
+     *  try its next route, and the transfer itself goes on. */
+    void fallback(String xferId, int attempt, String route, Throwable cause) {
+        var why = cause.getMessage() == null ? cause.toString() : cause.getMessage();
+        end.note(xferId + " " + route + " failed here, the sender tries its next route: " + why);
+        var n = result(xferId, route);
+        n.put(OK, false).put(FALLBACK, true).put(ATTEMPT, attempt).put(ERROR, why);
+        end.send(FrameType.FILE_DONE, bytes(n));
     }
 
     CompletableFuture<ObjectNode> track(String xferId) {
@@ -189,6 +200,7 @@ public final class FileMover implements AutoCloseable {
     public void close() {
         workers.shutdownNow();
         take.closeAll();
+        attempts.closeAll();
         pending.values().forEach(f -> f.cancel(true));
         pending.clear();
         wanted.clear();

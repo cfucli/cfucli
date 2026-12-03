@@ -2,6 +2,7 @@ package cfucli.cli;
 
 import module java.base;
 import cfucli.relay.RelayBlob;
+import cfucli.relay.RelayCap;
 import cfucli.relay.Settings;
 import cfucli.relay.SettingsStore;
 import picocli.CommandLine.*;
@@ -18,7 +19,7 @@ import picocli.CommandLine.*;
  *  So: one command, given a file. "Rotate the credential" is only a real answer if the doing of it
  *  is one step. */
 @Command(name = "relay", description = "Show or change the rendezvous this machine uses.",
-        subcommands = {RelayShowCmd.class, RelaySetCmd.class, RelayClearCmd.class})
+        subcommands = {RelayShowCmd.class, RelaySetCmd.class, RelayClearCmd.class, RelayCapCmd.class})
 public final class RelayCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
@@ -44,6 +45,7 @@ final class RelayShowCmd implements Callable<Integer> {
         Out.line("REDIS_URL                 " + shown(s.redisUrl(), reveal));
         Out.line("UPSTASH_REDIS_REST_URL    " + shown(s.restUrl(), reveal));
         Out.line("UPSTASH_REDIS_REST_TOKEN  " + shown(s.restToken(), reveal));
+        Out.line("relayFileCapMb            " + RelayCap.mb(s) + " (largest file through the relay; cfucli relay cap <MB>, at most " + RelayCap.MAX_MB + ")");
         Out.line("");
         Out.line(configured(s)
                 ? "This machine can host and join sessions across the internet."

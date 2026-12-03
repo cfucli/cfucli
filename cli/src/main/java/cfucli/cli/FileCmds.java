@@ -53,13 +53,13 @@ final class GetCmd implements Callable<Integer> {
 
 final class TransferOpts {
 
-    @Option(names = "--via", description = "route to use: auto, relay, shared, same-machine, direct (default: ${DEFAULT-VALUE})")
+    @Option(names = "--via", description = "route: auto (default) tries wormhole, then Google Drive, then the relay for files up to relayFileCapMb; or force one of wormhole, drive, relay, shared, same-machine, direct")
     String via = "auto";
 
     @Option(names = "--force", description = "replace the file at the far side if one is already there")
     boolean force;
 
-    @Option(names = {"-t", "--timeout"}, description = "seconds to allow (default: ${DEFAULT-VALUE}); a large file over a synced folder may need more")
+    @Option(names = {"-t", "--timeout"}, description = "seconds to allow (default: ${DEFAULT-VALUE}); a large file may need more")
     int timeoutSeconds = 300;
 }
 

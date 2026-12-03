@@ -16,6 +16,9 @@ public final class Settings extends Settings_A {
     Boolean recordOutput = Boolean.TRUE;
     String largeFileExchangeDir;
     Long largeFileThresholdBytes = 256L * 1024;
+    Integer relayFileCapMb = 5;
+    String wormholeMailboxUrl;
+    String wormholeTransitRelay;
     Boolean lanDirect = Boolean.TRUE;
     String identityName;
     Boolean presenceAvailable = Boolean.FALSE;

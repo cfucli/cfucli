@@ -14,7 +14,9 @@ public final class FileWire {
             ROUTE = "route", CHUNKS = "chunks", CHUNK_BYTES = "chunkBytes", INDEX = "index", DATA = "data",
             RELATIVE = "relative", SOURCE = "sourcePath", FORCE = "force", WAIT_MS = "waitMs",
             OK = "ok", ERROR = "error", PATH = "path", BYTES = "bytes", MILLIS = "millis",
-            SHARED = "sharedAvailable", SAME_MACHINE = "sameMachine", VIA = "via", WHY = "why";
+            SHARED = "sharedAvailable", SAME_MACHINE = "sameMachine", VIA = "via", WHY = "why",
+            CODE = "code", ATTEMPT = "attempt", FALLBACK = "fallback", DRIVE_ID = "driveId", DRIVE_KEY = "driveKey",
+            TRIED = "tried";
 
     /** Big enough that a few hundred kilobytes is a handful of relay messages, small enough that
      *  one message stays far below any request-size limit Upstash imposes once the payload has been

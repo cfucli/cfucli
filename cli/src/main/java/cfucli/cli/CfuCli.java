@@ -20,7 +20,7 @@ import picocli.CommandLine.Option;
                 TailCmd.class, EventsCmd.class, GrepCmd.class, JobsCmd.class, JobCmd.class, SummaryCmd.class,
                 EndCmd.class, LockCmd.class, ViewOnlyCmd.class,
                 ForgetCmd.class, ScrubCmd.class, RetainCmd.class, NodeCmd.class, RelayCmd.class, GuideCmd.class,
-                LoginCmd.class, LogoutCmd.class, GroupCmd.class,
+                LoginCmd.class, LogoutCmd.class, DriveCmd.class, GroupCmd.class,
                 AvailableCmd.class, OnlineCmd.class, RequestCmd.class, RequestsCmd.class, ApproveCmd.class, DeclineCmd.class,
                 UpdateCmd.class, InstallCmd.class, WindowCmd.class})
 public final class CfuCli implements Callable<Integer> {

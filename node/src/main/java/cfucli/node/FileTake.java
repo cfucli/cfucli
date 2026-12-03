@@ -14,6 +14,8 @@ final class FileTake {
 
     final FileMover mover;
     final Map<String, FileRecv> inbound = new ConcurrentHashMap<>();
+    final Map<String, Integer> attempts = new ConcurrentHashMap<>();
+    final Map<String, Runnable> running = new ConcurrentHashMap<>();
 
     FileTake(FileMover mover) {
         this.mover = mover;
@@ -21,7 +23,9 @@ final class FileTake {
 
     void offer(JsonNode n) {
         var xferId = Wire.str(n, XFER, "");
-        var mine = mover.wanted.remove(xferId);
+        var mine = mover.wanted.get(xferId);
+        var attempt = (int) Wire.l(n, ATTEMPT, 0);
+        if (attempt > 0) attempts.put(xferId, attempt);
         if (mine == null && mover.end.refuse("receiving a file")) {
             mover.abort(xferId, new SecurityException("the host has restricted this session"));
             return;
@@ -35,6 +39,8 @@ final class FileTake {
         mover.end.note((mine != null ? "get " : "put ") + xferId + ": " + name + " "
                        + FileRoute.human(size) + " over " + route + " -> " + target);
         switch (route) {
+            case FileRoute.WORMHOLE -> WormholeTake.run(mover, xferId, attempt, Wire.str(n, CODE, ""), target);
+            case FileRoute.DRIVE -> DriveTake.run(mover, xferId, attempt, n, target, size);
             case FileRoute.SAME_MACHINE -> copy(xferId, Paths.get(Wire.str(n, SOURCE, "")), target);
             case FileRoute.SHARED -> fromShared(xferId, Wire.str(n, RELATIVE, ""), target, size, sha,
                     Wire.l(n, WAIT_MS, FileMover.DEFAULT_WAIT.toMillis()));
@@ -64,12 +70,11 @@ final class FileTake {
         var source = FilePaths.require(Wire.str(n, PATH, null));
         var size = FilePaths.size(source);
         var plan = FileRoute.choose(Wire.str(n, VIA, FileRoute.AUTO), source.getFileName().toString(), size,
-                mover.threshold(), mover.end.sameMachine(), mover.end.directLink(),
-                FileStage.available(mover.end.settings()), Wire.bool(n, SHARED, false));
+                FileFacts.of(mover.end, Wire.bool(n, SHARED, false)));
         var force = Wire.bool(n, FORCE, false);
         var waitMs = Wire.l(n, WAIT_MS, FileMover.DEFAULT_WAIT.toMillis());
         mover.end.note("get " + xferId + ": " + source + " " + FileRoute.human(size) + " - " + plan.why());
-        mover.submit(xferId, () -> FileSend.run(mover.end, xferId, source, "", plan, force, waitMs));
+        mover.submit(xferId, () -> FileSend.run(mover, xferId, source, "", plan, force, waitMs));
     }
 
     void copy(String xferId, Path source, Path target) {
@@ -105,13 +110,22 @@ final class FileTake {
         });
     }
 
+    int attemptOf(String xferId) {
+        return attempts.getOrDefault(xferId, 0);
+    }
+
     void drop(String xferId) {
+        attempts.remove(xferId);
         var r = inbound.remove(xferId);
         if (r != null) r.close();
+        var c = running.remove(xferId);
+        if (c != null) c.run();
     }
 
     void closeAll() {
         inbound.values().forEach(FileRecv::close);
         inbound.clear();
+        running.values().forEach(Runnable::run);
+        running.clear();
     }
 }
