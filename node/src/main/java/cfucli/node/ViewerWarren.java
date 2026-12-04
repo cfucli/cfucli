@@ -81,6 +81,10 @@ final class ViewerWarren implements AutoCloseable {
         }
     }
 
+    String waysIn() {
+        return WaysIn.describe(end, !viewer.transport.direct(), FirewallCheck.last());
+    }
+
     String path() {
         return end.connected() ? end.path() : null;
     }

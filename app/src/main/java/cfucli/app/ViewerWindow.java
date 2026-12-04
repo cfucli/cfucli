@@ -29,6 +29,7 @@ public final class ViewerWindow {
     final FxLabel where = label("").styleClass("card-detail");
     final FxLabel flags = Ui.pill("", "pill-locked").visible(false);
     final FxLabel legendTail = label("").styleClass("label");
+    final FxLabel ways = label("").styleClass("ways");
     final FxLabel logHint = label("").styleClass("label", "hint");
     final LogPane log = new LogPane();
     final javafx.scene.control.SplitPane split = new javafx.scene.control.SplitPane();
@@ -66,7 +67,7 @@ public final class ViewerWindow {
 
         split.setOrientation(javafx.geometry.Orientation.VERTICAL);
         split.getItems().add(view.pane());
-        var scene = scene(borderPane().top(bar).center(split).bottom(legend));
+        var scene = scene(borderPane().top(bar).center(split).bottom(vbox().nodes(ways, legend)));
         Ui.dress(scene);
         Keys.functionKeys(scene, ownsFunctionKeys::get, Map.of(
                 KeyCode.F1, this::details,
@@ -146,6 +147,7 @@ public final class ViewerWindow {
                    + "  ·  " + (remote.shell() == null ? "a shell" : remote.shell())
                    + "  ·  " + remote.columns() + "x" + remote.rows()
                    + "  ·  " + Math.round(view.fontSize()) + "pt"
+                   + "  ·  over " + session.path()
                    + (sizeMatches(remote) ? "" : "  ·  this window is " + view.columns() + "x" + view.rows()));
         var restricted = remote.locked() ? "the host has locked you out"
                 : remote.viewOnly() ? "view only - you cannot type" : null;
@@ -153,6 +155,7 @@ public final class ViewerWindow {
                 .styleClass("pill", remote.locked() ? "pill-locked" : "pill-view");
         legendTail.text(ownsFunctionKeys.get() ? "" : "the shell has the function keys - F11 takes them back");
         logHint.text(log.hint()).styleClass("label", log.loud() ? "hint-loud" : "hint");
+        Ui.ways(ways, session.waysIn());
     }
 
     boolean sizeMatches(RemoteState remote) {

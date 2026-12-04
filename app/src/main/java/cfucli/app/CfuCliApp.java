@@ -32,6 +32,10 @@ public final class CfuCliApp extends Application {
     }
 
     void session(Stage stage, AppArgs args) {
+        if (!args.local() && !FirewallNotice.beforeListening()) {
+            open(new Stage(), new AppArgs(AppRole.ASK, args.node(), args.shell(), args.sessionId(), args.password(), args.local()));
+            return;
+        }
         var host = claim(args);
         if (host == null) return;
         var service = host.service();

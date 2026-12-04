@@ -68,7 +68,17 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
         var cursor = t.lastId(Channels.stream(sessionId, Direction.HOST_TO_VIEWER));
         var keys = Handshake.join(t, sessionId, password, false);
         var fresh = new RelayLink(t, sessionId, Role.VIEWER, keys, cursor);
-        fresh.start(this::onFrame, e -> recorder.error(t.name() + ": " + e));
+        var answered = new CountDownLatch(1);
+        fresh.start(f -> {
+            answered.countDown();
+            onFrame(f);
+        }, e -> recorder.error(t.name() + ": " + e));
+        // The host reads a new arrival's stream from where it stood when it noticed the arrival, so
+        // anything sent before its first answer would be skipped: keep sending on the old link until then.
+        if (!awaitAnswer(answered)) {
+            fresh.close();
+            throw new IllegalStateException("the host did not answer through " + t.name() + " within " + MOVE_WAIT.toSeconds() + " s");
+        }
         var old = link;
         link = fresh;
         transport = t;
@@ -76,6 +86,23 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
         recorder.control("now connected over " + t.name());
         note("now connected over " + t.name());
         changed();
+    }
+
+    static final Duration MOVE_WAIT = Duration.ofSeconds(15);
+
+    static boolean awaitAnswer(CountDownLatch answered) {
+        try {
+            return answered.await(MOVE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** The status line of ways in, or null for a session warren is not part of. */
+    public String waysIn() {
+        var w = warren;
+        return w == null ? null : w.waysIn();
     }
 
     /** The door this end is on now ("warren", "relay"...), and how warren connected when it is that. */

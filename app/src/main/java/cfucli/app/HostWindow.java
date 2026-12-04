@@ -36,6 +36,7 @@ public final class HostWindow {
     final FxLabel legendTail = label("").styleClass("label");
     final FxLabel logHint = label("").styleClass("label", "hint");
     final FxLabel flash = label("").styleClass("label", "hint");
+    final FxLabel ways = label("").styleClass("ways");
     final LogPane log = new LogPane();
     final javafx.scene.control.SplitPane split = new javafx.scene.control.SplitPane();
 
@@ -76,7 +77,7 @@ public final class HostWindow {
 
         split.setOrientation(javafx.geometry.Orientation.VERTICAL);
         split.getItems().add(view.pane());
-        var scene = scene(borderPane().top(bar).center(split).bottom(legend));
+        var scene = scene(borderPane().top(bar).center(split).bottom(vbox().nodes(ways, legend)));
         Ui.dress(scene);
         Keys.functionKeys(scene, ownsFunctionKeys::get, Map.of(
                 KeyCode.F1, this::details,
@@ -166,12 +167,17 @@ public final class HostWindow {
                 ? "closing this window ends the session"
                 : "the shell has the function keys - F11 takes them back");
         logHint.text(log.hint()).styleClass("label", log.loud() ? "hint-loud" : "hint");
+        Ui.ways(ways, session.waysIn());
     }
 
     /** A local-only console is not announced anywhere off this machine, so telling the person to
      *  read out an id and a password would be telling them to do something that cannot work. */
     String waitingFor(boolean connected) {
-        if (connected) return "one viewer connected";
+        if (connected) {
+            var path = session.warrenPath();
+            var t = session.linkTransportName();
+            return "one viewer connected over " + ("warren".equals(t) && path != null ? "warren, " + path : t);
+        }
         return session.localOnly()
                 ? "this machine only - nothing is announced anywhere"
                 : "press F4 to copy the invite, and send it to whoever is joining";

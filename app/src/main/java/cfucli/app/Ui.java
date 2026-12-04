@@ -38,6 +38,13 @@ public final class Ui {
         return bar;
     }
 
+    /** The ways-in line under the terminal; hidden for a session warren is not part of. */
+    public static void ways(FxLabel label, String waysIn) {
+        label.text(waysIn == null ? "" : "ways in  ·  " + waysIn);
+        label.node.setVisible(waysIn != null);
+        label.node.setManaged(waysIn != null);
+    }
+
     public static FxLabel pill(String text, String variant) {
         return label(text).styleClass("pill", variant);
     }

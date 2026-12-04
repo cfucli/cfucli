@@ -16,16 +16,18 @@ public final class WarrenSessionProbe {
     static int failed;
 
     public static void main(String[] a) throws Exception {
-        var relay = new StandInRelay();
+        RelayTransport hostRelay = a.length > 0 ? WorkerTransport.open(a[0]) : new StandInRelay();
+        RelayTransport viewerRelay = a.length > 0 ? WorkerTransport.open(a[0]) : hostRelay;
+        System.out.println("relay: " + (a.length > 0 ? "Worker at " + a[0] : "stand-in"));
         var db = RecordDb.open("warren-probe").db();
         var shell = Platform.defaultShell();
-        var host = HostSession.start(db, "warren-probe", shell, null, relay, "stand-in relay",
+        var host = HostSession.start(db, "warren-probe", shell, null, hostRelay, "relay",
                 new Settings().lanDirect(false), ConsentGate.PASSWORD_IS_CONSENT);
         host.onActivity(n -> System.out.println("  [host] " + n));
-        var viewer = ViewerSession.join(relay, viewerDb(), host.sessionId(), host.password(), "stand-in relay", new Settings());
+        var viewer = ViewerSession.join(viewerRelay, viewerDb(), host.sessionId(), host.password(), "relay", new Settings());
         viewer.onActivity(n -> System.out.println("  [viewer] " + n));
 
-        check("joined over the relay", viewer.path().startsWith("relay"));
+        check("joined over the relay", !viewer.transport.direct());
         check("moved onto warren", waitFor(Duration.ofSeconds(60), () -> viewer.path().startsWith("warren")));
         System.out.println("  path: " + viewer.path() + "; host sees " + host.linkTransportName() + ", " + host.warrenPath());
         exec(viewer, "over warren");
@@ -39,7 +41,7 @@ public final class WarrenSessionProbe {
 
         var started = System.nanoTime();
         viewer.warren.end.dilation().close();
-        check("fell back to the relay", waitFor(Duration.ofSeconds(60), () -> viewer.path().startsWith("relay")));
+        check("fell back to the relay", waitFor(Duration.ofSeconds(60), () -> !viewer.transport.direct()));
         System.out.printf("  fallback took %.1f s%n", (System.nanoTime() - started) / 1e9);
         exec(viewer, "over the relay after the fallback");
 

@@ -463,6 +463,13 @@ public final class HostSession implements AutoCloseable, FileEnd {
         if (w != null) w.arrived(t, arrival);
     }
 
+    /** The status line of ways in, or null for a session warren is not part of. */
+    public String waysIn() {
+        var w = warren;
+        var t = linkTransport;
+        return w == null ? null : w.waysIn(t != null && !t.direct());
+    }
+
     /** How a viewer on the warren door is connected (direct, punched...), or null. */
     public String warrenPath() {
         var w = warren;

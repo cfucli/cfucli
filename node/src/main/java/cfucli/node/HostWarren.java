@@ -51,6 +51,10 @@ final class HostWarren implements AutoCloseable {
         end = fresh;
     }
 
+    String waysIn(boolean onRelay) {
+        return WaysIn.describe(end, onRelay, FirewallCheck.last());
+    }
+
     /** How the warren connection was made, or null when there is none. */
     String path() {
         var e = end;
