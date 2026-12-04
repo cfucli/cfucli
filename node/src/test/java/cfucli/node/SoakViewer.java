@@ -34,7 +34,7 @@ public final class SoakViewer {
                 }
                 if (System.nanoTime() >= nextLog) {
                     SoakControl.append(log, Instant.now() + " " + stats.line() + " heapMB " + SoakControl.heapMb()
-                            + " sendRetries " + viewer.link.sendRetries());
+                            + " sendRetries " + viewer.link.sendRetries() + " " + viewer.link.gapStats());
                     nextLog = System.nanoTime() + 60_000_000_000L;
                 }
             }

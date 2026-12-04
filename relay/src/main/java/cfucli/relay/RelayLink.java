@@ -31,6 +31,9 @@ public final class RelayLink implements AutoCloseable {
     final AtomicLong outSeq = new AtomicLong();
     final AtomicLong undecryptable = new AtomicLong();
     final SureAppend out;
+    final SentLog sent = new SentLog();
+    final InOrder order = new InOrder();
+    final AtomicLong resent = new AtomicLong();
 
     volatile String cursor;
     volatile boolean running;
@@ -63,6 +66,12 @@ public final class RelayLink implements AutoCloseable {
         return out.retried.get();
     }
 
+    /** Frames this end sent again on request, gaps it closed, frames it had to give up on. */
+    public String gapStats() {
+        return "resent " + resent.get() + " gapsClosed " + order.recovered.get() + " framesLost " + order.lost.get()
+               + " dupsDropped " + order.dropped.get();
+    }
+
     public long undecryptableFrames() {
         return undecryptable.get();
     }
@@ -72,7 +81,9 @@ public final class RelayLink implements AutoCloseable {
     public synchronized Frame send(FrameType type, byte[] payload) {
         var seq = outSeq.get();
         var f = Frame.of(type, seq, payload, role.outbound());
-        out.append(FrameCodec.encode(f, role.outbound(), keys));
+        var wire = FrameCodec.encode(f, role.outbound(), keys);
+        out.append(wire);
+        sent.add(seq, wire);
         outSeq.incrementAndGet();
         // EXPIRE on a key that does not exist yet does nothing, and the stream only exists once
         // something has been appended - so the TTL set in start() never took on a stream nobody had
@@ -104,12 +115,13 @@ public final class RelayLink implements AutoCloseable {
         var sinceTrim = 0L;
         while (running) {
             try {
-                for (var r : transport.read(inStream, cursor, batch, BLOCK)) {
+                for (var r : transport.read(inStream, cursor, batch, order.gapOpen() ? InOrder.WAIT : BLOCK)) {
                     cursor = r.id();
                     sinceTrim += r.payload().length;
                     deliver(r, onFrame, onError);
                 }
                 batch = READ_BATCH;
+                GapChase.tick(this, onFrame, onError);
                 if (sinceTrim >= TRIM_AFTER_BYTES) {
                     sinceTrim = 0;
                     trimConsumed();
@@ -141,10 +153,13 @@ public final class RelayLink implements AutoCloseable {
         return false;
     }
 
-    /** Best effort: a trim that fails costs only storage, never the session. */
+    /** Best effort: a trim that fails costs only storage, never the session. Only up to the last
+     *  frame delivered in order, so a gap can still be read again. */
     void trimConsumed() {
+        var upTo = order.lastGoodId;
+        if (upTo == null) return;
         try {
-            transport.trim(inStream, cursor);
+            transport.trim(inStream, upTo);
         } catch (RuntimeException ignored) {
         }
     }
@@ -163,7 +178,11 @@ public final class RelayLink implements AutoCloseable {
 
     void deliver(StreamRecord r, Consumer<Frame> onFrame, Consumer<Throwable> onError) {
         try {
-            onFrame.accept(FrameCodec.decode(r.payload(), role.inbound(), keys));
+            var f = FrameCodec.decode(r.payload(), role.inbound(), keys);
+            for (var ready : order.accept(f, r.id())) {
+                if (ready.type() == FrameType.RESEND) GapChase.resend(this, ready);
+                else onFrame.accept(ready);
+            }
         } catch (SecurityException | IllegalArgumentException e) {
             if (undecryptable.getAndIncrement() == 0) onError.accept(e);
         }

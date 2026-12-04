@@ -64,12 +64,20 @@ final class SoakStats {
                 Files.write(src, b);
             }
             var dest = home.resolve("soak-got-" + files.incrementAndGet() + ".bin");
-            v.files().put(src.toString(), dest.toString(), FileRoute.RELAY, true, Duration.ofMinutes(5));
-            if (!Files.exists(dest) || Files.mismatch(src, dest) != -1) badFiles.incrementAndGet();
+            var r = v.files().put(src.toString(), dest.toString(), FileRoute.RELAY, true, Duration.ofMinutes(5));
+            if (!Files.exists(dest) || Files.mismatch(src, dest) != -1) bad("file " + files + ": " + r);
             Files.deleteIfExists(dest);
         } catch (Exception e) {
-            badFiles.incrementAndGet();
+            bad("file " + files + ": " + e);
         }
+    }
+
+    volatile String lastBad = "";
+
+    void bad(String why) {
+        badFiles.incrementAndGet();
+        lastBad = why;
+        System.out.println("BAD " + why);
     }
 
     static int parse(String s) {

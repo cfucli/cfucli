@@ -25,7 +25,7 @@ public final class SoakHost {
             Thread.sleep(60_000);
             var l = host.link;
             SoakControl.append(log, Instant.now() + " heapMB " + SoakControl.heapMb() + " sendRetries "
-                    + (l == null ? "-" : l.sendRetries()) + " proxy " + proxy.command("status"));
+                    + (l == null ? "-" : l.sendRetries() + " " + l.gapStats()) + " proxy " + proxy.command("status"));
         }
     }
 }
