@@ -26,7 +26,7 @@ public final class WarrenViewerTrial {
         while (!v.path().startsWith("warren") && System.nanoTime() - t < 120e9) TrialLog.sleep(Duration.ofMillis(200));
         log.line(String.format("after %.1f s: %s", (System.nanoTime() - t) / 1e9, v.path()));
         for (var i = 0; i < 3; i++) exec("first-" + i);
-        get(a[5], dir.resolve("got-20M.bin"));
+        var bigGet = Thread.ofVirtual().start(() -> get(a[5], dir.resolve("got-20M.bin")));
         var end = System.currentTimeMillis() + minutes * 60_000L;
         var tick = 0;
         var said = new HashSet<String>();
@@ -36,7 +36,7 @@ public final class WarrenViewerTrial {
             var left = (end - System.currentTimeMillis()) / 60_000;
             var elapsed = tick / 6;
             log.line("status: " + v.path() + " | " + v.waysIn());
-            if (tick % 3 == 0) exec("tick-" + tick);
+            if (tick % 3 == 0 || bigGet.isAlive()) exec("tick-" + tick + (bigGet.isAlive() ? "-during-get" : ""));
             if (elapsed >= 4 && said.add("hotspot")) shout("NOW: switch this laptop to the " + (a.length > 7 ? a[7] : "PHONE HOTSPOT") + ", then leave this window open");
             if (elapsed >= 7 && said.add("get5")) get(a[6], dir.resolve("got-5M.bin"));
             if (elapsed >= 10 && said.add("home")) shout("NOW: switch this laptop back to the " + (a.length > 8 ? a[8] : "HOME WI-FI") + ", then leave this window open");

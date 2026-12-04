@@ -20,6 +20,11 @@ public final class WarrenEnd implements AutoCloseable {
      *  the old candidates are worthless). Each try costs a few mailbox messages and STUN queries. */
     static final Duration RETRY = Duration.ofSeconds(45);
 
+    /** A session must notice a path that died without a reset (a laptop moved to another network)
+     *  in seconds: measured 2026-12-04, warren's 30 s / 60 s defaults took 85 s. Pings are a few
+     *  bytes on the direct path, never on the relay. */
+    static final Duration PING_EVERY = Duration.ofSeconds(5), DEAD_AFTER = Duration.ofSeconds(15);
+
     final SessionPostbox postbox;
     final Dilation dilation;
     final CompletableFuture<Dilation> up = new CompletableFuture<>();
@@ -45,7 +50,7 @@ public final class WarrenEnd implements AutoCloseable {
         var d = new Dilation(channel, WarrenRelays.tcp(s), true, Duration.ofMillis(cfg.relayDelayMillis()), notices);
         d.paths().quic(hostPorts(cfg.stunServers()), Duration.ofMillis(cfg.quicDelayMillis()), Duration.ofMillis(cfg.quicRelayDelayMillis()))
                 .portMapping(cfg.portMapping()).tcpPunch(hostPorts(cfg.tcpStunServers())).retryEvery(RETRY)
-                .wsRelays(WarrenRelays.websocket(s));
+                .wsRelays(WarrenRelays.websocket(s)).keepAlive(PING_EVERY, DEAD_AFTER);
         var end = new WarrenEnd(postbox, d);
         Thread.ofVirtual().name("warren start " + role.wire()).start(() -> end.run(channel, shared));
         return end;
