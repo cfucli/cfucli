@@ -76,9 +76,15 @@ public final class LocalServer implements AutoCloseable {
     }
 
     com.fasterxml.jackson.databind.node.ObjectNode handle(String line) {
+        return handle(store, token, line);
+    }
+
+    /** {@code token} null means the caller is already authenticated by the path it came in on
+     *  (a warren subchannel, keyed from the session). */
+    static com.fasterxml.jackson.databind.node.ObjectNode handle(LocalStore store, String token, String line) {
         try {
             var req = LocalWire.parse(line);
-            if (!MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),
+            if (token != null && !MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),
                     LocalWire.str(req, "token", "").getBytes(StandardCharsets.UTF_8))) {
                 return fail("this local session did not issue that token");
             }

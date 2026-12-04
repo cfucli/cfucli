@@ -10,10 +10,12 @@ import cfucli.relay.*;
  *  locally, which is what makes history queryable without asking the far end anything. */
 public final class ViewerSession implements AutoCloseable, FileEnd {
 
-    final RelayTransport transport;
+    volatile RelayTransport transport;
     final Database db;
     final String sessionId;
-    final RelayLink link;
+    volatile RelayLink link;
+    volatile String password;
+    volatile ViewerWarren warren;
     final Recorder recorder;
     final Settings settings;
     final FileMover files = new FileMover(this);
@@ -43,16 +45,44 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
 
     public static ViewerSession join(RelayTransport transport, Database db, String sessionId, String password,
                                      String transportName, Settings settings) {
-        var keys = Handshake.join(transport, sessionId, password);
+        var warren = ViewerWarren.wanted(transport, sessionId, settings);
+        var keys = Handshake.join(transport, sessionId, password, warren);
         var status = Sessions.status(transport, sessionId);
         var recorder = Recorder.open(db, sessionId, "viewer", status.hostName(), status.shell(), transportName,
                 settings == null || !Boolean.FALSE.equals(settings.recordOutput()));
         var link = new RelayLink(transport, sessionId, Role.VIEWER, keys, RelayTransport.LAST_ID);
         var s = new ViewerSession(transport, db, sessionId, link, recorder, settings);
+        s.password = password;
         link.start(s::onFrame, e -> recorder.error("relay: " + e));
         recorder.control("joined session " + Ids.prettySessionId(sessionId)
                          + " on " + (status.hostName() == null ? "the host" : status.hostName()));
+        if (warren) s.warren = ViewerWarren.start(s, transport, keys);
         return s;
+    }
+
+    /** Joins the host again through another of its doors and makes that the link. The host admits
+     *  the new arrival and attaches it like any other (closing the old link on its side), then
+     *  sends the screen again. The cursor is taken before joining, so its first frames are not
+     *  missed however quickly the host answers. */
+    synchronized void moveTo(RelayTransport t) {
+        var cursor = t.lastId(Channels.stream(sessionId, Direction.HOST_TO_VIEWER));
+        var keys = Handshake.join(t, sessionId, password, false);
+        var fresh = new RelayLink(t, sessionId, Role.VIEWER, keys, cursor);
+        fresh.start(this::onFrame, e -> recorder.error(t.name() + ": " + e));
+        var old = link;
+        link = fresh;
+        transport = t;
+        old.close();
+        recorder.control("now connected over " + t.name());
+        note("now connected over " + t.name());
+        changed();
+    }
+
+    /** The door this end is on now ("warren", "relay"...), and how warren connected when it is that. */
+    public String path() {
+        var w = warren;
+        var p = w == null ? null : w.path();
+        return transport.name() + (p == null || !"warren".equals(transport.name()) ? "" : " (" + p + ")");
     }
 
     public String sessionId() {
@@ -336,6 +366,8 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
         } catch (RuntimeException ignored) {
         }
         link.close();
+        var w = warren;
+        if (w != null) w.close();
         recorder.end("viewer left");
         changed();
     }

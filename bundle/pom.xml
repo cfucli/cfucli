@@ -218,6 +218,8 @@
                         <fileDescription>cfucli</fileDescription>
                         <vmArgs>
                             <vmArg>--enable-native-access=ALL-UNNAMED</vmArg>
+                            <!-- warren TCP hole punching binds a second socket to a port in use (Windows only). -->
+                            <vmArg>-Dsun.net.useExclusiveBind=false</vmArg>
                             <vmArg>-Xlog:aot*=off</vmArg>
                             <vmArg>-XX:+DisplayVMOutputToStderr</vmArg>
                         </vmArgs>

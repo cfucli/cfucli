@@ -1,7 +1,7 @@
 package cfucli.node;
 
 import cfucli.relay.Settings;
-import cfucli.wormhole.*;
+import cfucli.warren.wormhole.*;
 
 /** The magic-wormhole configuration both halves use: the project's public servers unless settings
  *  name the user's own ({@code wormholeMailboxUrl}, {@code wormholeTransitRelay}). "off" as the

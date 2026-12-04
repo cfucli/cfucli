@@ -20,6 +20,7 @@ public final class Settings extends Settings_A {
     String wormholeMailboxUrl;
     String wormholeTransitRelay;
     Boolean lanDirect = Boolean.TRUE;
+    Boolean warren = Boolean.TRUE;
     String identityName;
     Boolean presenceAvailable = Boolean.FALSE;
     Double terminalFontSize = 13.5;

@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /** One kept-open line to a {@link LocalServer}. Used by a single thread at a time, which is what
  *  lets request and response be a bare pair of lines with no ids to correlate. */
-final class LocalConn implements AutoCloseable {
+final class LocalConn implements WireConn {
 
     final Socket socket;
     final BufferedReader in;
@@ -38,7 +38,8 @@ final class LocalConn implements AutoCloseable {
         }
     }
 
-    JsonNode call(ObjectNode req, Duration timeout) {
+    @Override
+    public JsonNode call(ObjectNode req, Duration timeout) {
         try {
             socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, timeout.toMillis()));
             out.write(LocalWire.line(req));
@@ -56,7 +57,8 @@ final class LocalConn implements AutoCloseable {
         }
     }
 
-    boolean alive() {
+    @Override
+    public boolean alive() {
         return socket.isConnected() && !socket.isClosed();
     }
 

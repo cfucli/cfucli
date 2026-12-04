@@ -4,7 +4,7 @@ import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import cfucli.relay.FrameType;
-import cfucli.wormhole.Stage;
+import cfucli.warren.wormhole.Stage;
 import static cfucli.node.FileWire.*;
 
 /** Sending a file by magic-wormhole. The code goes to the far end inside this session's own
@@ -36,7 +36,7 @@ final class WormholeSend {
         }
     }
 
-    static cfucli.wormhole.Transfer start(FileMover mover, Path source, CompletableFuture<Void> met, AtomicBoolean moved) {
+    static cfucli.warren.wormhole.Transfer start(FileMover mover, Path source, CompletableFuture<Void> met, AtomicBoolean moved) {
         try {
             return WormholeSetup.wormhole(mover.end.settings()).send(source, p -> {
                 if (p.stage() != Stage.WAITING_FOR_PEER) met.complete(null);

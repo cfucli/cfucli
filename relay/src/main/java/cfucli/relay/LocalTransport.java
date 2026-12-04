@@ -15,19 +15,25 @@ public final class LocalTransport implements RelayTransport {
 
     final LocalStore store;
     final boolean local;
+    final String name;
 
     public LocalTransport(LocalStore store) {
         this(store, true);
     }
 
     public LocalTransport(LocalStore store, boolean local) {
+        this(store, local, local ? "local" : "lan");
+    }
+
+    public LocalTransport(LocalStore store, boolean local, String name) {
         this.store = store;
         this.local = local;
+        this.name = name;
     }
 
     @Override
     public String name() {
-        return local ? "local" : "lan";
+        return name;
     }
 
     @Override

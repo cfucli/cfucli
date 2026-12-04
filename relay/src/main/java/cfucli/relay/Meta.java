@@ -22,7 +22,9 @@ public final class Meta {
             ENDED = "ended",
             DIRECT_HOSTS = "dhosts",
             DIRECT_PORT = "dport",
-            DIRECT_TOKEN = "dtoken";
+            DIRECT_TOKEN = "dtoken",
+            WARREN = "warren",
+            VIEWER_WARREN = "vwarren";
 
     public static final String PROTOCOL_VERSION = "1";
 

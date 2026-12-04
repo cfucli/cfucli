@@ -19,19 +19,28 @@ public final class LocalClientTransport implements RelayTransport {
 
     static final int POOL = 4, LOOPBACK_CONNECT_TIMEOUT_MS = 3000;
 
-    final InetSocketAddress address;
-    final String token;
+    final String name, token;
     final boolean loopback;
     final int connectTimeoutMs;
-    final Deque<LocalConn> pool = new ArrayDeque<>();
+    final Supplier<WireConn> opener;
+    final Deque<WireConn> pool = new ArrayDeque<>();
 
     volatile boolean closed;
 
     LocalClientTransport(InetSocketAddress address, String token, int connectTimeoutMs) {
-        this.address = address;
         this.token = token;
         this.loopback = address.getAddress() != null && address.getAddress().isLoopbackAddress();
+        this.name = loopback ? "local" : "lan";
         this.connectTimeoutMs = connectTimeoutMs;
+        this.opener = () -> LocalConn.open(address, connectTimeoutMs);
+    }
+
+    LocalClientTransport(String name, String token, Supplier<WireConn> opener) {
+        this.name = name;
+        this.token = token;
+        this.loopback = false;
+        this.connectTimeoutMs = 3000;
+        this.opener = opener;
     }
 
     /** The same-machine case: a session hosted next door, found by its port file. */
@@ -53,7 +62,7 @@ public final class LocalClientTransport implements RelayTransport {
 
     @Override
     public String name() {
-        return loopback ? "local" : "lan";
+        return name;
     }
 
     @Override
@@ -150,7 +159,7 @@ public final class LocalClientTransport implements RelayTransport {
         }
     }
 
-    LocalConn borrow() {
+    WireConn borrow() {
         synchronized (pool) {
             while (!pool.isEmpty()) {
                 var c = pool.poll();
@@ -158,10 +167,10 @@ public final class LocalClientTransport implements RelayTransport {
                 c.close();
             }
         }
-        return LocalConn.open(address, connectTimeoutMs);
+        return opener.get();
     }
 
-    void give(LocalConn c) {
+    void give(WireConn c) {
         synchronized (pool) {
             if (!closed && pool.size() < POOL) {
                 pool.push(c);
@@ -175,7 +184,7 @@ public final class LocalClientTransport implements RelayTransport {
     public void close() {
         closed = true;
         synchronized (pool) {
-            pool.forEach(LocalConn::close);
+            pool.forEach(WireConn::close);
             pool.clear();
         }
     }

@@ -47,7 +47,7 @@ public final class Handshake {
             throw new SecurityException("a viewer presented a key that does not match this session's password");
         }
         var keys = SessionKeys.from(KeyExchange.agree(id.keyPair().getPrivate(), KeyExchange.decode(raw)), id.sessionId());
-        return new ViewerArrival(keys, vpub);
+        return new ViewerArrival(keys, vpub, Meta.flag(meta, Meta.VIEWER_WARREN));
     }
 
     /** Blocks until a viewer whose public key differs from {@code previousViewerKey} presents
@@ -63,6 +63,12 @@ public final class Handshake {
     }
 
     public static SessionKeys join(RelayTransport t, String sessionId, String password) {
+        return join(t, sessionId, password, false);
+    }
+
+    /** {@code warren}: this visit asks the host to start warren with it (the host offers it with
+     *  {@link Meta#WARREN}). Written with the key, so it can only ever describe this arrival. */
+    public static SessionKeys join(RelayTransport t, String sessionId, String password, boolean warren) {
         var status = Sessions.status(t, sessionId);
         if (status.state() == SessionState.NO_SESSION) throw new NoSuchElementException(status.detail());
         if (status.state() == SessionState.ENDED) throw new IllegalStateException(status.detail());
@@ -84,7 +90,8 @@ public final class Handshake {
         var enc = Base64.getEncoder();
         t.putMeta(Channels.meta(sessionId), Map.of(
                 Meta.VIEWER_PUBLIC_KEY, enc.encodeToString(mineEncoded),
-                Meta.VIEWER_TAG, enc.encodeToString(PairingSecret.tag(pairing, "viewer", mineEncoded))), Meta.TTL);
+                Meta.VIEWER_TAG, enc.encodeToString(PairingSecret.tag(pairing, "viewer", mineEncoded)),
+                Meta.VIEWER_WARREN, warren ? "1" : "0"), Meta.TTL);
 
         return SessionKeys.from(KeyExchange.agree(mine.getPrivate(), KeyExchange.decode(hostKey)), sessionId);
     }

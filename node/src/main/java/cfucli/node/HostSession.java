@@ -48,6 +48,7 @@ public final class HostSession implements AutoCloseable, FileEnd {
     volatile Instant lastActivity = Instant.now();
     volatile Supplier<String> snapshot;
     volatile SessionExpiry expiry;
+    volatile HostWarren warren;
 
     Thread watcher, beater;
 
@@ -82,13 +83,28 @@ public final class HostSession implements AutoCloseable, FileEnd {
         var transports = new ArrayList<RelayTransport>();
         transports.add(local.transport());
         if (lan != null) transports.add(lan.transport());
+        var notes = new AtomicReference<HostSession>();
+        var warren = HostWarren.startIf(identity.sessionId(), relay, settings, n -> {
+            var h = notes.get();
+            if (h != null) h.note(n);
+        });
+        if (warren != null) transports.add(warren.doorTransport());
         if (relay != null) transports.add(relay);
         var pty = PtyHost.start(shell, cwd, PtyHost.DEFAULT_COLUMNS, PtyHost.DEFAULT_ROWS);
         var where = describe(relayName);
         var recorder = Recorder.open(db, identity.sessionId(), "host", hostName(), shell, where,
                 settings == null || !Boolean.FALSE.equals(settings.recordOutput()));
         var s = new HostSession(List.copyOf(transports), local, lan, db, identity, pty, recorder, settings, consent);
+        s.warren = warren;
+        notes.set(s);
         for (var t : s.transports) Handshake.announce(t, identity, hostName(), shell);
+        if (warren != null) {
+            try {
+                warren.offer(relay);
+            } catch (RuntimeException e) {
+                recorder.error("could not offer warren: " + e.getMessage());
+            }
+        }
         if (lan != null && relay != null) {
             try {
                 DirectCandidates.announce(relay, identity.sessionId(), DirectCandidates.localAddresses(),
@@ -443,6 +459,14 @@ public final class HostSession implements AutoCloseable, FileEnd {
         announceState();
         replayScreen();
         changed();
+        var w = warren;
+        if (w != null) w.arrived(t, arrival);
+    }
+
+    /** How a viewer on the warren door is connected (direct, punched...), or null. */
+    public String warrenPath() {
+        var w = warren;
+        return w == null ? null : w.path();
     }
 
     /** A fresh key agreement per visit means the relay's own history is unreadable to a rejoining
@@ -592,6 +616,8 @@ public final class HostSession implements AutoCloseable, FileEnd {
         }
         quietly(localRelay::close);
         if (lanRelay != null) quietly(lanRelay::close);
+        var w = warren;
+        if (w != null) quietly(w::close);
         quietly(pty::close);
         quietly(this::changed);
     }

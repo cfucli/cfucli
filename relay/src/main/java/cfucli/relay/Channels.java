@@ -14,6 +14,11 @@ public final class Channels {
         return NS + ":x:" + sessionId + ":" + d.wire;
     }
 
+    /** warren's mailbox for one viewer's visit; a session stream as far as any relay can tell. */
+    public static String warren(String sessionId, String tag, Direction d) {
+        return NS + ":x:" + sessionId + ":w-" + tag + "-" + d.wire;
+    }
+
     public static String notify(String sessionId, Direction d) {
         return NS + ":n:" + sessionId + ":" + d.wire;
     }
