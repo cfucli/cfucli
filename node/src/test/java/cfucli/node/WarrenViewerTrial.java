@@ -12,6 +12,7 @@ public final class WarrenViewerTrial {
 
     static TrialLog log;
     static ViewerSession v;
+    static final String BELL = String.valueOf((char) 7);
 
     public static void main(String[] a) throws Exception {
         var dir = Files.createDirectories(Path.of(a[4]));
@@ -48,7 +49,10 @@ public final class WarrenViewerTrial {
     }
 
     static void shout(String text) {
+        System.out.print(BELL + System.lineSeparator().repeat(3));
         for (var i = 0; i < 3; i++) log.line("*************** " + text);
+        System.out.print(System.lineSeparator().repeat(3) + BELL);
+        System.out.flush();
     }
 
     static void exec(String what) {
