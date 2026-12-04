@@ -32,6 +32,13 @@ public final class FilePlan extends FilePlan_A {
         return FileRoute.SAME_MACHINE.equals(route);
     }
 
+    /** Chunks of {@code bytes} instead, for a link that wants another size than the route's default. */
+    public FilePlan rechunk(int bytes) {
+        chunkBytes = bytes;
+        chunks = (int) Math.max(1, (size + bytes - 1) / bytes);
+        return this;
+    }
+
     /** This plan with another route of its order as the current one, chunked for it. */
     public FilePlan as(String next) {
         var bytes = FileRoute.DIRECT.equals(next) ? FileWire.CHUNK_BYTES_DIRECT : FileWire.CHUNK_BYTES_DEFAULT;

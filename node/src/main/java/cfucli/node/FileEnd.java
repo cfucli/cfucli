@@ -37,6 +37,17 @@ public interface FileEnd {
         return false;
     }
 
+    /** The chunk size for a direct transfer over the link in use now: large on a LAN, small over
+     *  warren, where the link may be mobile data and the session shares it. */
+    default int directChunkBytes() {
+        return FileWire.CHUNK_BYTES_DIRECT;
+    }
+
+    /** Called before each chunk of a direct transfer: returns once the far end has caught up
+     *  enough that one more chunk will not queue ahead of the session's own frames. */
+    default void awaitRoom() {
+    }
+
     /** Whether the far end has a shared exchange folder. Meaningful on a viewer, which learns it
      *  from the host's STATE frame; a host does not consult it, because a get request carries the
      *  viewer's own answer instead of relying on a stale one. */

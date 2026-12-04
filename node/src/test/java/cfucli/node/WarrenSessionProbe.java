@@ -38,6 +38,7 @@ public final class WarrenSessionProbe {
 
         put(viewer, "20 MiB over warren", 20, null);
         put(viewer, "20 MiB with a dropped connection in the middle", 20, () -> viewer.warren.end.dilation().dropConnection());
+        commandsDuringGet(viewer);
 
         var started = System.nanoTime();
         viewer.warren.end.dilation().close();
@@ -78,6 +79,24 @@ public final class WarrenSessionProbe {
         var secs = (System.nanoTime() - t) / 1e9;
         var same = Files.exists(dest) && Arrays.equals(sha(src), sha(dest));
         check(String.format("%s: %s, %.1f s, %.1f MiB/s", what, r.path("route").asText(r.toString()), secs, mib / secs), same);
+    }
+
+    /** The host sends a file while the viewer keeps running commands: the session must stay responsive. */
+    static void commandsDuringGet(ViewerSession v) throws Exception {
+        var home = Path.of(System.getProperty("user.home"));
+        var src = home.resolve("src-20.bin");
+        var dest = home.resolve("got-" + System.nanoTime() + ".bin");
+        var get = Thread.ofVirtual().start(() -> v.files().get(src.toString(), dest.toString(), null, true, Duration.ofMinutes(3)));
+        var worst = 0L;
+        while (get.isAlive()) {
+            var t = System.nanoTime();
+            var r = v.exec("echo during", null, Duration.ofSeconds(30), null);
+            if (r.stdout() == null || !r.stdout().contains("during")) worst = Long.MAX_VALUE;
+            else worst = Math.max(worst, (System.nanoTime() - t) / 1_000_000);
+            Thread.sleep(500);
+        }
+        check("commands while the host sends 20 MiB: slowest " + worst + " ms", worst < 1000);
+        check("the 20 MiB the host sent arrived whole", Files.exists(dest) && Arrays.equals(sha(src), sha(dest)));
     }
 
     static byte[] sha(Path p) throws Exception {

@@ -13,6 +13,10 @@ public final class LocalOps {
         return LocalWire.obj().put("op", op).put("token", token);
     }
 
+    /** The most payload one read answer carries (at least one entry always goes): a warren link on
+     *  mobile data moves a few hundred KB a second, and one huge answer stalls everything behind it. */
+    public static final long MAX_READ_BYTES = 256 * 1024;
+
     public static ObjectNode apply(LocalStore store, JsonNode req) {
         var op = LocalWire.str(req, "op", "");
         var res = LocalWire.obj().put("ok", true);
@@ -22,10 +26,12 @@ public final class LocalOps {
             case "read" -> {
                 var records = res.putArray("records");
                 for (var r : store.read(LocalWire.str(req, "stream", ""), LocalWire.str(req, "from", RelayTransport.FIRST_ID),
-                        (int) LocalWire.num(req, "count", 256), Duration.ofMillis(LocalWire.num(req, "blockMs", 0)))) {
+                        (int) LocalWire.num(req, "count", 256), Duration.ofMillis(LocalWire.num(req, "blockMs", 0)),
+                        LocalWire.num(req, "maxBytes", MAX_READ_BYTES))) {
                     records.addObject().put("id", r.id()).put("payload", LocalWire.b64(r.payload()));
                 }
             }
+            case "trim" -> store.trim(LocalWire.str(req, "stream", ""), LocalWire.str(req, "minId", RelayTransport.FIRST_ID));
             case "lastId" -> res.put("id", store.lastId(LocalWire.str(req, "stream", "")));
             case "putMeta" -> {
                 store.putMeta(LocalWire.str(req, "key", ""), LocalWire.fields(req.get("fields")), null);

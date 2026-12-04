@@ -16,6 +16,37 @@ public final class LocalStore {
     final Map<String, List<StreamRecord>> streams = new ConcurrentHashMap<>();
     final Map<String, Long> counters = new ConcurrentHashMap<>();
     final Map<String, Map<String, String>> meta = new ConcurrentHashMap<>();
+    final Map<String, Long> readTo = new ConcurrentHashMap<>();
+
+    /** Payload bytes in this stream that no reader has been handed yet: what a writer with no
+     *  network of its own (the host writing into its own store) uses to wait for the far end. */
+    public long pendingBytes(String stream) {
+        var list = entries(stream);
+        synchronized (list) {
+            var after = readTo.getOrDefault(stream, 0L);
+            var n = 0L;
+            for (var i = list.size() - 1; i >= 0 && seqOf(list.get(i).id()) > after; i--) n += list.get(i).payload().length;
+            return n;
+        }
+    }
+
+    /** Drops every entry before {@code minId}: the reader has them, so the memory can go. */
+    public void trim(String stream, String minId) {
+        var list = entries(stream);
+        var min = seqOf(minId);
+        synchronized (list) {
+            while (!list.isEmpty() && seqOf(list.getFirst().id()) < min) list.removeFirst();
+        }
+    }
+
+    static List<StreamRecord> capped(List<StreamRecord> out, long maxBytes) {
+        var bytes = 0L;
+        for (var i = 0; i < out.size(); i++) {
+            bytes += out.get(i).payload().length;
+            if (bytes > maxBytes && i > 0) return out.subList(0, i);
+        }
+        return out;
+    }
 
     public String append(String stream, byte[] payload, long maxLen) {
         var list = entries(stream);
@@ -29,13 +60,23 @@ public final class LocalStore {
     }
 
     public List<StreamRecord> read(String stream, String fromId, int count, Duration block) {
+        return read(stream, fromId, count, block, Long.MAX_VALUE);
+    }
+
+    /** As {@link #read(String, String, int, Duration)}, stopping once {@code maxBytes} of payload
+     *  are taken (always at least one entry), so no single answer is larger than a slow link can
+     *  carry before its keepalive gives up. */
+    public List<StreamRecord> read(String stream, String fromId, int count, Duration block, long maxBytes) {
         var list = entries(stream);
         var deadline = System.nanoTime() + (block == null ? 0 : block.toNanos());
         synchronized (list) {
             var after = RelayTransport.LAST_ID.equals(fromId) ? lastSeq(list) : seqOf(fromId);
             for (;;) {
-                var out = since(list, after, count <= 0 ? Integer.MAX_VALUE : count);
-                if (!out.isEmpty()) return out;
+                var out = capped(since(list, after, count <= 0 ? Integer.MAX_VALUE : count), maxBytes);
+                if (!out.isEmpty()) {
+                    readTo.merge(stream, seqOf(out.getLast().id()), Math::max);
+                    return out;
+                }
                 var leftNanos = deadline - System.nanoTime();
                 if (leftNanos <= 0) return List.of();
                 try {

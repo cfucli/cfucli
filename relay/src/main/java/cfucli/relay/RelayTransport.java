@@ -76,6 +76,12 @@ public interface RelayTransport extends AutoCloseable {
      *  local store trims by length anyway, so the default does nothing. */
     default void trim(String stream, String minId) {}
 
+    /** Bytes written to this stream that its reader has not been handed yet, where this end can
+     *  know (its own local store); 0 elsewhere, where the network paces the writer anyway. */
+    default long pendingBytes(String stream) {
+        return 0;
+    }
+
     /** Keys matching a glob, for the sweep that gives forgotten keys a TTL. Empty where there is no
      *  shared database to sweep. */
     default List<String> keys(String pattern) {

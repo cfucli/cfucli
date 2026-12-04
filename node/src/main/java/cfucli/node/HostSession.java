@@ -198,6 +198,22 @@ public final class HostSession implements AutoCloseable, FileEnd {
         return refuseIfRestricted(what);
     }
 
+    static final long ROOM_BYTES = 512 * 1024;
+
+    @Override
+    public int directChunkBytes() {
+        return "warren".equals(linkTransportName()) ? FileWire.CHUNK_BYTES_WARREN : FileWire.CHUNK_BYTES_DIRECT;
+    }
+
+    /** Writing into its own store costs the host nothing, so without this a whole file would land
+     *  there at once and the viewer's commands and output would queue behind it on a slow link. */
+    @Override
+    public void awaitRoom() {
+        var t = linkTransport;
+        var stream = Channels.stream(sessionId(), Direction.HOST_TO_VIEWER);
+        while (!closed && t != null && t == linkTransport && t.pendingBytes(stream) > ROOM_BYTES) sleep(Duration.ofMillis(20));
+    }
+
     /** Never consulted on this side: a viewer's request carries its own answer, which cannot be
      *  stale the way a remembered one could. */
     @Override

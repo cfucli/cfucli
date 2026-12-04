@@ -168,6 +168,11 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
     }
 
     @Override
+    public int directChunkBytes() {
+        return "warren".equals(transport.name()) ? FileWire.CHUNK_BYTES_WARREN : FileWire.CHUNK_BYTES_DIRECT;
+    }
+
+    @Override
     public boolean directLink() {
         return transport.direct() && !transport.local();
     }

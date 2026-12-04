@@ -29,6 +29,10 @@ public final class FileWire {
      *  to give. */
     public static final int CHUNK_BYTES_DIRECT = 4 * 1024 * 1024;
 
+    /** Over warren the direct link may be a hole punched through mobile data at a few hundred KB a
+     *  second, shared with the keystrokes: small enough that one chunk never stalls the session. */
+    public static final int CHUNK_BYTES_WARREN = 256 * 1024;
+
     public static byte[] bytes(JsonNode n) {
         return Wire.line(n).getBytes(StandardCharsets.UTF_8);
     }

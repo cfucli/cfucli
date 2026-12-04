@@ -133,6 +133,12 @@ public final class LocalClientTransport implements RelayTransport {
     public void touch(String key, Duration ttl) {
     }
 
+    /** Lets the far store free what this end has read; best effort, like every trim. */
+    @Override
+    public void trim(String stream, String minId) {
+        call(LocalOps.request("trim", token).put("stream", stream).put("minId", minId), CALL_TIMEOUT);
+    }
+
     @Override
     public void delete(String... keys) {
         var req = LocalOps.request("delete", token);

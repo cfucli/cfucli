@@ -89,6 +89,16 @@ public final class LocalTransport implements RelayTransport {
     }
 
     @Override
+    public void trim(String stream, String minId) {
+        store.trim(stream, minId);
+    }
+
+    @Override
+    public long pendingBytes(String stream) {
+        return store.pendingBytes(stream);
+    }
+
+    @Override
     public void delete(String... keys) {
         store.delete(keys);
     }
