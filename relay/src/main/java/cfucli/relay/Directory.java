@@ -10,7 +10,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  *  server starts on its own (an incoming request, a reply to ours) go to {@code events}. */
 public final class Directory implements AutoCloseable {
 
-    public static final Duration CALL_TIMEOUT = Duration.ofSeconds(15), KEEP_ALIVE = Duration.ofSeconds(50);
+    public static final Duration CALL_TIMEOUT = Duration.ofSeconds(15), KEEP_ALIVE = Duration.ofSeconds(20);
 
     final HttpClient http;
     final WorkerSocket socket;

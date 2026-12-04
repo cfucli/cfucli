@@ -13,6 +13,8 @@ import cfucli.relay.*;
  *  arrives before the wait starts is not lost. */
 public final class DirectoryLink implements AutoCloseable {
 
+    static final Duration REPLY_CHECK = Duration.ofSeconds(10);
+
     final Settings settings;
     final boolean resident;
     final Map<String, CompletableFuture<JsonNode>> replies = new ConcurrentHashMap<>();
@@ -104,13 +106,22 @@ public final class DirectoryLink implements AutoCloseable {
         }
     }
 
-    /** Null when nobody answered in time. */
+    /** Null when nobody answered in time. The pushed reply is missed if the socket dropped just
+     *  then, so between waits the reply the server keeps is asked for, on a fresh socket if need be. */
     public JsonNode awaitReply(String requestId, Duration timeout) {
         var f = replies.computeIfAbsent(requestId, k -> new CompletableFuture<>());
+        var end = System.nanoTime() + timeout.toNanos();
         try {
-            return f.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
-            return null;
+            while (true) {
+                var left = Math.min(REPLY_CHECK.toNanos(), end - System.nanoTime());
+                if (left <= 0) return null;
+                try {
+                    return f.get(left, TimeUnit.NANOSECONDS);
+                } catch (TimeoutException e) {
+                    var kept = storedReply(requestId);
+                    if (kept != null) return kept;
+                }
+            }
         } catch (ExecutionException e) {
             throw new IllegalStateException(e.getCause());
         } catch (InterruptedException e) {
@@ -118,6 +129,16 @@ public final class DirectoryLink implements AutoCloseable {
             throw new IllegalStateException("interrupted", e);
         } finally {
             replies.remove(requestId);
+        }
+    }
+
+    JsonNode storedReply(String requestId) {
+        try {
+            var r = directory().call("reply", LocalWire.obj().put("requestId", requestId)).path("reply");
+            return r.isObject() ? r : null;
+        } catch (RuntimeException e) {
+            lastError = e.getMessage();
+            return null;
         }
     }
 

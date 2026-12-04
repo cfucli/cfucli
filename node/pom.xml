@@ -19,6 +19,13 @@
         </dependency>
         <dependency>
             <groupId>io.github.cfucli</groupId>
+            <artifactId>cfucli-relay</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.cfucli</groupId>
             <artifactId>cfucli-record</artifactId>
         </dependency>
         <dependency>

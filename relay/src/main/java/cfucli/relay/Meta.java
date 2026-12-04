@@ -24,7 +24,8 @@ public final class Meta {
             DIRECT_PORT = "dport",
             DIRECT_TOKEN = "dtoken",
             WARREN = "warren",
-            VIEWER_WARREN = "vwarren";
+            VIEWER_WARREN = "vwarren",
+            VIEWER_FROM = "vfrom";
 
     public static final String PROTOCOL_VERSION = "1";
 

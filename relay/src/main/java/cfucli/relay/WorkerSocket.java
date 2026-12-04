@@ -12,7 +12,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 final class WorkerSocket implements WebSocket.Listener {
 
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10), QUIET = Duration.ofSeconds(30),
-            PING_TIMEOUT = Duration.ofSeconds(5);
+            PING_TIMEOUT = Duration.ofSeconds(5), PONG_TIMEOUT = Duration.ofSeconds(10);
 
     final URI uri;
     final Consumer<JsonNode> events;
@@ -23,7 +23,7 @@ final class WorkerSocket implements WebSocket.Listener {
 
     volatile WebSocket ws;
     volatile String dead;
-    volatile long lastHeard = System.nanoTime();
+    volatile long lastHeard = System.nanoTime(), pingSentAt = lastHeard;
 
     WorkerSocket(URI uri, Consumer<JsonNode> events) {
         this.uri = uri;
@@ -61,14 +61,19 @@ final class WorkerSocket implements WebSocket.Listener {
         if (call(LocalWire.obj().put("op", "ping"), PING_TIMEOUT) == null) fail("no answer to ping in " + PING_TIMEOUT.toSeconds() + "s");
     }
 
-    /** A bare text the server answers without waking up (a keep-alive), so it costs nothing. */
+    /** A bare text the server answers without waking up (a keep-alive), so it costs nothing. The
+     *  answer is what tells a live socket from one a sleeping laptop or a NAT dropped silently. */
     void keepAlive() {
+        if (pingSentAt <= lastHeard) pingSentAt = System.nanoTime();
         synchronized (sendLock) {
             ws.sendText("ping", true);
         }
     }
 
     boolean alive() {
+        if (pingSentAt > lastHeard && System.nanoTime() - pingSentAt > PONG_TIMEOUT.toNanos()) {
+            fail("no answer to keep-alive in " + PONG_TIMEOUT.toSeconds() + "s");
+        }
         return dead == null && ws != null && !ws.isOutputClosed() && !ws.isInputClosed();
     }
 

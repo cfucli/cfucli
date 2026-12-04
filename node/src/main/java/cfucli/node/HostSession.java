@@ -465,7 +465,7 @@ public final class HostSession implements AutoCloseable, FileEnd {
         var old = link;
         if (old != null) old.close();
         viewerKeys.put(t, arrival.viewerKey());
-        var fresh = new RelayLink(t, sessionId(), Role.HOST, arrival.keys(), RelayTransport.LAST_ID);
+        var fresh = new RelayLink(t, sessionId(), Role.HOST, arrival.keys(), arrival.startCursor());
         fresh.start(this::onFrame, e -> recorder.error("relay: " + e));
         link = fresh;
         linkTransport = t;

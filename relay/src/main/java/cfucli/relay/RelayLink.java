@@ -30,6 +30,7 @@ public final class RelayLink implements AutoCloseable {
     final SessionKeys keys;
     final AtomicLong outSeq = new AtomicLong();
     final AtomicLong undecryptable = new AtomicLong();
+    final SureAppend out;
 
     volatile String cursor;
     volatile boolean running;
@@ -42,6 +43,7 @@ public final class RelayLink implements AutoCloseable {
         this.keys = keys;
         this.outStream = Channels.stream(sessionId, role.outbound());
         this.inStream = Channels.stream(sessionId, role.inbound());
+        this.out = new SureAppend(transport, outStream, MAX_STREAM_ENTRIES);
         this.cursor = startCursor == null ? RelayTransport.LAST_ID : startCursor;
     }
 
@@ -57,18 +59,30 @@ public final class RelayLink implements AutoCloseable {
         return cursor;
     }
 
+    public long sendRetries() {
+        return out.retried.get();
+    }
+
     public long undecryptableFrames() {
         return undecryptable.get();
     }
 
-    public Frame send(FrameType type, byte[] payload) {
-        var seq = outSeq.getAndIncrement();
+    /** Exactly once, in seq order, waiting through a dropped connection; throws only once the relay
+     *  has been unreachable for {@link SureAppend#PATIENCE}, and then the seq is not used up. */
+    public synchronized Frame send(FrameType type, byte[] payload) {
+        var seq = outSeq.get();
         var f = Frame.of(type, seq, payload, role.outbound());
-        transport.append(outStream, FrameCodec.encode(f, role.outbound(), keys), MAX_STREAM_ENTRIES);
+        out.append(FrameCodec.encode(f, role.outbound(), keys));
+        outSeq.incrementAndGet();
         // EXPIRE on a key that does not exist yet does nothing, and the stream only exists once
         // something has been appended - so the TTL set in start() never took on a stream nobody had
         // written to, and every viewer-to-host stream lived for ever. Set it once the stream is real.
-        if (seq == 0) transport.touch(outStream, Meta.STREAM_TTL);
+        if (seq == 0) {
+            try {
+                transport.touch(outStream, Meta.STREAM_TTL);
+            } catch (RuntimeException ignored) {
+            }
+        }
         return f;
     }
 

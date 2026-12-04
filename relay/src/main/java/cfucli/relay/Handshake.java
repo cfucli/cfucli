@@ -47,7 +47,7 @@ public final class Handshake {
             throw new SecurityException("a viewer presented a key that does not match this session's password");
         }
         var keys = SessionKeys.from(KeyExchange.agree(id.keyPair().getPrivate(), KeyExchange.decode(raw)), id.sessionId());
-        return new ViewerArrival(keys, vpub, Meta.flag(meta, Meta.VIEWER_WARREN));
+        return new ViewerArrival(keys, vpub, Meta.flag(meta, Meta.VIEWER_WARREN), meta.get(Meta.VIEWER_FROM));
     }
 
     /** Blocks until a viewer whose public key differs from {@code previousViewerKey} presents
@@ -88,10 +88,12 @@ public final class Handshake {
         var mine = KeyExchange.newKeyPair();
         var mineEncoded = KeyExchange.encode(mine.getPublic());
         var enc = Base64.getEncoder();
+        var from = t.lastId(Channels.stream(sessionId, Direction.VIEWER_TO_HOST));
         t.putMeta(Channels.meta(sessionId), Map.of(
                 Meta.VIEWER_PUBLIC_KEY, enc.encodeToString(mineEncoded),
                 Meta.VIEWER_TAG, enc.encodeToString(PairingSecret.tag(pairing, "viewer", mineEncoded)),
-                Meta.VIEWER_WARREN, warren ? "1" : "0"), Meta.TTL);
+                Meta.VIEWER_WARREN, warren ? "1" : "0",
+                Meta.VIEWER_FROM, from), Meta.TTL);
 
         return SessionKeys.from(KeyExchange.agree(mine.getPrivate(), KeyExchange.decode(hostKey)), sessionId);
     }
