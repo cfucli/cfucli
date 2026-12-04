@@ -20,8 +20,10 @@ public final class WaysIn {
         parts.add("direct: " + state(attempts, inUse, a -> a.via().transport() == TCP && a.via().route() != PUNCHED && a.via().route() != RELAY));
         parts.add("TCP punch: " + state(attempts, inUse, a -> a.via().transport() == TCP && a.via().route() == PUNCHED));
         parts.add("UDP punch: " + state(attempts, inUse, a -> a.via().transport() == QUIC && a.via().route() == PUNCHED));
-        parts.add("relay: " + (onRelay ? "in use" : "standby"));
+        parts.add("relay: " + (onRelay ? "in use (the session's own)" : state(attempts, inUse, a -> a.via().route() == RELAY)));
         if (fw != null && fw.error() == null) parts.add(firewall(fw));
+        var usage = RelayUsageCheck.line();
+        if (usage != null) parts.add(usage);
         return String.join("  ·  ", parts);
     }
 

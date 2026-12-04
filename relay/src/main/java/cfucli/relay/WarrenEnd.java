@@ -33,16 +33,19 @@ public final class WarrenEnd implements AutoCloseable {
         return s == null || !Boolean.FALSE.equals(s.warren());
     }
 
-    public static WarrenEnd start(RelayTransport relay, String sessionId, SessionKeys keys, Role role, Consumer<String> notices) {
+    public static WarrenEnd start(RelayTransport relay, String sessionId, SessionKeys keys, Role role, Settings s,
+                                  Consumer<String> notices) {
+        WarrenRelays.authorize();
         var shared = WarrenKeys.shared(keys);
         var cfg = new WormholeConfig();
         var postbox = new SessionPostbox(relay, sessionId, shared, role);
         var versions = new LinkedHashMap<String, Object>(Abilities.versionFields(cfg.quic(), cfg.tcpPunch()));
         versions.put("app_versions", obj(WarrenDoor.SUBPROTOCOL, obj()));
         var channel = new Channel(postbox, APP_ID, versions);
-        var d = new Dilation(channel, null, true, Duration.ofMillis(cfg.relayDelayMillis()), notices);
+        var d = new Dilation(channel, WarrenRelays.tcp(s), true, Duration.ofMillis(cfg.relayDelayMillis()), notices);
         d.paths().quic(hostPorts(cfg.stunServers()), Duration.ofMillis(cfg.quicDelayMillis()), Duration.ofMillis(cfg.quicRelayDelayMillis()))
-                .portMapping(cfg.portMapping()).tcpPunch(hostPorts(cfg.tcpStunServers())).retryEvery(RETRY);
+                .portMapping(cfg.portMapping()).tcpPunch(hostPorts(cfg.tcpStunServers())).retryEvery(RETRY)
+                .wsRelays(WarrenRelays.websocket(s));
         var end = new WarrenEnd(postbox, d);
         Thread.ofVirtual().name("warren start " + role.wire()).start(() -> end.run(channel, shared));
         return end;

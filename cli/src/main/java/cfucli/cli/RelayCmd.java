@@ -5,6 +5,8 @@ import cfucli.relay.RelayBlob;
 import cfucli.relay.RelayCap;
 import cfucli.relay.Settings;
 import cfucli.relay.SettingsStore;
+import cfucli.relay.OwnRelay;
+import cfucli.relay.RelayPolicy;
 import picocli.CommandLine.*;
 
 /** Which rendezvous this machine uses, and how to point it at a different one.
@@ -19,7 +21,8 @@ import picocli.CommandLine.*;
  *  So: one command, given a file. "Rotate the credential" is only a real answer if the doing of it
  *  is one step. */
 @Command(name = "relay", description = "Show or change the rendezvous this machine uses.",
-        subcommands = {RelayShowCmd.class, RelaySetCmd.class, RelayClearCmd.class, RelayCapCmd.class})
+        subcommands = {RelayShowCmd.class, RelaySetCmd.class, RelayClearCmd.class, RelayCapCmd.class,
+                RelayUsageCmd.class, RelayOwnCmd.class, RelayPolicyCmd.class})
 public final class RelayCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
@@ -48,6 +51,8 @@ final class RelayShowCmd implements Callable<Integer> {
         Out.line("wormholeMailboxUrl        " + orDefault(s.wormholeMailboxUrl(), "public magic-wormhole mailbox"));
         Out.line("wormholeTransitRelay      " + orDefault(s.wormholeTransitRelay(), "public magic-wormhole transit relay")
                  + " ('off' = direct only)");
+        Out.line("ownRelay                  " + (OwnRelay.configured() ? "<set> (cfucli relay own)" : "(not set: the cfucli relay)"));
+        Out.line("relayPolicy               " + RelayPolicy.of(s).name().toLowerCase(Locale.ROOT) + " (cfucli relay policy)");
         Out.line("relayFileCapMb            " + RelayCap.mb(s) + " (largest file through the relay; cfucli relay cap <MB>, at most " + RelayCap.MAX_MB + ")");
         Out.line("");
         Out.line(configured(s)

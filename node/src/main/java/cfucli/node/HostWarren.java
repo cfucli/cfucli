@@ -10,18 +10,20 @@ import cfucli.relay.*;
 final class HostWarren implements AutoCloseable {
 
     final String sessionId;
+    final Settings settings;
     final WarrenDoor door = new WarrenDoor();
     final Notices notices;
     volatile WarrenEnd end;
 
-    HostWarren(String sessionId, Consumer<String> note) {
+    HostWarren(String sessionId, Settings settings, Consumer<String> note) {
+        this.settings = settings;
         this.sessionId = sessionId;
         this.notices = new Notices(n -> note.accept("warren: " + n));
     }
 
     /** Null when there is no relay to meet over, or the setting is off. */
     static HostWarren startIf(String sessionId, RelayTransport relay, Settings s, Consumer<String> note) {
-        return relay == null || !WarrenEnd.enabled(s) ? null : new HostWarren(sessionId, note);
+        return relay == null || !WarrenEnd.enabled(s) ? null : new HostWarren(sessionId, s, note);
     }
 
     RelayTransport doorTransport() {
@@ -43,7 +45,7 @@ final class HostWarren implements AutoCloseable {
             door.stopServing(old.dilation());
             old.close();
         }
-        var fresh = WarrenEnd.start(t, sessionId, a.keys(), Role.HOST, notices);
+        var fresh = WarrenEnd.start(t, sessionId, a.keys(), Role.HOST, settings, notices);
         fresh.onConnected(d -> {
             door.serve(d);
             notices.accept("connected, " + fresh.path());

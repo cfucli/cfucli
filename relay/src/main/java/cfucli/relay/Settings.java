@@ -19,6 +19,8 @@ public final class Settings extends Settings_A {
     Integer relayFileCapMb = 5;
     String wormholeMailboxUrl;
     String wormholeTransitRelay;
+    String ownRelay;
+    String relayPolicy = RelayPolicy.AUTO.name();
     Boolean lanDirect = Boolean.TRUE;
     Boolean warren = Boolean.TRUE;
     String identityName;

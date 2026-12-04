@@ -42,7 +42,7 @@ final class ViewerWarren implements AutoCloseable {
 
     static ViewerWarren start(ViewerSession viewer, RelayTransport relay, SessionKeys keys) {
         var notices = new Notices(n -> viewer.note("warren: " + n));
-        var w = new ViewerWarren(viewer, relay, WarrenEnd.start(relay, viewer.sessionId(), keys, Role.VIEWER, notices), notices);
+        var w = new ViewerWarren(viewer, relay, WarrenEnd.start(relay, viewer.sessionId(), keys, Role.VIEWER, viewer.settings(), notices), notices);
         Thread.ofVirtual().name("warren watch").start(w::watch);
         return w;
     }
