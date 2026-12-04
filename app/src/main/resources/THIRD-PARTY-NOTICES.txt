@@ -1,0 +1,8 @@
+cfucli includes the following third-party software under the GNU Lesser General Public License, version 3.
+
+Kwik 0.12.4 (QUIC) and Agent15 4.0 (TLS 1.3 for Kwik), group tech.kwik.
+Copyright by Peter Doornbosch and contributors.
+Source code: https://github.com/ptrd/kwik and https://github.com/ptrd/agent15
+Licence: GNU LGPL v3, https://www.gnu.org/licenses/lgpl-3.0.txt, which incorporates the GNU GPL v3, https://www.gnu.org/licenses/gpl-3.0.txt
+
+These libraries are included unmodified, with their classes in the packages tech.kwik.*. You may replace them with a modified or newer version: put your version's classes ahead of this jar on the class path (or rebuild cfucli from its source with your version), and cfucli uses them in place of the included ones.
