@@ -54,7 +54,7 @@ public final class SettingsStore {
             $redisUrl, "REDIS_URL", $restUrl, "UPSTASH_REDIS_REST_URL", $restToken, "UPSTASH_REDIS_REST_TOKEN");
     static final List<Field_I<Settings, ?>> OTHER = List.of($rendezvousUrl, $transportPreference, $defaultShell,
             $idleTimeoutMinutes, $maxSessionHours, $logRetentionDays, $recordOutput, $largeFileExchangeDir,
-            $largeFileThresholdBytes, $relayFileCapMb, $wormholeMailboxUrl, $wormholeTransitRelay, $terminalFontSize, $appJar, $lanDirect, $identityName, $presenceAvailable);
+            $largeFileThresholdBytes, $relayFileCapMb, $wormholeMailboxUrl, $wormholeTransitRelay, $ownRelay, $relayPolicy, $terminalFontSize, $appJar, $lanDirect, $identityName, $presenceAvailable);
 
     /** A key absent from the file leaves the field at its default; a number that does not parse is
      *  treated as absent rather than stopping the node. */
