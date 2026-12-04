@@ -34,6 +34,9 @@ public final class WarrenSessionProbe {
         exec(viewer, "after a dropped warren connection");
         check("still on warren after the drop", viewer.path().startsWith("warren"));
 
+        put(viewer, "20 MiB over warren", 20, null);
+        put(viewer, "20 MiB with a dropped connection in the middle", 20, () -> viewer.warren.end.dilation().dropConnection());
+
         var started = System.nanoTime();
         viewer.warren.end.dilation().close();
         check("fell back to the relay", waitFor(Duration.ofSeconds(60), () -> viewer.path().startsWith("relay")));
@@ -52,6 +55,31 @@ public final class WarrenSessionProbe {
         var d = f.exists() ? f.open() : f.create();
         InitDoc.initDocTypes(d, RecordDb.TYPES.toArray(TypeDef[]::new));
         return d;
+    }
+
+    static void put(ViewerSession v, String what, int mib, Runnable midway) throws Exception {
+        var home = Path.of(System.getProperty("user.home"));
+        var src = home.resolve("src-" + mib + ".bin");
+        var bytes = new byte[mib << 20];
+        new Random(mib).nextBytes(bytes);
+        Files.write(src, bytes);
+        var dest = home.resolve("dest-" + System.nanoTime() + ".bin");
+        if (midway != null) Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException ignored) {
+            }
+            midway.run();
+        });
+        var t = System.nanoTime();
+        var r = v.files().put(src.toString(), dest.toString(), null, true, Duration.ofMinutes(3));
+        var secs = (System.nanoTime() - t) / 1e9;
+        var same = Files.exists(dest) && Arrays.equals(sha(src), sha(dest));
+        check(String.format("%s: %s, %.1f s, %.1f MiB/s", what, r.path("route").asText(r.toString()), secs, mib / secs), same);
+    }
+
+    static byte[] sha(Path p) throws Exception {
+        return MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(p));
     }
 
     static void exec(ViewerSession v, String when) {

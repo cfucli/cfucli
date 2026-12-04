@@ -90,6 +90,10 @@ final class FileSend {
         try (var in = new BufferedInputStream(Files.newInputStream(source), 1 << 16)) {
             var buf = new byte[plan.chunkBytes()];
             for (var i = 0; i < plan.chunks(); i++) {
+                if (FileRoute.DIRECT.equals(plan.route()) && !end.directLink()) {
+                    throw new IllegalStateException("the direct link went away after " + i + " of " + plan.chunks()
+                            + " chunks (the session is on the relay now) - send it again to choose another route");
+                }
                 var n = in.readNBytes(buf, 0, buf.length);
                 var payload = n == buf.length ? buf : Arrays.copyOf(buf, Math.max(0, n));
                 var c = Wire.obj();
