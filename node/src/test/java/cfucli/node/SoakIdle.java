@@ -13,6 +13,7 @@ public final class SoakIdle {
 
     public static void main(String[] a) throws Exception {
         ScratchHome.require();
+        cfucli.relay.DevSignIn.ensure(a[0], "probe@example.org");
         var settings = new Settings().lanDirect(false).warren(false);
         var host = HostSession.start(RecordDb.open("soak-idle").db(), "soak-idle", Platform.defaultShell(), null,
                 WorkerTransport.open(a[0]), "relay", settings, ConsentGate.PASSWORD_IS_CONSENT);

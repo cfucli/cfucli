@@ -16,6 +16,7 @@ public final class RelayDropProbe {
     public static void main(String[] a) throws Exception {
         ScratchHome.require();
         var t = (a.length > 0 ? a[0] : "127.0.0.1:8787").split(":");
+        cfucli.relay.DevSignIn.ensure("http://" + t[0] + ":" + t[1], "probe@example.org");
         try (var hp = new FaultProxy(0, t[0], Integer.parseInt(t[1])); var vp = new FaultProxy(0, t[0], Integer.parseInt(t[1]))) {
             unreachableAtStart(vp);
             var settings = new Settings().lanDirect(false).warren(false);

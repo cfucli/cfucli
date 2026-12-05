@@ -14,6 +14,7 @@ public final class SwitchProbe {
 
     public static void main(String[] a) throws Exception {
         ScratchHome.require();
+        cfucli.relay.DevSignIn.ensure(a[0], "probe@example.org");
         var off = new Settings().lanDirect(false).warren(false);
         var host = HostSession.start(RecordDb.open("switch-probe").db(), "switch-probe", Platform.defaultShell(), null,
                 WorkerTransport.open(a[0]), "relay", off, ConsentGate.PASSWORD_IS_CONSENT);

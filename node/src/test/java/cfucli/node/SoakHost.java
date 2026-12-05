@@ -13,6 +13,7 @@ public final class SoakHost {
     public static void main(String[] a) throws Exception {
         ScratchHome.require();
         var t = a[0].split(":");
+        cfucli.relay.DevSignIn.ensure("http://" + t[0] + ":" + t[1], "probe@example.org");
         var proxy = new FaultProxy(0, t[0], Integer.parseInt(t[1]));
         SoakControl.serve(proxy, Integer.parseInt(a[1]));
         var settings = new Settings().lanDirect(false).warren(false);

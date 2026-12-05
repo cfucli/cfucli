@@ -18,6 +18,7 @@ public final class WarrenViewerTrial {
         var dir = Files.createDirectories(Path.of(a[4]));
         log = new TrialLog(dir.resolve("viewer-log.txt"));
         var minutes = Integer.parseInt(a[3]);
+        cfucli.relay.DevSignIn.ensure(a[0], "probe@example.org");
         var relay = WorkerTransport.open(a[0]);
         relay.ping();
         v = ViewerSession.join(relay, RecordDb.open("warren-trial-viewer").db(), a[1], a[2], "cloudflare", new Settings());

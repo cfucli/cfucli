@@ -13,6 +13,12 @@ public final class DevSignIn {
         var host = URI.create(base).getHost();
         var have = AccountStore.load().filter(a -> Objects.equals(URI.create(a.url()).getHost(), host));
         if (have.isPresent()) return have.get();
+        if (!"127.0.0.1".equals(host) && !"localhost".equals(host))
+            throw new IllegalStateException("this home is not signed in to " + base + " - run cfucli login in it first");
+        var home = Path.of(System.getProperty("user.home")).toAbsolutePath().normalize();
+        var real = Objects.requireNonNullElse(System.getenv("USERPROFILE"), System.getenv("HOME"));
+        if (real != null && home.equals(Path.of(real).toAbsolutePath().normalize()))
+            throw new IllegalStateException("refusing to save a test sign-in into the real home " + home + " - run with -Duser.home=<scratch dir>");
         var s = new SignIn(base);
         var link = s.start(email, "probe");
         var nonce = URI.create(link).getRawQuery().replace("n=", "");

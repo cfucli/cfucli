@@ -12,6 +12,7 @@ public final class WarrenHostTrial {
     public static void main(String[] a) throws Exception {
         var dir = Files.createDirectories(Path.of(a[1]));
         var log = new TrialLog(dir.resolve("host-log.txt"));
+        cfucli.relay.DevSignIn.ensure(a[0], "probe@example.org");
         var relay = WorkerTransport.open(a[0]);
         relay.ping();
         for (var mib : List.of(20, 5)) {

@@ -12,6 +12,7 @@ public final class LinkDropProbe {
 
     public static void main(String[] args) throws Exception {
         var target = (args.length > 0 ? args[0] : "127.0.0.1:8787").split(":");
+        DevSignIn.ensure("http://" + target[0] + ":" + target[1], "probe@example.org");
         var seconds = args.length > 1 ? Integer.parseInt(args[1]) : 60;
         var rate = args.length > 2 ? Integer.parseInt(args[2]) : 20;
         try (var proxy = new FaultProxy(0, target[0], Integer.parseInt(target[1]));

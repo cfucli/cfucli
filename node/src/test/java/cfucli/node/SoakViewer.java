@@ -14,6 +14,7 @@ public final class SoakViewer {
     public static void main(String[] a) throws Exception {
         ScratchHome.require();
         var t = a[0].split(":");
+        cfucli.relay.DevSignIn.ensure("http://" + t[0] + ":" + t[1], "probe@example.org");
         var hostControl = Integer.parseInt(a[1]);
         var session = Files.readString(Path.of(a[2], "soak-session.txt")).trim().split(" ");
         var seconds = Long.parseLong(a[3]);

@@ -16,6 +16,7 @@ public final class WarrenSessionProbe {
     static int failed;
 
     public static void main(String[] a) throws Exception {
+        if (a.length > 0) cfucli.relay.DevSignIn.ensure(a[0], "probe@example.org");
         RelayTransport hostRelay = a.length > 0 ? WorkerTransport.open(a[0]) : new StandInRelay();
         RelayTransport viewerRelay = a.length > 0 ? WorkerTransport.open(a[0]) : hostRelay;
         System.out.println("relay: " + (a.length > 0 ? "Worker at " + a[0] : "stand-in"));
