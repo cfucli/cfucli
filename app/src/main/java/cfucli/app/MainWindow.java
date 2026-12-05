@@ -1,0 +1,1089 @@
+package cfucli.app;
+
+import module java.base;
+import com.fasterxml.jackson.databind.JsonNode;
+import javafx.animation.*;
+import javafx.application.Platform;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.layout.*;
+import javafx.scene.shape.Circle;
+import javafx.stage.Stage;
+import cfucli.node.NodeClient;
+
+/** The cfucli window (PRP 000V), built to the design approved in PRP 000R (design/, sketch round 5).
+ *  <p>
+ *  Two layers of vertical tabs. The outer strip has who this machine is signed in as on top, then
+ *  Home (never closes), Settings, Approvals and leases, and one tab per connection. Inside a
+ *  connection: Agentic activity first, the human-visible terminal, shared screen and chat (both
+ *  coming, PRP 000U), then every agentic exchange, newest first.
+ *  <p>
+ *  It holds no state of its own: everything comes from the nodes running on this machine, read
+ *  over the same loopback protocol the cli uses, and only while the window is showing. Home,
+ *  sign-in, contacts and approvals are read from one of those nodes; with none running, Home says
+ *  so and offers to start one. */
+public final class MainWindow {
+
+    static final java.time.Duration REFRESH = java.time.Duration.ofSeconds(3);
+    static final java.time.Duration CALL = java.time.Duration.ofSeconds(6);
+    static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+
+    final Stage stage = new Stage();
+    final VBox rail = new VBox();
+    final StackPane centre = new StackPane();
+    final HBox keys = new HBox(14);
+    final Label usage = new Label("");
+    final Label version = new Label("cfucli " + version());
+    final Label message = new Label("");
+
+    /** "home", "set", "appr" or a node name. */
+    String outer = "home";
+    /** "act", "term", "scr", "chat" or "job:<id>". */
+    String inner = "act";
+    String settingsPage = "Account";
+
+    volatile Snapshot snap = Snapshot.EMPTY;
+    volatile Conn conn = Conn.EMPTY;
+    Timeline ticker;
+    final AtomicBoolean busy = new AtomicBoolean();
+
+    record Snapshot(List<NodeCard> nodes, String queryNode, JsonNode status, JsonNode usage, JsonNode contacts,
+                    String contactsError, JsonNode approvals, String approvalsError, JsonNode online) {
+        static final Snapshot EMPTY = new Snapshot(List.of(), null, null, null, null, null, null, null, null);
+
+        /** What the view shows, so an unchanged refresh can be skipped. */
+        String key() {
+            var cards = nodes.stream().map(n -> String.join("|", n.node(), String.valueOf(n.role()), String.valueOf(n.sessionId()),
+                    String.valueOf(n.connected()), String.valueOf(n.locked()), String.valueOf(n.viewOnly()),
+                    String.valueOf(n.transport()), String.valueOf(n.detail()))).toList();
+            return cards + "#" + queryNode + "#" + status + "#" + usage + "#" + contacts + "#" + contactsError
+                    + "#" + approvals + "#" + approvalsError + "#" + (online == null ? "" : online.findValuesAsText("identity"));
+        }
+
+        String signedInAs() {
+            return status == null ? null : text(status, "signedInAs");
+        }
+
+        Optional<NodeCard> node(String name) {
+            return nodes.stream().filter(n -> n.node().equals(name)).findFirst();
+        }
+
+        List<NodeCard> connections() {
+            return nodes.stream().filter(n -> "host".equals(n.role()) || "viewer".equals(n.role())).toList();
+        }
+    }
+
+    record Conn(String node, JsonNode jobs, String terminal, JsonNode job, String error) {
+        static final Conn EMPTY = new Conn(null, null, "", null, null);
+    }
+
+    public MainWindow() {
+        // -Dcfucli.window.open=<outer>[:<inner>] opens on a given tab: for screenshots and support.
+        var open = System.getProperty("cfucli.window.open");
+        if (open != null && !open.isBlank()) {
+            var parts = open.split(":", 2);
+            outer = parts[0];
+            if (parts.length > 1) inner = parts[1];
+            if (outer.startsWith("set/")) {
+                settingsPage = outer.substring(4);
+                outer = "set";
+            }
+        }
+        build();
+    }
+
+    // ---------------------------------------------------------------- frame
+
+    void build() {
+        var bar = new HBox(18);
+        bar.getStyleClass().add("statusbar");
+        keys.setAlignment(Pos.CENTER_LEFT);
+        var check = new Label("Check for updates (F5)");
+        check.getStyleClass().add("link");
+        check.setOnMouseClicked(e -> checkUpdates());
+        message.getStyleClass().add("warn");
+        bar.getChildren().addAll(keys, message, grow(new Region()), usage, version, check);
+
+        var body = new HBox(rail, centre);
+        HBox.setHgrow(centre, Priority.ALWAYS);
+        rail.getStyleClass().add("rail");
+        // Neither column may push the status bar off the window, however much they hold.
+        rail.setMinHeight(0);
+        centre.setMinHeight(0);
+        centre.setMinWidth(0);
+        body.setMinHeight(0);
+        bar.setMinHeight(30);
+        message.setMinWidth(0);
+
+        var root = new BorderPane(body);
+        root.setBottom(bar);
+        root.getStyleClass().add("window");
+        var scene = new Scene(root, 1180, 720);
+        scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
+        Keys.noMnemonics(root);
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, this::key);
+
+        Ui.icons(stage, Icons.TRAY_ACCENT);
+        stage.setTitle("cfucli");
+        stage.setScene(scene);
+        stage.setOnShown(e -> {
+            DarkTitleBar.apply(stage);
+            refresh();
+        });
+        stage.setOnCloseRequest(e -> {
+            // Closing hides: the tray keeps running, and every session belongs to its own window.
+            e.consume();
+            stage.hide();
+        });
+        ticker = new Timeline(new KeyFrame(javafx.util.Duration.millis(REFRESH.toMillis()), e -> refresh()));
+        ticker.setCycleCount(Animation.INDEFINITE);
+        stage.showingProperty().addListener((o, was, is) -> {
+            if (is) ticker.play(); else ticker.stop();
+        });
+        render();
+    }
+
+    public void show() {
+        stage.show();
+        stage.setIconified(false);
+        stage.toFront();
+        stage.requestFocus();
+    }
+
+    void key(KeyEvent e) {
+        if (e.isControlDown() && (e.getCode() == KeyCode.DOWN || e.getCode() == KeyCode.UP)) {
+            moveOuter(e.getCode() == KeyCode.DOWN ? 1 : -1);
+            e.consume();
+            return;
+        }
+        if (e.isAltDown() || e.isControlDown()) return;
+        switch (e.getCode()) {
+            case F5 -> checkUpdates();
+            case F9 -> spawn("--host");
+            case F10 -> spawn("--join");
+            case F12 -> refresh();
+            case ESCAPE -> stage.hide();
+            default -> {
+                if (isConn() && (e.getCode() == KeyCode.UP || e.getCode() == KeyCode.DOWN)
+                        && !(e.getTarget() instanceof TextInputControl)) {
+                    moveInner(e.getCode() == KeyCode.DOWN ? 1 : -1);
+                    e.consume();
+                } else if (isConn() && e.getCode() == KeyCode.F6) showSessionWindow();
+                else if (isConn() && e.getCode() == KeyCode.F8) endSession();
+                else if ("home".equals(outer) && e.getCode() == KeyCode.F3) console("contact", "add");
+                else if ("set".equals(outer) && e.getCode() == KeyCode.F7) console(snap.signedInAs() == null ? "login" : "logout");
+                else return;
+                e.consume();
+                return;
+            }
+        }
+        e.consume();
+    }
+
+    boolean isConn() {
+        return !List.of("home", "set", "appr").contains(outer);
+    }
+
+    List<String> outerOrder() {
+        var order = new ArrayList<>(List.of("home", "set", "appr"));
+        snap.connections().forEach(c -> order.add(c.node()));
+        return order;
+    }
+
+    void moveOuter(int by) {
+        var order = outerOrder();
+        var i = Math.max(0, order.indexOf(outer));
+        selectOuter(order.get(Math.floorMod(i + by, order.size())));
+    }
+
+    void selectOuter(String to) {
+        outer = to;
+        inner = "act";
+        conn = Conn.EMPTY;
+        render();
+        if (isConn()) refreshConn();
+    }
+
+    void moveInner(int by) {
+        var order = new ArrayList<>(List.of("act", "term", "scr", "chat"));
+        if (conn.jobs() != null) conn.jobs().forEach(j -> order.add("job:" + text(j, "jobId")));
+        var i = Math.max(0, order.indexOf(inner));
+        selectInner(order.get(Math.max(0, Math.min(order.size() - 1, i + by))));
+    }
+
+    void selectInner(String to) {
+        inner = to;
+        render();
+        refreshConn();
+    }
+
+    // ---------------------------------------------------------------- data
+
+    void refresh() {
+        if (!busy.compareAndSet(false, true)) return;
+        Thread.ofPlatform().name("window-refresh").daemon().start(() -> {
+            try {
+                var s = read();
+                Platform.runLater(() -> {
+                    // Re-drawing rebuilds the view, which would reset scrolling and focus every few
+                    // seconds; so only when something actually changed.
+                    if (s.key().equals(snap.key()) && !snap.nodes().isEmpty()) return;
+                    snap = s;
+                    if (isConn() && s.node(outer).isEmpty() && !s.nodes().isEmpty()) outer = "home";
+                    render();
+                });
+                if (isConn()) refreshConn();
+            } finally {
+                busy.set(false);
+            }
+        });
+    }
+
+    static Snapshot read() {
+        var nodes = NodeScan.scan();
+        var q = nodes.stream().filter(n -> !"unreachable".equals(n.role())).map(NodeCard::node).findFirst().orElse(null);
+        if (q == null) return new Snapshot(nodes, null, null, null, null, null, null, null, null);
+        var c = new NodeClient(q);
+        var status = quiet(() -> c.call("status", Map.of(), CALL));
+        var usage = quiet(() -> c.call("relayUsage", Map.of(), CALL));
+        JsonNode contacts = null, approvals = null, online = null;
+        String contactsError = null, approvalsError = null;
+        try {
+            contacts = c.call("contact", Map.of("do", "list"), CALL);
+        } catch (RuntimeException e) {
+            contactsError = Dialogs.reason(e);
+        }
+        try {
+            approvals = c.call("approvals", Map.of("do", "list"), CALL);
+        } catch (RuntimeException e) {
+            approvalsError = Dialogs.reason(e);
+        }
+        if (status != null && text(status, "signedInAs") != null) online = quiet(() -> c.call("online", Map.of(), CALL));
+        return new Snapshot(nodes, q, status, usage, contacts, contactsError, approvals, approvalsError, online);
+    }
+
+    void refreshConn() {
+        var node = outer;
+        var want = inner;
+        var cap = Math.max(1, Optional.ofNullable(cfucli.relay.SettingsStore.load().agenticTabs()).orElse(100));
+        Thread.ofPlatform().name("window-conn").daemon().start(() -> {
+            var c = new NodeClient(node);
+            JsonNode jobs = null, job = null;
+            String terminal = "", error = null;
+            try {
+                jobs = c.call("jobs", Map.of("limit", cap), CALL);
+                if (want.equals("term")) {
+                    var rows = c.call("tail", Map.of("streams", "shell", "n", 80), CALL);
+                    var sb = new StringBuilder();
+                    rows.forEach(r -> sb.append(text(r, "plain") != null ? text(r, "plain") : Objects.toString(text(r, "text"), "")));
+                    terminal = sb.toString();
+                }
+                if (want.startsWith("job:")) job = c.call("job", Map.of("jobId", want.substring(4)), CALL);
+            } catch (RuntimeException e) {
+                error = Dialogs.reason(e);
+            }
+            var got = new Conn(node, jobs, terminal, job, error);
+            Platform.runLater(() -> {
+                if (!node.equals(outer) || got.equals(conn)) return;
+                conn = got;
+                render();
+            });
+        });
+    }
+
+    static JsonNode quiet(Supplier<JsonNode> call) {
+        try {
+            return call.get();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    // ---------------------------------------------------------------- render
+
+    void render() {
+        renderRail();
+        Node view = switch (outer) {
+            case "home" -> home();
+            case "set" -> settings();
+            case "appr" -> approvals();
+            default -> connection();
+        };
+        centre.getChildren().setAll(view);
+        var u = snap.usage();
+        usage.setText(u != null && text(u, "status") != null ? text(u, "status") : "");
+        renderKeys();
+    }
+
+    void renderRail() {
+        rail.getChildren().clear();
+        var me = new HBox(10);
+        me.getStyleClass().add("me");
+        me.setAlignment(Pos.CENTER_LEFT);
+        var who = snap.signedInAs();
+        if (who != null) {
+            var connected = snap.status() != null && snap.status().path("directoryConnected").asBoolean(false);
+            me.getChildren().addAll(avatar(who),
+                    new VBox(new Label(who), row(5, dot(connected ? "on" : "away"), small(connected ? "default Cloudflare relay" : "relay not reached yet"))));
+        } else {
+            var off = new Label("Not signed in");
+            off.getStyleClass().add("warn");
+            var how = new Label(snap.queryNode() == null ? "no node running" : "Settings, F7 signs in");
+            how.getStyleClass().add("small");
+            me.getChildren().addAll(avatarLetter("?", "#555555"), new VBox(off, how));
+        }
+        rail.getChildren().add(me);
+        rail.getChildren().add(tab("home", "🏠", "Home", "people and machines"));
+        rail.getChildren().add(tab("set", "⚙", "Settings", null));
+        rail.getChildren().add(tab("appr", "🔑", "Approvals and leases", "who may connect"));
+        var conns = snap.connections();
+        rail.getChildren().add(group("CONNECTIONS" + (conns.isEmpty() ? "" : " (" + conns.size() + ")")));
+        for (var c : conns) {
+            var live = Boolean.TRUE.equals(c.connected());
+            var t = tabWith(c.node(), dot(live ? "on" : "away"), connTitle(c), connSub(c));
+            rail.getChildren().add(t);
+        }
+        if (conns.isEmpty()) rail.getChildren().add(pad(small("none yet - F9 shares this machine, F10 connects to one")));
+    }
+
+    static String connTitle(NodeCard c) {
+        return ("host".equals(c.role()) ? "Sharing" : "Viewing") + (c.prettyId() == null ? "" : " · " + c.prettyId());
+    }
+
+    static String connSub(NodeCard c) {
+        var state = NodeScan.pill(c);
+        return c.node() + " · " + state + (c.transport() == null ? "" : " · " + c.transport());
+    }
+
+    HBox tab(String id, String icon, String title, String sub) {
+        var ic = new Label(icon);
+        ic.getStyleClass().add("ic");
+        return tabWith(id, ic, title, sub);
+    }
+
+    HBox tabWith(String id, Node icon, String title, String sub) {
+        var text = new VBox(new Label(title));
+        if (sub != null) text.getChildren().add(small(sub));
+        Node lead = icon;
+        if (icon instanceof Circle) {
+            var holder = new StackPane(icon);
+            holder.setMinWidth(22);
+            lead = holder;
+        }
+        var box = new HBox(10, lead, text);
+        box.setAlignment(Pos.CENTER_LEFT);
+        box.getStyleClass().add("tab-item");
+        if (id.equals(outer)) box.getStyleClass().add("sel");
+        box.setOnMouseClicked(e -> selectOuter(id));
+        if ("home".equals(id)) {
+            var pin = small("📌");
+            box.getChildren().addAll(grow(new Region()), pin);
+        }
+        return box;
+    }
+
+    void renderKeys() {
+        keys.getChildren().clear();
+        var pairs = switch (outer) {
+            case "home" -> List.of("Enter", "connect", "F9", "share this machine", "F10", "connect by id", "Ctrl+Down", "next tab");
+            case "set" -> List.of("F7", snap.signedInAs() == null ? "sign in" : "sign out", "F5", "check updates", "Ctrl+Down", "next tab");
+            case "appr" -> List.of("F12", "refresh", "Ctrl+Down", "next tab");
+            default -> List.of("Up/Down", "inner tabs", "F6", "open its window", "F8", "end session", "Ctrl+Down", "next tab");
+        };
+        for (var i = 0; i + 1 < pairs.size(); i += 2) {
+            var k = new Label(pairs.get(i));
+            k.getStyleClass().add("kbd");
+            keys.getChildren().add(row(5, k, new Label(pairs.get(i + 1))));
+        }
+    }
+
+    // ---------------------------------------------------------------- home
+
+    Node home() {
+        var box = content();
+        box.getChildren().add(h1("People and machines"));
+        if (snap.queryNode() == null) {
+            box.getChildren().add(placeholder("No cfucli node is running on this machine yet.",
+                    "Your contacts, sign-in and approvals are kept by a node. Start one, or share this machine (F9).",
+                    button("Start a node", false, () -> console("status"))));
+            return box;
+        }
+        var cards = new FlowPane(14, 14);
+        var people = new ArrayList<Node>();
+        var online = new HashMap<String, JsonNode>();
+        if (snap.online() != null) snap.online().forEach(o -> online.put(text(o, "identity"), o));
+        if (snap.contacts() != null) {
+            for (var c : snap.contacts().path("contacts")) {
+                var name = text(c, "name");
+                var sub = Objects.toString(text(c, "notes"), "");
+                people.add(card(name, sub.isBlank() ? "fingerprint " + text(c, "fingerprint") : sub, "on", () -> connect(name)));
+            }
+        }
+        for (var o : online.values()) {
+            var id = text(o, "identity");
+            if (snap.contacts() != null && contains(snap.contacts().path("contacts"), id)) continue;
+            people.add(card(id, text(o, "node") + " · online", "on", null));
+        }
+        if (snap.contactsError() != null) {
+            box.getChildren().add(note("Contacts are locked: " + snap.contactsError() + ". Unlock with your passphrase to see them."));
+            box.getChildren().add(row(10, button("Unlock…", false, () -> console("unlock"))));
+        }
+        if (people.isEmpty() && snap.contactsError() == null)
+            box.getChildren().add(note("No contacts yet. Add one with its key (F3 opens a console for \"cfucli contact add\")."));
+        cards.getChildren().addAll(people);
+        box.getChildren().add(sub(people.size() + " people and machines · double-click or Enter to connect"));
+        box.getChildren().add(scroll(cards));
+        box.getChildren().add(row(10,
+                button("F3 Add person", false, () -> console("contact", "add")),
+                button("F9 Share this machine", false, () -> spawn("--host")),
+                button("F10 Connect by session id", false, () -> spawn("--join"))));
+        return box;
+    }
+
+    static boolean contains(JsonNode arr, String name) {
+        for (var c : arr) if (Objects.equals(text(c, "name"), name)) return true;
+        return false;
+    }
+
+    Node card(String name, String detail, String dot, Runnable open) {
+        var box = new HBox(12, avatar(name), new VBox(bold(name), row(6, dot(dot), sub(detail))));
+        box.getStyleClass().add("pc");
+        box.setPrefWidth(270);
+        box.setFocusTraversable(true);
+        if (open != null) {
+            box.setOnMouseClicked(e -> {
+                box.requestFocus();
+                if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) open.run();
+            });
+            box.setOnKeyPressed(e -> {
+                if (e.getCode() == KeyCode.ENTER) open.run();
+            });
+        }
+        box.focusedProperty().addListener((o, was, is) -> {
+            if (is) box.getStyleClass().add("sel"); else box.getStyleClass().remove("sel");
+        });
+        return box;
+    }
+
+    void connect(String contact) {
+        spawn("--connect", contact);
+        message.setText("knocking on " + contact + " - a window opens when they let you in");
+    }
+
+    // ---------------------------------------------------------------- settings
+
+    Node settings() {
+        var pages = new VBox();
+        pages.getStyleClass().add("rail3");
+        pages.getChildren().add(group("SETTINGS"));
+        for (var p : List.of("Account", "Relays", "Window", "Updates")) {
+            var t = new HBox(new Label(p));
+            t.getStyleClass().add("tab-item");
+            if (p.equals(settingsPage)) t.getStyleClass().add("sel");
+            t.setOnMouseClicked(e -> {
+                settingsPage = p;
+                render();
+            });
+            pages.getChildren().add(t);
+        }
+        var page = switch (settingsPage) {
+            case "Relays" -> relays();
+            case "Window" -> windowPage();
+            case "Updates" -> updates();
+            default -> account();
+        };
+        var box = new HBox(pages, page);
+        HBox.setHgrow(page, Priority.ALWAYS);
+        return box;
+    }
+
+    Node account() {
+        var box = content();
+        box.getChildren().add(h1("Account"));
+        var form = form();
+        var who = snap.signedInAs();
+        form.addRow(0, dim("Signed in as"), who == null
+                ? row(10, warn("not signed in"), button("F7 Sign in with Google", true, () -> console("login")))
+                : row(10, avatar(who), new Label(who), button("Switch user", false, () -> console("login")),
+                        button("F7 Sign out", false, () -> console("logout"))));
+        form.addRow(1, dim("My picture"), row(10, avatar(who == null ? "?" : who), sub("from Google, when signed in")));
+        form.addRow(2, dim("This machine's node"), mono(snap.queryNode() == null ? "(none running)" : snap.queryNode()));
+        var vault = new VBox(6, new Label("🛡 Bitwarden"), note("Saving these secrets to Bitwarden is coming. Today they stay in this machine's vault, under your passphrase."));
+        form.addRow(3, dim("Secrets vault"), vault);
+        box.getChildren().add(form);
+        return box;
+    }
+
+    Node relays() {
+        var s = cfucli.relay.SettingsStore.load();
+        var box = content();
+        box.getChildren().add(h1("Relays"));
+        box.getChildren().add(sub("Tried in this order. If My own relay is not set, the default relay is main."));
+        var own = rcard("1. My own relay", s.ownRelay() == null ? "not set" : "main");
+        var f1 = form();
+        f1.addRow(0, dim("URL"), field(s.ownRelay() == null ? "(not set - cfucli relay own)" : s.ownRelay(), false));
+        own.getChildren().add(f1);
+        var def = rcard("2. Default cfucli relay (Cloudflare)", s.ownRelay() == null ? "main" : "fallback");
+        var f2 = form();
+        f2.addRow(0, dim("Policy"), new Label(Objects.toString(s.relayPolicy(), "AUTO")));
+        f2.addRow(1, dim("This month"), new Label(snap.usage() == null || text(snap.usage(), "status") == null ? "shown once this machine is signed in" : text(snap.usage(), "status")));
+        f2.addRow(2, dim("File cap"), new Label(Optional.ofNullable(s.relayFileCapMb()).orElse(5) + " MB"));
+        def.getChildren().add(f2);
+        var up = rcard("3. Upstash relay", s.restUrl() == null ? "not set" : "fallback");
+        var f3 = form();
+        f3.addRow(0, dim("REST URL"), secret(s.restUrl()));
+        f3.addRow(1, dim("REST token"), secret(s.restToken()));
+        f3.addRow(2, new Label(""), row(10, button("Export Upstash file…", false, this::exportUpstash),
+                button("Import…", false, this::importUpstash)));
+        up.getChildren().add(f3);
+        box.getChildren().add(scroll(new VBox(10, own, def, up)));
+        return box;
+    }
+
+    Node windowPage() {
+        var s = cfucli.relay.SettingsStore.load();
+        var box = content();
+        box.getChildren().add(h1("Window"));
+        var form = form();
+        var cap = new Spinner<Integer>(1, 1000, Optional.ofNullable(s.agenticTabs()).orElse(100), 10);
+        cap.setEditable(true);
+        cap.setPrefWidth(110);
+        cap.valueProperty().addListener((o, was, is) -> cfucli.relay.SettingsStore.update(x -> x.agenticTabs(is)));
+        form.addRow(0, dim("Agentic traffic tabs"), cap);
+        var explain = note("Agentic traffic is what an AI sends and receives over a connection without typing it into the terminal: "
+                + "commands it runs, files it moves, checks it makes. None of it is hidden from you here. cfucli keeps all of it; "
+                + "this number only sets how many of the newest show as tabs.");
+        explain.setMaxWidth(560);
+        form.addRow(1, new Label(""), explain);
+        var show = new CheckBox("show the session window when a connection starts, on both sides");
+        show.setSelected(true);
+        show.setDisable(true);
+        form.addRow(2, dim("Show this window"), show);
+        box.getChildren().add(form);
+        return box;
+    }
+
+    Node updates() {
+        var box = content();
+        box.getChildren().add(h1("Updates"));
+        var form = form();
+        form.addRow(0, dim("This version"), new Label("cfucli " + version()));
+        form.addRow(1, dim("Check"), button("F5 Check for updates", false, this::checkUpdates));
+        box.getChildren().add(form);
+        return box;
+    }
+
+    // ---------------------------------------------------------------- approvals
+
+    Node approvals() {
+        var box = content();
+        box.getChildren().add(h1("Approvals and leases"));
+        box.getChildren().add(bold("Given here"));
+        box.getChildren().add(sub("contacts who may connect to this machine without asking"));
+        if (snap.approvalsError() != null) {
+            box.getChildren().add(note("Locked: " + snap.approvalsError()));
+            box.getChildren().add(row(10, button("Unlock…", false, () -> console("unlock"))));
+        } else if (snap.approvals() == null || snap.approvals().path("approvals").isEmpty()) {
+            box.getChildren().add(note(snap.queryNode() == null ? "No node is running." : "Nobody has a lease or a standing approval here."));
+        } else {
+            var grid = form();
+            grid.addRow(0, dim("Who"), dim("Given"), dim("Ends"), new Label(""));
+            var r = 1;
+            for (var a : snap.approvals().path("approvals")) {
+                var name = text(a, "name");
+                var until = text(a, "until");
+                var ends = until == null ? "standing" : stamp(until) + (a.path("expired").asBoolean(false) ? " (ended)" : "");
+                grid.addRow(r++, new Label(name), new Label(stamp(text(a, "granted"))), new Label(ends),
+                        button("Withdraw", false, () -> console("approvals", "revoke", name)).also("d"));
+            }
+            box.getChildren().add(grid);
+        }
+        box.getChildren().add(bold("Given to me"));
+        box.getChildren().add(note("Leases other machines gave your account, one per machine, are listed here once the relay keeps them (coming)."));
+        return box;
+    }
+
+    // ---------------------------------------------------------------- connection
+
+    Node connection() {
+        var card = snap.node(outer).orElse(null);
+        var tabs = new VBox();
+        tabs.getStyleClass().add("rail2");
+        var ai = new Label("✳");
+        ai.getStyleClass().add("aiq");
+        tabs.getChildren().add(innerTab("act", ai, "Agentic activity", "the summary, always first"));
+        var ti = new Label("C:\\>");
+        ti.getStyleClass().add("tico");
+        tabs.getChildren().add(innerTab("term", ti, "Human-visible terminal", card == null || card.shell() == null ? null : card.shell()));
+        tabs.getChildren().add(innerTab("scr", icon("🖥"), "Shared screen", "coming"));
+        tabs.getChildren().add(innerTab("chat", icon("💬"), "Chat and call", "coming"));
+        var jobs = conn.jobs();
+        var count = jobs == null ? 0 : jobs.size();
+        tabs.getChildren().add(group("AGENTIC TRAFFIC · NEWEST FIRST\nshowing " + count + " (all kept)"));
+        var list = new VBox();
+        if (jobs != null) {
+            for (var j : jobs) {
+                var id = "job:" + text(j, "jobId");
+                var item = new VBox(new Label(ellipsis(text(j, "command"), 34)), small(stamp(text(j, "startedAt")) + " · " + jobState(j)));
+                item.getStyleClass().add("io-item");
+                if (id.equals(inner)) item.getStyleClass().add("sel");
+                item.setOnMouseClicked(e -> selectInner(id));
+                list.getChildren().add(item);
+            }
+        }
+        var sp = scroll(list);
+        VBox.setVgrow(sp, Priority.ALWAYS);
+        tabs.getChildren().add(sp);
+
+        Node body;
+        if (inner.equals("term")) body = terminal(card);
+        else if (inner.equals("scr")) body = coming("Shared screen", "Seeing the other machine's screen, or chosen windows, view-only or with control. Built in PRP 000U.");
+        else if (inner.equals("chat")) body = coming("Chat and call", "Chat between the two people, and a voice or video call, in this tab.");
+        else if (inner.startsWith("job:")) body = exchange();
+        else body = activity(card);
+        var box = new HBox(tabs, body);
+        HBox.setHgrow(body, Priority.ALWAYS);
+        return box;
+    }
+
+    HBox innerTab(String id, Node icon, String title, String sub) {
+        var text = new VBox(new Label(title));
+        if (sub != null) text.getChildren().add(small(sub));
+        var box = new HBox(10, icon, text);
+        box.getStyleClass().add("tab-item");
+        if (id.equals(inner)) box.getStyleClass().add("sel");
+        box.setOnMouseClicked(e -> selectInner(id));
+        return box;
+    }
+
+    Node connHeader(NodeCard c) {
+        var who = c == null ? outer : connTitle(c);
+        var detail = c == null ? "" : Objects.toString(c.detail(), "");
+        var head = new HBox(12, avatar(who), new VBox(h1(who), sub(detail)), grow(new Region()),
+                button("F6 Open its window", false, this::showSessionWindow), button("F8 End session", false, this::endSession).also("d"));
+        head.setAlignment(Pos.CENTER_LEFT);
+        return head;
+    }
+
+    Node activity(NodeCard c) {
+        var box = content();
+        box.getChildren().add(connHeader(c));
+        if (conn.error() != null) box.getChildren().add(note(conn.error()));
+        var rows = new VBox();
+        if (conn.jobs() == null || conn.jobs().isEmpty()) rows.getChildren().add(note("Nothing has run in this session yet. Every command an AI or a person runs through cfucli shows up here."));
+        else for (var j : conn.jobs()) {
+            var who = Objects.toString(text(j, "origin"), "");
+            var tag = new Label(originLabel(who));
+            tag.getStyleClass().addAll("tag", originClass(who));
+            tag.setMinWidth(80);
+            var what = new Label("ran " + ellipsis(text(j, "command"), 60));
+            what.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(what, Priority.ALWAYS);
+            var res = new Label(jobState(j));
+            res.setMinWidth(Region.USE_PREF_SIZE);
+            res.getStyleClass().add(Objects.equals(j.path("exitCode").isNull() ? null : j.path("exitCode").asInt(), 0) ? "ok" : "sub");
+            var go = new Label("›");
+            go.getStyleClass().add("link");
+            var tm = new Label(stamp(text(j, "startedAt")));
+            tm.getStyleClass().add("tm");
+            var ev = new HBox(12, tm, tag, what, res, go);
+            ev.getStyleClass().add("ev");
+            var id = "job:" + text(j, "jobId");
+            ev.setOnMouseClicked(e -> selectInner(id));
+            rows.getChildren().add(ev);
+        }
+        box.getChildren().add(scroll(rows));
+        return box;
+    }
+
+    Node terminal(NodeCard c) {
+        var box = content();
+        var head = new HBox(12, h1("Human-visible terminal"), sub(c == null || c.shell() == null ? "" : c.shell()), grow(new Region()),
+                button("F6 Open its window to type", true, this::showSessionWindow));
+        head.setAlignment(Pos.CENTER_LEFT);
+        var area = new TextArea(conn.terminal());
+        area.setEditable(false);
+        area.getStyleClass().add("termtext");
+        VBox.setVgrow(area, Priority.ALWAYS);
+        Platform.runLater(() -> area.setScrollTop(Double.MAX_VALUE));
+        box.getChildren().addAll(head, sub("The last lines of the shell, as the session recorded them. Typing happens in the session's own window."), area);
+        return box;
+    }
+
+    Node exchange() {
+        var box = content();
+        var j = conn.job();
+        if (j == null) {
+            box.getChildren().add(note(conn.error() != null ? conn.error() : "Loading…"));
+            return box;
+        }
+        var who = Objects.toString(text(j, "origin"), "");
+        var tag = new Label(originLabel(who));
+        tag.getStyleClass().addAll("tag", originClass(who));
+        var head = new HBox(12, tag, new VBox(h1("exec · " + ellipsis(text(j, "command"), 50)),
+                sub("started " + stamp(text(j, "startedAt")) + " · " + jobState(j) + (text(j, "cwd") == null ? "" : " · in " + text(j, "cwd")))));
+        head.setAlignment(Pos.CENTER_LEFT);
+        var sb = new StringBuilder();
+        sb.append("→ ").append(text(j, "command")).append("\n\n");
+        var out = Objects.toString(text(j, "stdout"), "");
+        var err = Objects.toString(text(j, "stderr"), "");
+        if (!out.isEmpty()) sb.append(out);
+        if (!err.isEmpty()) sb.append(out.isEmpty() ? "" : "\n").append("stderr:\n").append(err);
+        if (out.isEmpty() && err.isEmpty()) sb.append("(no output)");
+        var area = new TextArea(sb.toString());
+        area.setEditable(false);
+        area.getStyleClass().add("termtext");
+        VBox.setVgrow(area, Priority.ALWAYS);
+        box.getChildren().addAll(head, area);
+        return box;
+    }
+
+    Node coming(String title, String what) {
+        var box = content();
+        box.getChildren().add(h1(title));
+        box.getChildren().add(placeholder("Coming soon.", what, null));
+        return box;
+    }
+
+    static String originLabel(String origin) {
+        if (origin == null || origin.isBlank()) return "?";
+        var o = origin.toLowerCase();
+        if (o.contains("cli") || o.contains("agent") || o.contains("remote")) return "✳ AI";
+        if (o.contains("shell") || o.contains("human") || o.contains("keys")) return "person";
+        return origin;
+    }
+
+    static String originClass(String origin) {
+        var l = originLabel(origin);
+        return l.contains("AI") ? "ai" : l.equals("person") ? "hu" : "ctl";
+    }
+
+    static String jobState(JsonNode j) {
+        if (j.path("exitCode").isNull() || j.path("exitCode").isMissingNode())
+            return Objects.toString(text(j, "state"), "running");
+        var ms = j.path("millis").asLong(-1);
+        return "exit " + j.path("exitCode").asInt() + (ms >= 0 ? " · " + (ms < 1000 ? ms + " ms" : (ms / 1000) + " s") : "");
+    }
+
+    // ---------------------------------------------------------------- actions
+
+    void showSessionWindow() {
+        call(outer, "show", "opened its window");
+    }
+
+    void endSession() {
+        var answer = Dialogs.choose(stage, "End this session?",
+                "Ending the session closes the connection. The shell on the far machine keeps running.",
+                List.of("Keep it", "End the session"), Icons.TRAY_ACCENT);
+        if (answer == 1) call(outer, "end", "session ended");
+    }
+
+    void call(String node, String verb, String said) {
+        Thread.ofPlatform().daemon().start(() -> {
+            String msg;
+            try {
+                var r = new NodeClient(node).call(verb, Map.of(), CALL);
+                msg = r != null && r.path("window").isBoolean() && !r.path("window").asBoolean()
+                        ? r.path("detail").asText("that node has no window") : said;
+            } catch (RuntimeException e) {
+                msg = Dialogs.reason(e);
+            }
+            var m = msg;
+            Platform.runLater(() -> {
+                message.setText(m);
+                refresh();
+            });
+        });
+    }
+
+    void spawn(String... args) {
+        try {
+            var all = new ArrayList<>(List.of(args));
+            all.addAll(List.of("--node", NodeHost.freeName(AppArgs.DEFAULT_NODE)));
+            Relaunch.spawn(all.toArray(String[]::new));
+            message.setText("starting a new window");
+        } catch (RuntimeException e) {
+            message.setText(Dialogs.reason(e));
+        }
+    }
+
+    /** A cli verb in a console of its own, for what needs a passphrase or a browser. */
+    void console(String... verb) {
+        var exe = Relaunch.selfExe();
+        if (exe == null) {
+            message.setText("run: cfucli " + String.join(" ", verb));
+            return;
+        }
+        try {
+            var cmd = new ArrayList<String>();
+            if (System.getProperty("os.name").toLowerCase().contains("win")) cmd.addAll(List.of("cmd.exe", "/c", "start", "\"cfucli\"", "cmd.exe", "/k"));
+            cmd.add(exe.toString());
+            cmd.addAll(List.of(verb));
+            new ProcessBuilder(cmd).start();
+            message.setText("opened a console for: cfucli " + String.join(" ", verb));
+        } catch (IOException e) {
+            message.setText("could not open a console: " + e.getMessage());
+        }
+    }
+
+    /** The same lines "cfucli relay set --from" reads, so the file moves the relay to another machine. */
+    void exportUpstash() {
+        var s = cfucli.relay.SettingsStore.load();
+        if (s.restUrl() == null) {
+            message.setText("no Upstash relay is set on this machine");
+            return;
+        }
+        var chooser = new javafx.stage.FileChooser();
+        chooser.setTitle("Export the Upstash relay file");
+        chooser.setInitialFileName("cfucli-upstash.env");
+        var file = chooser.showSaveDialog(stage);
+        if (file == null) return;
+        var lines = new ArrayList<String>();
+        if (s.redisUrl() != null) lines.add("REDIS_URL=" + s.redisUrl());
+        lines.add("UPSTASH_REDIS_REST_URL=" + s.restUrl());
+        if (s.restToken() != null) lines.add("UPSTASH_REDIS_REST_TOKEN=" + s.restToken());
+        try {
+            Files.writeString(file.toPath(), String.join(System.lineSeparator(), lines) + System.lineSeparator());
+            message.setText("exported to " + file + " - it holds the token, keep it private");
+        } catch (IOException e) {
+            message.setText("could not write " + file + ": " + e.getMessage());
+        }
+    }
+
+    void importUpstash() {
+        var chooser = new javafx.stage.FileChooser();
+        chooser.setTitle("Import an Upstash relay file");
+        var file = chooser.showOpenDialog(stage);
+        if (file != null) console("relay", "set", "--from", file.toString());
+    }
+
+    void checkUpdates() {
+        console("update");
+    }
+
+    static String version() {
+        try (var in = MainWindow.class.getResourceAsStream("/cfucli/cli/version.txt")) {
+            return in == null ? "(dev)" : new String(in.readAllBytes(), StandardCharsets.UTF_8).strip();
+        } catch (IOException e) {
+            return "(dev)";
+        }
+    }
+
+    // ---------------------------------------------------------------- little builders
+
+    static VBox content() {
+        var v = new VBox();
+        v.setMinHeight(0);
+        v.getStyleClass().add("content");
+        return v;
+    }
+
+    static Label h1(String t) {
+        var l = new Label(t);
+        l.getStyleClass().add("h1");
+        return l;
+    }
+
+    static Label sub(String t) {
+        var l = new Label(t);
+        l.getStyleClass().add("sub");
+        return l;
+    }
+
+    static Label small(String t) {
+        var l = new Label(t);
+        l.getStyleClass().add("small");
+        return l;
+    }
+
+    static Label dim(String t) {
+        var l = new Label(t);
+        l.getStyleClass().add("dim");
+        return l;
+    }
+
+    static Label warn(String t) {
+        var l = new Label(t);
+        l.getStyleClass().add("warn");
+        return l;
+    }
+
+    static Label bold(String t) {
+        var l = new Label(t);
+        l.getStyleClass().add("bold");
+        return l;
+    }
+
+    static Label mono(String t) {
+        var l = new Label(t);
+        l.getStyleClass().add("mono");
+        return l;
+    }
+
+    static Label note(String t) {
+        var l = new Label(t);
+        l.getStyleClass().add("note");
+        l.setWrapText(true);
+        return l;
+    }
+
+    static Label icon(String t) {
+        var l = new Label(t);
+        l.getStyleClass().add("ic");
+        return l;
+    }
+
+    static Label group(String t) {
+        var l = new Label(t);
+        l.getStyleClass().add("grp");
+        return l;
+    }
+
+    static Node pad(Node n) {
+        var b = new VBox(n);
+        b.setStyle("-fx-padding: 4 14 4 14");
+        return b;
+    }
+
+    static HBox row(double gap, Node... nodes) {
+        var h = new HBox(gap, nodes);
+        h.setAlignment(Pos.CENTER_LEFT);
+        return h;
+    }
+
+    static <T extends Region> T grow(T r) {
+        HBox.setHgrow(r, Priority.ALWAYS);
+        return r;
+    }
+
+    static Circle dot(String kind) {
+        var c = new Circle(4.5);
+        c.getStyleClass().addAll("dot", kind);
+        return c;
+    }
+
+    static GridPane form() {
+        var g = new GridPane();
+        g.getStyleClass().add("form");
+        return g;
+    }
+
+    static VBox rcard(String title, String badge) {
+        var b = new Label(badge);
+        b.getStyleClass().addAll("badge", "main".equals(badge) ? "main" : "fb");
+        var v = new VBox(row(10, bold(title), b));
+        v.getStyleClass().add("rcard");
+        return v;
+    }
+
+    static HBox field(String value, boolean ro) {
+        var h = new HBox(mono(value));
+        h.getStyleClass().add("inp");
+        if (ro) h.getStyleClass().add("ro");
+        return h;
+    }
+
+    /** Masked like a password, shown on request. */
+    static HBox secret(String value) {
+        if (value == null || value.isBlank()) return field("(not set)", true);
+        var shown = new AtomicBoolean();
+        var text = mono("•".repeat(Math.min(24, value.length())));
+        text.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        var eye = new Label("Show");
+        eye.getStyleClass().add("link");
+        eye.setOnMouseClicked(e -> {
+            var now = !shown.get();
+            shown.set(now);
+            text.setText(now ? value : "•".repeat(Math.min(24, value.length())));
+            eye.setText(now ? "Hide" : "Show");
+        });
+        var h = new HBox(10, text, eye);
+        h.getStyleClass().add("inp");
+        return h;
+    }
+
+    static ScrollPane scroll(Node n) {
+        var s = new ScrollPane(n);
+        s.setFitToWidth(true);
+        s.getStyleClass().add("scroll-clear");
+        VBox.setVgrow(s, Priority.ALWAYS);
+        return s;
+    }
+
+    static Node placeholder(String title, String what, Node action) {
+        var t = bold(title);
+        var w = note(what);
+        w.setMaxWidth(520);
+        var v = new VBox(t, w);
+        if (action != null) v.getChildren().add(action);
+        v.getStyleClass().add("placeholder");
+        return v;
+    }
+
+    static final class Btn extends Button {
+        Btn(String text) {
+            super(text);
+        }
+
+        Btn also(String cls) {
+            getStyleClass().add(cls);
+            return this;
+        }
+    }
+
+    static Btn button(String text, boolean primary, Runnable action) {
+        var b = new Btn(text);
+        b.getStyleClass().add("btn");
+        if (primary) b.getStyleClass().add("p");
+        b.setMinWidth(Region.USE_PREF_SIZE);
+        b.setOnAction(e -> action.run());
+        return b;
+    }
+
+    static final String[] AV = {"#2f81f7", "#bf4b8a", "#3fb950", "#d29922", "#8957e5", "#6e7681"};
+
+    static StackPane avatar(String name) {
+        var letter = name == null || name.isBlank() ? "?" : name.substring(0, 1).toUpperCase();
+        return avatarLetter(letter, AV[Math.floorMod(Objects.hashCode(name), AV.length)]);
+    }
+
+    static StackPane avatarLetter(String letter, String colour) {
+        var c = new Circle(14, javafx.scene.paint.Color.web(colour));
+        var l = new Label(letter);
+        l.getStyleClass().add("av-text");
+        var s = new StackPane(c, l);
+        s.setMinSize(28, 28);
+        s.setMaxSize(28, 28);
+        return s;
+    }
+
+    static String text(JsonNode n, String field) {
+        var v = n == null ? null : n.get(field);
+        return v == null || v.isNull() ? null : v.asText();
+    }
+
+    static String stamp(String isoOrMillis) {
+        if (isoOrMillis == null) return "";
+        try {
+            return STAMP.format(Instant.ofEpochMilli(Long.parseLong(isoOrMillis)));
+        } catch (NumberFormatException e) {
+            try {
+                return STAMP.format(Instant.parse(isoOrMillis));
+            } catch (DateTimeParseException e2) {
+                return isoOrMillis;
+            }
+        }
+    }
+
+    static String ellipsis(String s, int max) {
+        if (s == null) return "";
+        var one = s.replace('\n', ' ');
+        return one.length() <= max ? one : one.substring(0, max - 1) + "…";
+    }
+}

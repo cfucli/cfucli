@@ -17,7 +17,10 @@ public final class CfuCliApp extends Application {
         // and remove a port file, not merely stop painting.
         Platform.setImplicitExit(false);
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> report(e));
-        open(stage, AppArgs.parse(getParameters().getRaw()));
+        // Started with nothing to do (a double-click, the Start menu): the main window with its tray,
+        // which is where a person begins. A script names its role.
+        var raw = getParameters().getRaw();
+        open(stage, raw.isEmpty() ? new AppArgs(AppRole.TRAY, AppArgs.DEFAULT_NODE, null, null, null, false) : AppArgs.parse(raw));
     }
 
     void open(Stage stage, AppArgs args) {
@@ -27,7 +30,7 @@ public final class CfuCliApp extends Application {
         switch (role) {
             case TRAY -> new TrayRole().start();
             case ASK -> new LauncherWindow(stage, args, next -> open(new Stage(), next));
-            case HOST, JOIN -> session(stage, args);
+            case HOST, JOIN, CONNECT -> session(stage, args);
         }
     }
 
@@ -46,9 +49,10 @@ public final class CfuCliApp extends Application {
         // open over a node that no longer exists, which reads as a live session and is not one.
         service.alsoOnShutdown(() -> Platform.runLater(() -> Shutdown.now(null, null)));
 
-        var joining = args.role() == AppRole.JOIN;
-        Busy.run(joining ? "Connecting to " + args.sessionId() : "Starting a shared shell",
-                joining ? "Reaching the relay and agreeing keys with the host."
+        var joining = args.role() == AppRole.JOIN || args.role() == AppRole.CONNECT;
+        Busy.run(args.role() == AppRole.CONNECT ? "Knocking on " + args.sessionId() : joining ? "Connecting to " + args.sessionId() : "Starting a shared shell",
+                args.role() == AppRole.CONNECT ? "Waiting for them to let you in."
+                        : joining ? "Reaching the relay and agreeing keys with the host."
                         : args.local() ? "Opening a shell on this machine only. The relay is not involved."
                         : "Opening the relay and announcing this machine.",
                 () -> begin(service, args),
@@ -63,6 +67,10 @@ public final class CfuCliApp extends Application {
     }
 
     Object begin(NodeService service, AppArgs args) {
+        if (args.role() == AppRole.CONNECT) {
+            return service.dispatch("connect", cfucli.node.Wire.request("connect", Map.of(
+                    "name", args.sessionId(), "waitMs", 120_000L)).get("args"));
+        }
         if (args.role() == AppRole.JOIN) {
             return service.dispatch("join", cfucli.node.Wire.request("join", Map.of(
                     "sessionId", args.sessionId(), "password", args.password())).get("args"));
