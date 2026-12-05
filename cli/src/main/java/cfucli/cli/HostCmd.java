@@ -8,6 +8,9 @@ public final class HostCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
 
+    @Option(names = "--hide-ip", negatable = true, description = "this connection only: use the relay alone, so the other end never learns this machine's address (--no-hide-ip: allow direct paths even when the settings hide)")
+    Boolean hideIp;
+
     @Option(names = "--shell", description = "shell to run (default: from settings)")
     String shell;
 
@@ -23,6 +26,7 @@ public final class HostCmd implements Callable<Integer> {
         if (shell != null) args.put("shell", shell);
         if (cwd != null) args.put("cwd", cwd);
         if (local) args.put("local", true);
+        if (hideIp != null) args.put("hideIp", hideIp);
         var r = opts.client().call("host", args, Duration.ofMinutes(2));
         if (opts.json) {
             Out.json(r);

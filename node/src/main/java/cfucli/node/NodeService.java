@@ -253,7 +253,7 @@ public final class NodeService implements AutoCloseable {
         var localOnly = Wire.bool(a, "local", false);
         var relay = localOnly ? null : relay();
         host = HostSession.start(store.db(), node, shell, cwd == null ? null : Paths.get(cwd), relay,
-                localOnly ? null : transportName(), settings, consent);
+                localOnly ? null : transportName(), HideIp.apply(settings, hideIp(a), null), consent);
         host.onExpiry(why -> expired(why));
         sessionChanged();
         var n = Wire.obj();
@@ -267,16 +267,23 @@ public final class NodeService implements AutoCloseable {
         return n;
     }
 
+    /** The per-connection hide-ip: absent means "not said here", so the contact or global setting decides. */
+    static Boolean hideIp(JsonNode a) {
+        var v = a.get("hideIp");
+        return v == null || v.isNull() ? null : v.asBoolean();
+    }
+
     JsonNode join(JsonNode a) {
         if (viewer != null) throw new IllegalStateException("this node is already viewing session " + viewer.sessionId());
         var sessionId = Ids.normalise(Wire.str(a, "sessionId", ""));
         var password = Ids.normalise(Wire.str(a, "password", ""));
         if (!Ids.isSessionId(sessionId)) throw new IllegalArgumentException("session id must be nine digits");
-        var choice = TransportFactory.forViewer(settings, sessionId);
+        var s = HideIp.apply(settings, hideIp(a), null);
+        var choice = TransportFactory.forViewer(s, sessionId);
         viewerTransport = choice;
         try {
             viewer = ViewerSession.join(choice.transport(), store.db(), sessionId, password, choice.description(),
-                    settings);
+                    s);
         } catch (RuntimeException e) {
             closeViewerTransport();
             throw e;
