@@ -6,7 +6,7 @@ Read this once and you can drive a real shell that a human can watch, on this ma
 
 Your built-in console floods the transcript, runs where the human cannot see it or type into it, cannot be given stdin, and is awkward to attach to from outside. A local cfucli console is the opposite of all four: the shell runs in a visible window the person can take over at any moment, `exec` gives back an exact exit code with stdout and stderr apart, `--stdin` feeds it input, `screen` shows what is on the screen instead of every byte it has printed, and the whole session is recorded so you can go back over it with `grep`, `jobs` and `summary`.
 
-It costs nothing to run locally. Nothing goes near Upstash, no credentials are read, and a keystroke crosses in about a millisecond.
+It costs nothing to run locally. Nothing goes near the internet, no account is needed, and a keystroke crosses in about a millisecond.
 
 ## The thirty-second version
 
@@ -69,16 +69,16 @@ The host can lock you out (`lock`) or make you read-only (`view-only`) at any mo
 `put` and `get` are the joining end's verbs, and they choose their route by size rather than making you choose:
 
 ```
-cfucli put config.toml C:\Users\sam\project\ --node far           relay: small, encrypted chunks
-cfucli put ccls.jar  --node far                                   over the threshold - see below
+cfucli put config.toml C:\Users\sam\project\ --node far           the route is chosen, see below
+cfucli put big.iso --node far --via wormhole                       force one route
 cfucli get C:\Users\sam\log.txt . --node far                      a directory destination is fine
 ```
 
 - **Two ends on one machine** — nothing is transferred; the far end copies the file. Instant, no size limit.
-- **Under `largeFileThresholdBytes`** (256K by default) — through the relay as encrypted 64K chunks.
-- **Over it** — through a folder both machines already have mounted, named by `largeFileExchangeDir` in settings **on both ends**; a synced Google Drive folder is exactly what this is for. Only the relative path crosses the wire, so the two machines may mount it at different absolute paths. Arrival is decided by SHA-256, not by the file appearing, because a sync product gives no signal when it has finished writing.
-- **Over it with no such folder** — refused, with both ways out named. `--via relay` pushes it through anyway, up to a hard 10M; the refusal tells you how many metered messages that is.
-- **Over 10M with no direct link and no shared folder** — refused, `--via relay` or not. The relay is one free Upstash database shared by every machine on the credential, with 256MB of storage, and a file takes nearly twice its size there. Compress it, use a shared folder, or publish it (a GitHub release, a Drive link) and download it on the far end with `exec`. A direct LAN link has no limit.
+- **The session is on a direct path** (same network, or a punched path; `status` shows it) — straight across, no size limit.
+- **Otherwise, in order** — magic-wormhole (the code is passed over the session, nobody reads it out), then a folder both machines already have mounted (`largeFileExchangeDir` in settings **on both ends**, e.g. a synced Google Drive folder; only the relative path crosses the wire, arrival is decided by SHA-256), and last the relay, only for small files: 5 MB by default, `relayFileCapMb` up to 20.
+- **Nothing fits** — refused, with what was tried and why each failed. Compress it, set up a shared folder, or publish it (a GitHub release, a Drive link) and download it on the far end with `exec`.
+- `--via wormhole|shared|relay|auto` forces one route.
 
 Every transfer is checksummed, nothing is overwritten without `--force`, and the route taken is in the answer. `locked` and `view-only` refuse both verbs, the same as `exec`. `--json` gives `{ok, route, path, bytes, millis}` or `{ok:false, error}`; exit code 0 or 4.
 

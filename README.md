@@ -83,17 +83,33 @@ cfucli run-script build.ps1 release "with a space" --node far
 
 That is put, exec and delete. The job appears in `jobs` exactly as an `exec` would, the script exit code is the command exit code, `--keep` leaves the file behind, `--shell` overrides the interpreter chosen from the extension, and when the session is on this machine nothing is staged because there is nowhere to send it.
 
+Sign in with Google to find people instead of reading out an id and a password. Groups are joined only by an invite code someone in the group gives you; you ask a person to connect, and whichever of their machines answers first opens the session:
+
+```
+cfucli login                     opens the browser; --no-browser prints the link for a phone
+cfucli group create team         then: cfucli group invite team   (prints a code like KX7-4PQ)
+cfucli group join KX7-4PQ        on the other person's machine
+cfucli online                    who in your groups is online
+cfucli request asha@example.org  asks; on their side: cfucli requests, cfucli approve <id>
+```
+
 `cfucli guide` is the manual. `CLAUDE_CODE_USAGE.md` in this folder is the same material written for an agent.
 
 ## Moving files
 
-`put` and `get` pick their route by size and say which they took. Two ends on one machine share a filesystem, so nothing is transferred. A file under `largeFileThresholdBytes` (256K) goes through the relay as encrypted 64K chunks. Anything larger goes through a folder both machines already have mounted — `largeFileExchangeDir` in settings on both ends, which is what a synced Google Drive folder is for — and only the relative path crosses the wire, so the two machines may mount it at different absolute paths. Arrival is decided by SHA-256 rather than by the file appearing, because a sync product gives no signal when it has finished writing.
+`put` and `get` pick a route and say which they took and why the others were not used. Two ends on one machine share a filesystem, so nothing is transferred. When the session itself runs on a direct path between the machines (see below), files go over it. Otherwise, in order: [magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) (both ends talk directly when they can; the code is passed over the session, so nobody reads one out), then a folder both machines already have mounted (`largeFileExchangeDir` in settings on both ends, for example a synced Google Drive folder; only the relative path crosses the wire and arrival is decided by SHA-256), and last the relay, only for small files: 5 MB by default, `relayFileCapMb` in settings up to 20. `--via wormhole|shared|relay|auto` forces a route. Nothing is overwritten without `--force`.
 
-With no such folder configured, a large file is refused with both ways out named rather than quietly spending a few hundred metered relay messages; `--via relay` overrides that, up to a hard 10M, above which the relay refuses whatever is asked because it is one small database every machine on the credential shares. Nothing is overwritten without `--force`.
+## How the two machines meet
 
-## Credentials
+It works out of the box: this version ships with the address of a shared relay (a Cloudflare Worker, [cfucli-worker](https://github.com/cfucli/cfucli-worker)) that both ends dial outbound. Once a session is up, cfucli tries to move it onto a direct path between the two machines (same network, or through NAT by TCP or UDP hole punching), and falls back to the relay when that path drops. `status` says which path a session is on and why.
 
-Only needed for sessions that cross machines. Put the values from the Upstash console into `~/cfucli/settings.toml` — `REDIS_URL` from the Redis tab, `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` from the REST tab. Native TLS on 6379 is preferred and REST over 443 is the fallback for networks that block it; `status` says which one a session got and why.
+The shared relay keeps nothing you type and no record of who connected to whom; what it does keep is on the [privacy page](https://cfucli.github.io/privacy/). A signed-in person has a monthly relay allowance, shown in the app; heavy users can run their own copy of the Worker (`cfucli relay own`, and the Worker's README) and point cfucli at it with `rendezvousUrl` in `~/cfucli/settings.toml`.
+
+### Upstash (optional)
+
+Older setups used an Upstash Redis database as the rendezvous. It still works as a fallback: put the values from the Upstash console into `~/cfucli/settings.toml` (`REDIS_URL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) and cfucli uses it when the relay does not answer, or always with `transportPreference = "NATIVE_ONLY"` or `"REST_ONLY"`.
+
+## Upstash credentials
 
 Windows paths in that file go in **single** quotes — `largeFileExchangeDir = 'C:\some\folder'`. In double quotes TOML treats each backslash as an escape, the file fails to parse, and every node then refuses to start.
 

@@ -7,6 +7,7 @@ import cfucli.relay.Settings;
 import cfucli.relay.SettingsStore;
 import cfucli.relay.OwnRelay;
 import cfucli.relay.RelayPolicy;
+import cfucli.relay.Rendezvous;
 import picocli.CommandLine.*;
 
 /** Which rendezvous this machine uses, and how to point it at a different one.
@@ -44,7 +45,10 @@ final class RelayShowCmd implements Callable<Integer> {
     @Override
     public Integer call() {
         var s = SettingsStore.load();
+        var relay = Rendezvous.resolve(s).orElseThrow();
         Out.line("settings   " + SettingsStore.path());
+        Out.line("relay      " + relay.url() + " (" + relay.source() + ")");
+        Out.line("Upstash, optional fallback:");
         Out.line("REDIS_URL                 " + shown(s.redisUrl(), reveal));
         Out.line("UPSTASH_REDIS_REST_URL    " + shown(s.restUrl(), reveal));
         Out.line("UPSTASH_REDIS_REST_TOKEN  " + shown(s.restToken(), reveal));
@@ -55,10 +59,8 @@ final class RelayShowCmd implements Callable<Integer> {
         Out.line("relayPolicy               " + RelayPolicy.of(s).name().toLowerCase(Locale.ROOT) + " (cfucli relay policy)");
         Out.line("relayFileCapMb            " + RelayCap.mb(s) + " (largest file through the relay; cfucli relay cap <MB>, at most " + RelayCap.MAX_MB + ")");
         Out.line("");
-        Out.line(configured(s)
-                ? "This machine can host and join sessions across the internet."
-                : "No rendezvous configured, so this machine is local-only: a console here works and"
-                  + " nothing is announced anywhere. Point it at one with: cfucli relay set --from <file>");
+        Out.line("This machine hosts and joins sessions across the internet through " + relay.url()
+                 + (configured(s) ? ", with Upstash as the fallback." : "."));
         return 0;
     }
 
@@ -124,7 +126,7 @@ final class RelaySetCmd implements Callable<Integer> {
     }
 }
 
-@Command(name = "clear", description = "Forget the rendezvous, making this machine local-only.")
+@Command(name = "clear", description = "Forget the Upstash credentials (the built-in relay stays).")
 final class RelayClearCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
@@ -136,12 +138,12 @@ final class RelayClearCmd implements Callable<Integer> {
     public Integer call() {
         var s = SettingsStore.load();
         if (!RelayShowCmd.configured(s)) {
-            Out.line("no rendezvous is configured; nothing to clear");
+            Out.line("no Upstash credentials are configured; nothing to clear");
             return 0;
         }
         if (!yes) {
-            Out.line("would remove the credentials from " + SettingsStore.path() + ", leaving this");
-            Out.line("machine local-only. Nothing has been changed. Add --yes to do it.");
+            Out.line("would remove the Upstash credentials from " + SettingsStore.path() + "; the built-in");
+            Out.line("relay stays. Nothing has been changed. Add --yes to do it.");
             return 0;
         }
         SettingsStore.update(x -> {
@@ -150,7 +152,7 @@ final class RelayClearCmd implements Callable<Integer> {
             x.restToken(null);
         });
         Out.line("credentials removed from " + SettingsStore.path());
-        Out.line("This machine is now local-only. A running node still holds the old ones:"
+        Out.line("Upstash is no longer a fallback here. A running node still holds the old ones:"
                  + " cfucli node stop");
         return 0;
     }

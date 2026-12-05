@@ -29,10 +29,10 @@ class FileRouteTest {
     }
 
     @Test
-    void autoWithoutDriveSkipsItWithTheReason() {
+    void autoWithoutDriveSkipsItQuietly() {
         var p = choose(AUTO, "a.bin", 2 * MB, facts().driveMissing("Google Drive is not connected on this machine"));
         assertEquals(List.of(WORMHOLE, RELAY), p.candidates());
-        assertTrue(p.why().contains("Drive: Google Drive is not connected"), p.why());
+        assertFalse(p.why().contains("Drive"), p.why());
     }
 
     @Test
@@ -40,7 +40,7 @@ class FileRouteTest {
         var e = assertThrows(IllegalArgumentException.class, () ->
                 choose(AUTO, "big.iso", 50 * MB, facts().wormhole(false).driveMissing("not connected")));
         assertTrue(e.getMessage().contains("wormhole is switched off"));
-        assertTrue(e.getMessage().contains("Drive: not connected"));
+        assertFalse(e.getMessage().contains("Drive"));
         assertTrue(e.getMessage().contains("over its 5.0M cap"));
     }
 

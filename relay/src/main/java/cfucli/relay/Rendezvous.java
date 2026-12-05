@@ -6,7 +6,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 /** Finds the Cloudflare relay. First hit wins: the {@code rendezvousUrl} setting (self-hosting, or
  *  a developer's {@code wrangler dev}), then the site's {@code config/relay.json} while it says
- *  {@code live}, then nothing - and nothing means the Upstash transports, exactly as before.
+ *  {@code live} (so the shared relay can move without a release), then {@link #DEFAULT}, the
+ *  shared relay this build ships with. Upstash is used only when a machine configured it and the
+ *  relay does not answer, or {@code transportPreference} asks for it.
  *  <p>
  *  The site file is never a hard dependency. A fetch that fails falls back to the last good copy
  *  under {@code ~/cfucli/}, and a copy younger than {@link #FRESH} is used without asking, so an
@@ -14,15 +16,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 public final class Rendezvous {
 
     public static final URI CONFIG = URI.create("https://cfucli.github.io/config/relay.json");
+    public static final String DEFAULT = "https://cfucli-relay.ivan-velikanov-dev.workers.dev";
     public static final String CACHE = "relay.json";
     static final Duration FETCH_TIMEOUT = Duration.ofSeconds(3), FRESH = Duration.ofMinutes(10);
 
     public static Optional<RendezvousAddress> resolve(Settings s) {
         if (TransportFactory.has(s.rendezvousUrl())) return Optional.of(at(s.rendezvousUrl().trim(), "settings rendezvousUrl"));
         var site = siteConfig();
-        if (site == null || !"live".equalsIgnoreCase(site.path("status").asText())) return Optional.empty();
-        var url = site.path("relay_url").asText("");
-        return url.isBlank() ? Optional.empty() : Optional.of(at(url, CONFIG.getHost() + " relay.json (live)"));
+        var url = site != null && "live".equalsIgnoreCase(site.path("status").asText()) ? site.path("relay_url").asText("") : "";
+        return Optional.of(url.isBlank() ? at(DEFAULT, "the shared relay built into this version")
+                : at(url, CONFIG.getHost() + " relay.json (live)"));
     }
 
     /** The site's file: the cached copy while it is fresh, else a fetch (cached on success), else

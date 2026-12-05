@@ -45,7 +45,8 @@ public final class FileRoute {
         var order = new ArrayList<String>();
         var skipped = new ArrayList<String>();
         if (f.wormhole()) order.add(WORMHOLE); else skipped.add("wormhole is switched off");
-        if (f.drive()) order.add(DRIVE); else skipped.add("Drive: " + f.driveMissing());
+        // Opt-in (cfucli drive connect); not connected is the normal case, so it is not mentioned.
+        if (f.drive()) order.add(DRIVE);
         if (f.bothShared()) order.add(SHARED);
         else if (size <= f.relayCap()) order.add(RELAY);
         else skipped.add("relay: " + human(size) + " is over its " + human(f.relayCap()) + " cap");
