@@ -1008,21 +1008,43 @@ public final class MainWindow {
         }
     }
 
-    /** A cli verb in a console of its own, for what needs a passphrase or a browser. */
+    /** A cli verb in a console of its own, for what needs a passphrase or a browser: a tab in Tabs
+     *  (fxterm-tabs) when it runs, where the person and an agent can both read it; otherwise a console
+     *  window (user, 2026-12-05). */
     void console(String... verb) {
         var exe = Relaunch.selfExe();
+        var cli = new ArrayList<String>();
+        if (exe != null) cli.add(exe.toString());
+        else {
+            // Run from a plain jar (a test copy): the same java, the same home, the same jar.
+            cli.addAll(List.of(Paths.get(System.getProperty("java.home"), "bin", "java").toString(),
+                    "-Duser.home=" + System.getProperty("user.home"), "--enable-native-access=ALL-UNNAMED", "-jar", Relaunch.jar().toString()));
+        }
+        cli.addAll(List.of(verb));
+        var said = "cfucli " + String.join(" ", verb);
+        var windows = System.getProperty("os.name").toLowerCase().contains("win");
+        try {
+            var line = cli.stream().map(a -> a.contains(" ") ? "\"" + a + "\"" : a).collect(Collectors.joining(" "));
+            // On Windows Tabs is fxterm-tabs.cmd, which only cmd.exe can start.
+            var ctl = new ArrayList<String>(windows ? List.of("cmd.exe", "/c", "fxterm-tabs") : List.of("fxterm-tabs"));
+            ctl.addAll(List.of("ctl", "new", "command=" + (windows ? "cmd /k " : "") + line, "title=" + said, "front=true"));
+            var tab = new ProcessBuilder(ctl).redirectErrorStream(true).start();
+            var out = new String(tab.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (tab.waitFor() == 0 && out.contains("\"ok\":true")) {
+                message.setText("opened a Tabs tab for: " + said);
+                return;
+            }
+        } catch (IOException e) {
+            // no Tabs on this machine: a console window below
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         try {
             var cmd = new ArrayList<String>();
-            if (System.getProperty("os.name").toLowerCase().contains("win")) cmd.addAll(List.of("cmd.exe", "/c", "start", "\"cfucli\"", "cmd.exe", "/k"));
-            if (exe != null) cmd.add(exe.toString());
-            else {
-                // Run from a plain jar (a test copy): the same java, the same home, the same jar.
-                cmd.addAll(List.of(Paths.get(System.getProperty("java.home"), "bin", "java").toString(),
-                        "-Duser.home=" + System.getProperty("user.home"), "-jar", Relaunch.jar().toString()));
-            }
-            cmd.addAll(List.of(verb));
+            if (windows) cmd.addAll(List.of("cmd.exe", "/c", "start", "\"cfucli\"", "cmd.exe", "/k"));
+            cmd.addAll(cli);
             new ProcessBuilder(cmd).start();
-            message.setText("opened a console for: cfucli " + String.join(" ", verb));
+            message.setText("opened a console for: " + said);
         } catch (IOException e) {
             message.setText("could not open a console: " + e.getMessage());
         }

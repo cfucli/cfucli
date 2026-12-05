@@ -13,6 +13,12 @@
     <description>Transport, framing, end-to-end crypto and session model for cfucli. No UI and no PTY - this is the piece both the app and the cli depend on.</description>
 
     <dependencies>
+        <!-- Argon2id for the vault key (pure Java, 90 KB; Bouncy Castle would be 8.7 MB) -->
+        <dependency>
+            <groupId>com.password4j</groupId>
+            <artifactId>password4j</artifactId>
+            <version>1.8.4</version>
+        </dependency>
         <!-- what counts as a too-easy passphrase (littlejlib, ours) -->
         <dependency>
             <groupId>io.github.littlejlib</groupId>

@@ -44,4 +44,24 @@ class VaultTest {
         assertTrue(Files.exists(aside));
         assertFalse(Vault.exists());
     }
+
+    @Test
+    void argon2idAndTheOldPbkdf2VaultsMoveToIt() throws IOException {
+        var t0 = System.nanoTime();
+        var v = Vault.create("mango tree 7".toCharArray());
+        System.out.println("Argon2id create: " + (System.nanoTime() - t0) / 1_000_000 + " ms");
+        var file = Files.readString(Vault.path());
+        assertTrue(file.contains("\"Argon2id\"") && file.contains("\"memoryKiB\" : 65536"), file);
+        var pub = v.machineKey().publicKeyText();
+        assertEquals(pub, Vault.open("mango tree 7".toCharArray()).machineKey().publicKeyText());
+        assertThrows(SecurityException.class, () -> Vault.open("mango tree 8".toCharArray()));
+        // An older vault, written as before 2026-12-05: it opens, and comes back as Argon2id.
+        var old = new Vault(Vault.derive("mango tree 7".toCharArray(), v.salt, Vault.ROUNDS), v.salt, Vault.Kdf.PBKDF2, v.data());
+        old.save();
+        assertTrue(Files.readString(Vault.path()).contains("PBKDF2WithHmacSHA256"));
+        assertEquals(pub, Vault.open("mango tree 7".toCharArray()).machineKey().publicKeyText());
+        assertTrue(Files.readString(Vault.path()).contains("\"Argon2id\""), "moved to Argon2id on unlock");
+        assertEquals(pub, Vault.open("mango tree 7".toCharArray()).machineKey().publicKeyText());
+        Vault.reset();
+    }
 }
