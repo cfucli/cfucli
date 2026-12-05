@@ -34,12 +34,12 @@ public final class Launch {
     }
 
     public static void headless(String node) {
-        new NodeClient(node).ensureRunning(null, Self.jar());
+        Self.ensureNode(new NodeClient(node));
     }
 
     static void spawn(List<String> cmd, String node) {
         try {
-            new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log(node).toFile()).start();
+            Self.inheritHome(new ProcessBuilder(cmd)).redirectErrorStream(true).redirectOutput(log(node).toFile()).start();
         } catch (IOException e) {
             throw new UncheckedIOException("cannot start " + cmd.getFirst(), e);
         }
@@ -57,6 +57,7 @@ public final class Launch {
 
     /** javaw so a window does not drag a console along behind it; java when it is missing. */
     static Path java(boolean windowless) {
+        if (System.getProperty("java.home") == null) return Paths.get(cfucli.relay.Platform.javaExecutable(windowless));
         var bin = Paths.get(System.getProperty("java.home")).resolve("bin");
         var w = bin.resolve(cfucli.relay.Platform.javaExecutable(true));
         return windowless && Files.isRegularFile(w) ? w : bin.resolve(cfucli.relay.Platform.javaExecutable(false));

@@ -24,7 +24,7 @@ public final class CommonOpts {
         var c = new NodeClient(node);
         if (!c.running()) {
             if (noStart) throw new IllegalStateException("no node '" + node + "' is running, and --no-start was given");
-            c.ensureRunning(null, Self.jar());
+            Self.ensureNode(c);
         }
         return c;
     }

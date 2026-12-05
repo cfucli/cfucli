@@ -16,6 +16,7 @@ public final class AppJar {
     public static final String NAME = "cfucli-app.jar", MAIN = Window.MAIN;
 
     public static Optional<Path> find() {
+        if (Self.isNative()) return Self.jvm();
         if (Window.available()) return Optional.of(Window.selfExe().orElseGet(Self::jar));
         var configured = SettingsStore.load().appJar();
         if (configured != null && !configured.isBlank()) {

@@ -35,7 +35,7 @@ final class NodeStartCmd implements Callable<Integer> {
             Out.line("node '" + opts.node + "' is already running");
             return 0;
         }
-        c.ensureRunning(null, Self.jar());
+        Self.ensureNode(c);
         Out.line("node '" + opts.node + "' started on port " + NodeInfo.read(opts.node).orElseThrow().port());
         return 0;
     }

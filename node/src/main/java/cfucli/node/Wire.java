@@ -17,8 +17,37 @@ public final class Wire {
     public static ObjectNode request(String verb, Map<String, Object> args) {
         var n = obj();
         n.put("verb", verb);
-        n.set("args", JSON.valueToTree(args == null ? Map.of() : args));
+        n.set("args", tree(args == null ? Map.of() : args));
         return n;
+    }
+
+    /** The arguments are plain values; building their tree by hand keeps Jackson from
+     *  introspecting the JDK's map classes as beans, which a native image would have to register
+     *  for reflection one by one. Anything unexpected still goes through valueToTree. */
+    static JsonNode tree(Object v) {
+        var f = JSON.getNodeFactory();
+        return switch (v) {
+            case null -> f.nullNode();
+            case JsonNode j -> j;
+            case String s -> f.textNode(s);
+            case Boolean b -> f.booleanNode(b);
+            case Integer i -> f.numberNode(i);
+            case Long l -> f.numberNode(l);
+            case Short s -> f.numberNode(s);
+            case Double d -> f.numberNode(d);
+            case Float x -> f.numberNode(x);
+            case Map<?, ?> m -> {
+                var o = obj();
+                m.forEach((k, x) -> o.set(String.valueOf(k), tree(x)));
+                yield o;
+            }
+            case Collection<?> c -> {
+                var a = JSON.createArrayNode();
+                c.forEach(x -> a.add(tree(x)));
+                yield a;
+            }
+            default -> JSON.valueToTree(v);
+        };
     }
 
     public static ObjectNode ok(JsonNode result) {
