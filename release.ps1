@@ -133,15 +133,17 @@ $notesFile = Join-Path $out '..\release-notes.md'
 $assets = (Get-ChildItem $out -File | Where-Object Name -ne 'cfucli.update.json').FullName
 # --latest=true, not a bare --latest: through a gh wrapper .bat the bare flag failed with "no matches found for `-`"
 # and nothing was published (0.5.0, 2026-10-12); the =value form is what the pre-release path always used.
-# KNOWN, cause not found: with $env:GH = 'ghiv.bat' this line still failed the same way at 0.5.1 (2026-10-12),
-# --latest=true or not; nothing was published either time. Both releases were then created by hand from this
-# folder with the same arguments, which worked (the update file below must then be copied to the site by hand):
-#   $assets = (Get-ChildItem bundle\target\jr\release-all -File | Where-Object Name -ne 'cfucli.update.json').FullName
-#   $sha = (gitiv rev-parse HEAD | Where-Object { $_ -match '^[0-9a-f]{40}$' })
-#   ghiv release create v<version> $assets --repo cfucli/cfucli --target $sha --title "cfucli <version>" --notes-file bundle\target\jr\release-notes.md --latest=true
+# Cause of the failures at 0.5.0, 0.5.1 and 0.6.0 (found 2026-12-05): a gh that picks an identity prints a notice
+# on stderr, and with $ErrorActionPreference = 'Stop' Windows PowerShell turns any stderr line of a native program
+# into a terminating error, so the script died before gh did anything. Run gh with 'Continue' and judge it by its
+# exit code alone.
 $latest = if ($pre) { @('--prerelease', '--latest=false') } else { @('--latest=true') }
-& $gh release create $tag $assets --repo cfucli/cfucli --target (Sha HEAD) --title "cfucli $version" --notes-file $notesFile @latest
-if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+$ErrorActionPreference = 'Continue'
+& $gh release create $tag $assets --repo cfucli/cfucli --target (Sha HEAD) --title "cfucli $version" --notes-file $notesFile @latest 2>&1 |
+    ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^ACCOUNT\(' }
+$code = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($code -ne 0) { throw 'gh release create failed' }
 Write-Host $(if ($pre) { "published $tag as a pre-release - releases/latest and the stable channel are unchanged" } else { "published $tag - installers now pick it up" })
 
 # The update file "cfucli -Xjr:update" reads, written by the plugin. Copied to the site only after the
