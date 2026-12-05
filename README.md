@@ -60,7 +60,7 @@ cfucli console --node work
 cfucli exec --node work "dir"
 ```
 
-Share this machine's shell with someone else — read them the id and the one-time password it prints:
+Share this machine's shell with someone else (both machines signed in once with `cfucli login`) — read them the id and the one-time password it prints:
 
 ```
 cfucli window --host
@@ -101,7 +101,7 @@ cfucli request asha@example.org  asks; on their side: cfucli requests, cfucli ap
 
 ## How the two machines meet
 
-It works out of the box: this version ships with the address of a shared relay (a Cloudflare Worker, [cfucli-worker](https://github.com/cfucli/cfucli-worker)) that both ends dial outbound. Once a session is up, cfucli tries to move it onto a direct path between the two machines (same network, or through NAT by TCP or UDP hole punching), and falls back to the relay when that path drops. `status` says which path a session is on and why.
+This version ships with the address of a shared relay (a Cloudflare Worker, [cfucli-worker](https://github.com/cfucli/cfucli-worker)) that both ends dial outbound. Both people sign in once with Google (`cfucli login`); the relay admits signed-in machines only, and each person's relay traffic counts against their own monthly allowance. A console on one machine needs no sign-in at all. Once a session is up, cfucli tries to move it onto a direct path between the two machines (same network, or through NAT by TCP or UDP hole punching), and falls back to the relay when that path drops. `status` says which path a session is on and why.
 
 The shared relay keeps nothing you type and no record of who connected to whom; what it does keep is on the [privacy page](https://cfucli.github.io/privacy/). A signed-in person has a monthly relay allowance, shown in the app; heavy users can run their own copy of the Worker (`cfucli relay own`, and the Worker's README) and point cfucli at it with `rendezvousUrl` in `~/cfucli/settings.toml`.
 

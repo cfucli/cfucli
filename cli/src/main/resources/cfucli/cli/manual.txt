@@ -6,8 +6,8 @@ WHAT IT IS
   shell, so a command it runs appears in that window as it happens, and everything either side
   does is recorded and queryable afterwards.
 
-  That machine can be across the internet - both ends dial outbound to the shared relay built into
-  cfucli, then move onto a direct path when they can, so neither needs an inbound port, a VPN or
+  That machine can be across the internet - both ends (signed in once: cfucli login) dial outbound
+  to the shared relay built into cfucli, then move onto a direct path when they can, so neither needs an inbound port, a VPN or
   admin rights. Or it can be this machine, in which case nothing goes near the internet at all.
 
 TWO WAYS TO USE IT
