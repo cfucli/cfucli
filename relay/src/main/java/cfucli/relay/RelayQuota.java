@@ -21,9 +21,14 @@ public final class RelayQuota {
         var r = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
         var n = LocalWire.parse(r.body() == null || r.body().isBlank() ? "{}" : r.body());
         if (r.statusCode() != 200) throw new IOException(n.path("error").asText("the rendezvous answered HTTP " + r.statusCode()));
-        return Optional.of(new RelayUsage().month(n.path("month").asText()).usedBytes(n.path("usedBytes").asLong())
+        return Optional.of(from(n));
+    }
+
+    /** A usage answer (the rendezvous's, or {@link #json}'s) back into a {@link RelayUsage}. */
+    public static RelayUsage from(com.fasterxml.jackson.databind.JsonNode n) {
+        return new RelayUsage().month(n.path("month").asText()).usedBytes(n.path("usedBytes").asLong())
                 .quotaBytes(n.path("quotaBytes").asLong()).leftBytes(n.path("leftBytes").asLong()).resetAt(n.path("resetAt").asText())
-                .busy(n.path("busy").asBoolean()).refused(n.path("refused").isTextual() ? n.path("refused").asText() : null));
+                .busy(n.path("busy").asBoolean()).refused(n.path("refused").isTextual() ? n.path("refused").asText() : null);
     }
 
     /** One JSON line, for scripts, agents and the app's IPC. */

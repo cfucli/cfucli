@@ -21,6 +21,7 @@ public final class NodeService implements AutoCloseable {
     final NodeContacts contacts = new NodeContacts(vault);
     final NodeApprovals approvals = new NodeApprovals(vault);
     final NodeKnocks knocks = new NodeKnocks(this);
+    final NodeAccount account = new NodeAccount(vault);
 
     volatile TransportChoice transport, viewerTransport;
     volatile HostSession host;
@@ -117,6 +118,19 @@ public final class NodeService implements AutoCloseable {
         }
     }
 
+    static JsonNode checked(Callable<JsonNode> c) {
+        try {
+            return c.call();
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted");
+        } catch (Exception e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+    }
+
     public JsonNode dispatch(String verb, JsonNode a) {
         return switch (verb) {
             case "status" -> status(a);
@@ -125,6 +139,9 @@ public final class NodeService implements AutoCloseable {
             case "contact" -> contacts.op(a);
             case "approvals" -> approvals.op(a);
             case "connect" -> knocks.connect(a);
+            case "account" -> account.account(a);
+            case "relayUsage" -> checked(account::relayUsage);
+            case "drive" -> checked(() -> account.drive(a));
             case "host" -> startHost(a);
             case "join" -> join(a);
             case "available" -> directory.signedIn() ? dirVerbs.available(a) : setAvailable(a);

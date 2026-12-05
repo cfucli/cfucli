@@ -16,7 +16,9 @@ public final class DriveCmd implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        return new DriveStatusCmd().call();
+        var s = new DriveStatusCmd();
+        s.opts = opts;
+        return s.call();
     }
 }
 
@@ -33,18 +35,14 @@ final class DriveConnectCmd implements Callable<Integer> {
 
     @Override
     public Integer call() throws Exception {
-        var account = AccountStore.load().orElse(null);
-        if (account == null) {
-            Out.err("cfucli: sign in first (cfucli login); Drive is connected to the account you sign in with.");
-            return Exits.USAGE;
-        }
-        var c = new DriveConnect(account);
-        var link = c.start();
+        // The node holds the sign-in in the vault and keeps the Drive token there; the cli only shows the link.
+        var started = opts.client().call("drive", Map.of("do", "start"), Duration.ofSeconds(30));
+        var link = started.path("link").asText();
         var opened = !noBrowser && SignIn.openBrowser(link);
         Out.line((opened ? "Finish in the browser. If it did not open, open this link" : "Open this link") + ":");
         Out.line("  " + link);
-        c.await(Duration.ofMinutes(minutes));
-        Out.line("Google Drive connected for " + account.email() + ". Large files can now go through it when the wormhole cannot.");
+        opts.client().call("drive", Map.of("do", "await", "minutes", minutes), Duration.ofMinutes(minutes + 1));
+        Out.line("Google Drive connected for " + started.path("email").asText() + ". Large files can now go through it when the wormhole cannot.");
         return 0;
     }
 }
@@ -56,8 +54,8 @@ final class DriveStatusCmd implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        var missing = DriveAuth.missing();
-        Out.line(missing == null ? "Google Drive is connected on this machine (" + DriveAuth.path() + ")." : "Not usable: " + missing + ".");
+        var r = opts.client().call("drive", Map.of("do", "status"), Duration.ofSeconds(10));
+        Out.line(r.path("usable").asBoolean() ? "Google Drive is connected on this machine." : "Not usable: " + r.path("missing").asText() + ".");
         return 0;
     }
 }
@@ -69,7 +67,7 @@ final class DriveDisconnectCmd implements Callable<Integer> {
 
     @Override
     public Integer call() throws Exception {
-        DriveAuth.forget();
+        opts.client().call("drive", Map.of("do", "forget"), Duration.ofSeconds(10));
         Out.line("Drive access removed from this machine. To revoke it at Google too: https://myaccount.google.com/permissions");
         return 0;
     }

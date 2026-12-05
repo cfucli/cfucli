@@ -15,7 +15,10 @@ final class NodeVault {
     JsonNode unlock(JsonNode a) {
         var pass = pass(a, "passphrase");
         try {
-            if (open == null) open = Wire.bool(a, "create", false) ? Vault.create(pass) : Vault.open(pass);
+            if (open == null) {
+                open = Wire.bool(a, "create", false) ? Vault.create(pass) : Vault.open(pass);
+                Secrets.attach(open);
+            }
             return status();
         } finally {
             Arrays.fill(pass, '\0');
@@ -36,6 +39,7 @@ final class NodeVault {
         var fresh = pass(a, "newPassphrase");
         try {
             open = require().changePassphrase(old, fresh);
+            Secrets.attach(open);
             return status();
         } finally {
             Arrays.fill(old, '\0');
@@ -47,6 +51,7 @@ final class NodeVault {
     JsonNode reset(JsonNode a) {
         changing(a);
         open = null;
+        Secrets.detach();
         return Wire.obj().put("movedTo", Vault.reset().toString());
     }
 
