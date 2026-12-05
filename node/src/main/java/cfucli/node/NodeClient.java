@@ -57,7 +57,9 @@ public final class NodeClient {
         if (running()) return this;
         var java = (javaHome == null ? Paths.get(System.getProperty("java.home")) : javaHome)
                 .resolve("bin").resolve(cfucli.relay.Platform.javaExecutable(false));
-        var cmd = new ArrayList<String>(List.of(java.toString(), "-cp", jar.toString(),
+        // user.home goes along, so a node started from a test copy with its own home stays in it
+        // instead of opening the real one (seen 2026-12-05).
+        var cmd = new ArrayList<String>(List.of(java.toString(), "-Duser.home=" + System.getProperty("user.home"), "-cp", jar.toString(),
                 "cfucli.node.Node", "--node", node));
         try {
             var log = cfucli.relay.Home.subdir("run").resolve("node-" + node + ".log").toFile();

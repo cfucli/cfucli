@@ -815,14 +815,15 @@ public final class MainWindow {
     /** A cli verb in a console of its own, for what needs a passphrase or a browser. */
     void console(String... verb) {
         var exe = Relaunch.selfExe();
-        if (exe == null) {
-            message.setText("run: cfucli " + String.join(" ", verb));
-            return;
-        }
         try {
             var cmd = new ArrayList<String>();
             if (System.getProperty("os.name").toLowerCase().contains("win")) cmd.addAll(List.of("cmd.exe", "/c", "start", "\"cfucli\"", "cmd.exe", "/k"));
-            cmd.add(exe.toString());
+            if (exe != null) cmd.add(exe.toString());
+            else {
+                // Run from a plain jar (a test copy): the same java, the same home, the same jar.
+                cmd.addAll(List.of(Paths.get(System.getProperty("java.home"), "bin", "java").toString(),
+                        "-Duser.home=" + System.getProperty("user.home"), "-jar", Relaunch.jar().toString()));
+            }
             cmd.addAll(List.of(verb));
             new ProcessBuilder(cmd).start();
             message.setText("opened a console for: cfucli " + String.join(" ", verb));
