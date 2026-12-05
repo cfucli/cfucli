@@ -1,8 +1,6 @@
 package cfucli.record;
 
 import module java.base;
-import com.arcadedb.database.Database;
-import static datapotter.arcadedbhelper.Query.query;
 
 /** The write half. One instance per live session, held by the node.
  *  <p>
@@ -10,25 +8,24 @@ import static datapotter.arcadedbhelper.Query.query;
  *  normal case here and two events numbered 7 in one session would make every later answer a lie. */
 public final class Recorder {
 
-    final Database db;
+    final Store db;
     final String sessionId, role;
     final AtomicLong seq;
 
     volatile boolean recordOutput = true, paused = false;
 
-    Recorder(Database db, String sessionId, String role, long startSeq) {
+    Recorder(Store db, String sessionId, String role, long startSeq) {
         this.db = db;
         this.sessionId = sessionId;
         this.role = role;
         this.seq = new AtomicLong(startSeq);
     }
 
-    public static Recorder open(Database db, String sessionId, String role, String hostName, String shell,
+    public static Recorder open(Store db, String sessionId, String role, String hostName, String shell,
                                 String transport, boolean recordOutput) {
         var next = SessionQueries.nextSequence(db, sessionId);
-        Tx.run(db, () -> new SessionRow().sessionId(sessionId).role(role).hostName(hostName).shell(shell)
-                .transport(transport).startedAt(System.currentTimeMillis())
-                .in(db).whereEq(SessionRow.$sessionId, sessionId).upsert());
+        db.putSession(new SessionRow().sessionId(sessionId).role(role).hostName(hostName).shell(shell)
+                .transport(transport).startedAt(System.currentTimeMillis()));
         var r = new Recorder(db, sessionId, role, next);
         r.recordOutput = recordOutput;
         return r;
@@ -62,12 +59,11 @@ public final class Recorder {
         var redacted = Streams.INPUT.equals(stream) && Redactor.wouldRedact(noted);
         var stored = redacted ? Redactor.apply(noted) : noted;
         var n = seq.getAndIncrement();
-        Tx.run(db, () -> new EventRow().eventId(EventRow.id(sessionId, n)).sessionId(sessionId).seq(n)
+        db.putEvent(new EventRow().sessionId(sessionId).seq(n)
                 .ts(System.currentTimeMillis()).stream(stream).origin(origin).jobId(jobId)
                 .text(stored).plain(Ansi.strip(stored))
                 .bytes(stored == null ? 0 : stored.getBytes(StandardCharsets.UTF_8).length)
-                .redacted(redacted)
-                .in(db).insert());
+                .redacted(redacted));
         return n;
     }
 
@@ -99,7 +95,7 @@ public final class Recorder {
         var job = new JobRow().jobId(jobId).sessionId(sessionId).command(command).workingDir(workingDir)
                 .origin(origin).startedAt(System.currentTimeMillis()).state("running")
                 .stdoutBytes(0L).stderrBytes(0L);
-        Tx.run(db, () -> job.in(db).whereEq(JobRow.$jobId, jobId).upsert());
+        db.putJob(job);
         control("exec " + jobId + ": " + Redactor.apply(command));
         return job;
     }
@@ -109,24 +105,17 @@ public final class Recorder {
     }
 
     public void finishJob(String jobId, Integer exitCode, long stdoutBytes, long stderrBytes, String state) {
-        Tx.run(db, () -> {
-            var existing = query(db, JobRow.TYPEDEF).eq(JobRow.$jobId, jobId).firstOrNull();
-            var job = existing == null ? new JobRow().jobId(jobId).sessionId(sessionId) : existing;
-            job.endedAt(System.currentTimeMillis()).exitCode(exitCode)
-                    .stdoutBytes(stdoutBytes).stderrBytes(stderrBytes).state(state)
-                    .in(db).whereEq(JobRow.$jobId, jobId).upsert();
-        });
+        var existing = db.read(sessionId).jobs().get(jobId);
+        var job = existing == null ? new JobRow().jobId(jobId).sessionId(sessionId) : existing;
+        db.putJob(job.endedAt(System.currentTimeMillis()).exitCode(exitCode)
+                .stdoutBytes(stdoutBytes).stderrBytes(stderrBytes).state(state));
         control("exec " + jobId + " " + state + (exitCode == null ? "" : " exit=" + exitCode));
     }
 
     public void end(String reason) {
         control("session ended: " + reason);
-        Tx.run(db, () -> {
-            var s = query(db, SessionRow.TYPEDEF).eq(SessionRow.$sessionId, sessionId).firstOrNull();
-            if (s == null) return;
-            s.endedAt(System.currentTimeMillis()).endReason(reason)
-                    .in(db).whereEq(SessionRow.$sessionId, sessionId).upsert();
-        });
+        var s = db.read(sessionId).session();
+        if (s != null) db.putSession(s.endedAt(System.currentTimeMillis()).endReason(reason));
     }
 
     static boolean isOutput(String stream) {

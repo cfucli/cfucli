@@ -6,7 +6,7 @@ import cfucli.relay.SettingsStore;
 
 /** The window runs the node, rather than talking to one.
  *  <p>
- *  It has to. ArcadeDB takes an exclusive lock on the store directory, so only one process may
+ *  It has to. A node's recording store has one writer, so only one process may
  *  hold a given node's history; and the taps the terminal reads are in-process handles on the pty
  *  and the relay link. Running the resident half here also has the effect the whole tool exists
  *  for: what claude-code sends through the cli lands in the same session the human is watching,

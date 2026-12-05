@@ -1,14 +1,13 @@
 package cfucli.record;
 
 import module java.base;
-import com.arcadedb.database.Database;
 
 /** Regex over a session, on a flattened line view rather than per stored event - a shell writes a
  *  line in as many pieces as it feels like, so matching inside one event would miss anything that
  *  straddled a chunk boundary. Context lines cross event boundaries for the same reason. */
 public final class SessionGrep {
 
-    public static List<GrepMatch> grep(Database db, String sessionId, String regex, List<String> streams,
+    public static List<GrepMatch> grep(Store db, String sessionId, String regex, List<String> streams,
                                        int limit, int context, boolean ignoreCase) {
         var pattern = Pattern.compile(regex, ignoreCase ? Pattern.CASE_INSENSITIVE : 0);
         var rows = SessionQueries.scanEvents(db, sessionId, null, null, streams);

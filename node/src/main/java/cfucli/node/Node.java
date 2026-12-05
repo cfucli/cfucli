@@ -24,7 +24,7 @@ public final class Node {
                            + "  store " + RecordDb.open(name).location());
         server.awaitShutdown();
         System.out.println("[node] " + name + " stopped");
-        // ArcadeDB, pty4j and JNA all keep non-daemon threads that outlive a close, so returning
+        // pty4j and JNA keep non-daemon threads that outlive a close, so returning
         // from main is not the same as the process ending. A node that says stopped and stays in
         // the task manager still owns its name to anyone reading the port file. The window role
         // has the same guard for the same reason.

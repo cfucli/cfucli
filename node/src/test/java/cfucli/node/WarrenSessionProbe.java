@@ -2,9 +2,6 @@ package cfucli.node;
 
 import module java.base;
 import cfucli.record.RecordDb;
-import com.arcadedb.database.*;
-import datapotter.arcadedbhelper.InitDoc;
-import datapotter.arcadedbhelper.TypeDef;
 import cfucli.relay.*;
 
 /** A host and a viewer in one process, meeting over a stand-in relay: the session must move onto
@@ -54,11 +51,8 @@ public final class WarrenSessionProbe {
         System.exit(failed == 0 ? 0 : 1);
     }
 
-    static Database viewerDb() {
-        var f = new DatabaseFactory(Path.of(System.getProperty("user.home"), "viewer-db").toString());
-        var d = f.exists() ? f.open() : f.create();
-        InitDoc.initDocTypes(d, RecordDb.TYPES.toArray(TypeDef[]::new));
-        return d;
+    static cfucli.record.Store viewerDb() {
+        return new cfucli.record.Store(Path.of(System.getProperty("user.home"), "viewer-db"));
     }
 
     static void put(ViewerSession v, String what, int mib, Runnable midway) throws Exception {

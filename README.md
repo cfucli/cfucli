@@ -23,7 +23,7 @@ No administrator rights, and nothing to install first: on first run it fetches i
 
 ## The pieces
 
-Six maven modules under an aggregator. `relay` is the transport, framing, end-to-end crypto and session model — no UI, no PTY. `record` is the local ArcadeDB store and its query surface. `node` is the resident half: the PTY, the host and viewer sessions, and a loopback JSON protocol. `app` is the JavaFX window — host, viewer and tray manager in one exe. `cli` is picocli over the loopback protocol. `bundle` has no code: it shades the cli and the window into the one jar that ships.
+Six maven modules under an aggregator. `relay` is the transport, framing, end-to-end crypto and session model — no UI, no PTY. `record` is the local recording store (append-only JSON lines, one file per session) and its query surface. `node` is the resident half: the PTY, the host and viewer sessions, and a loopback JSON protocol. `app` is the JavaFX window — host, viewer and tray manager in one exe. `cli` is picocli over the loopback protocol. `bundle` has no code: it shades the cli and the window into the one jar that ships.
 
 One jar ships, per platform: `bundle/shade/cfucli.jar` (built for the machine you build on; `-Pwin`, `-Pmac`, `-Pmac-aarch64`, `-Plinux` for the others). With no arguments it opens the window, with any it is the command line. `cli/shade/cfucli.jar` and `app/shade/cfucli-app.jar` are still built, for working on one half without the other.
 

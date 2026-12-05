@@ -11,8 +11,8 @@ public final class SoakErrors {
         var db = RecordDb.open(a[0]).db();
         for (var s : SessionQueries.sessions(db, 10)) {
             System.out.println("session " + s);
-            for (var e : SessionQueries.scanEvents(db, s.getSessionId(), null, null, List.of(Streams.ERROR, Streams.CONTROL))) {
-                if (Streams.ERROR.equals(e.getStream())) System.out.println("  " + Instant.ofEpochMilli(e.getTs()) + " " + e.getJobId() + " " + e.getText());
+            for (var e : SessionQueries.scanEvents(db, s.sessionId(), null, null, List.of(Streams.ERROR, Streams.CONTROL))) {
+                if (Streams.ERROR.equals(e.stream())) System.out.println("  " + Instant.ofEpochMilli(e.ts()) + " " + e.jobId() + " " + e.text());
             }
         }
         RecordDb.shutdown();

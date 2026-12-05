@@ -6,8 +6,8 @@ import cfucli.record.*;
 import cfucli.relay.*;
 
 /** Everything the cli can ask for, in one dispatch. The node holds the relay connection and the
- *  recording store; the cli holds neither, which is what keeps a per-call process cheap and stops
- *  two processes fighting over ArcadeDB's directory lock. */
+ *  recording store; the cli holds neither, which is what keeps a per-call process cheap and keeps
+ *  one writer per recording store. */
 public final class NodeService implements AutoCloseable {
 
     final String node;
@@ -725,7 +725,7 @@ public final class NodeService implements AutoCloseable {
      *  <p>
      *  It was not, and a single throw on the way down cost a process: closing the exec pool raised
      *  NoClassDefFoundError - the jar had been rebuilt underneath a running node, so a class it had
-     *  never happened to load was gone - and that skipped the store shutdown, which left ArcadeDB's
+     *  never happened to load was gone - and that skipped the store shutdown, which left the old ArcadeDB store's
      *  non-daemon threads running. The node printed "stopped" and stayed resident, holding the
      *  database it had just claimed to release. Shutdown is exactly where nothing may be skipped. */
     @Override

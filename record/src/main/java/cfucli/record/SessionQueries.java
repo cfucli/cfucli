@@ -1,50 +1,43 @@
 package cfucli.record;
 
 import module java.base;
-import com.arcadedb.database.Database;
-import static datapotter.arcadedbhelper.Query.query;
 
 /** The read half. Everything an agent needs to go back over a session without reading all of it:
  *  the job index first, then a slice, a search, or one job's output.
  *  <p>
- *  MEASURED, not assumed: {@code limit} on the underlying select bounds the rows SCANNED, not the
- *  rows returned - asking for 3 output events out of ten returns two, because the limit truncates
- *  the scan and the stream filter then drops rows from what survived. So the query layer passes
- *  {@link #MAX_SCAN} as a scan guard only and applies every user-facing limit itself. Getting this
- *  wrong is worse than a crash: it answers, plausibly, with less than the truth. */
+ *  Each call reads the one session file it is about; every user-facing limit is applied here,
+ *  after filtering, so a limit never answers with less than the truth. */
 public final class SessionQueries {
 
-    public static final int DEFAULT_LIMIT = 500, MAX_SCAN = 200_000;
+    public static final int DEFAULT_LIMIT = 500;
 
-    public static List<SessionRow> sessions(Database db, int limit) {
-        var all = new ArrayList<>(query(db, SessionRow.TYPEDEF).limit(MAX_SCAN).list());
+    public static List<SessionRow> sessions(Store db, int limit) {
+        var all = db.sessions();
         all.sort(Comparator.comparing(SessionRow::startedAt, Comparator.nullsLast(Comparator.reverseOrder())));
         return cap(all, limit);
     }
 
-    public static Optional<SessionRow> session(Database db, String sessionId) {
-        return query(db, SessionRow.TYPEDEF).eq(SessionRow.$sessionId, sessionId).first();
+    public static Optional<SessionRow> session(Store db, String sessionId) {
+        return Optional.ofNullable(db.read(sessionId).session());
     }
 
-    public static List<EventRow> events(Database db, String sessionId, Long fromSeq, Long toSeq,
+    public static List<EventRow> events(Store db, String sessionId, Long fromSeq, Long toSeq,
                                         List<String> streams, int limit) {
-        var rows = scanEvents(db, sessionId, fromSeq, toSeq, streams);
-        return cap(rows, limit);
+        return cap(scanEvents(db, sessionId, fromSeq, toSeq, streams), limit);
     }
 
-    public static List<EventRow> tail(Database db, String sessionId, List<String> streams, int n) {
+    public static List<EventRow> tail(Store db, String sessionId, List<String> streams, int n) {
         var rows = scanEvents(db, sessionId, null, null, streams);
         var take = Math.max(1, n);
         return rows.size() <= take ? rows : new ArrayList<>(rows.subList(rows.size() - take, rows.size()));
     }
 
-    /** Ascending by sequence, filtered, with the scan bounded but the result never truncated. */
-    public static List<EventRow> scanEvents(Database db, String sessionId, Long fromSeq, Long toSeq,
+    /** Ascending by sequence, filtered. */
+    public static List<EventRow> scanEvents(Store db, String sessionId, Long fromSeq, Long toSeq,
                                             List<String> streams) {
-        var q = query(db, EventRow.TYPEDEF).eq(EventRow.$sessionId, sessionId).limit(MAX_SCAN);
         var wanted = streams == null || streams.isEmpty() ? null : Set.copyOf(streams);
         var rows = new ArrayList<EventRow>();
-        for (var e : q) {
+        for (var e : db.read(sessionId).events()) {
             if (wanted != null && !wanted.contains(e.stream())) continue;
             if (fromSeq != null && (e.seq() == null || e.seq() < fromSeq)) continue;
             if (toSeq != null && (e.seq() == null || e.seq() > toSeq)) continue;
@@ -54,9 +47,9 @@ public final class SessionQueries {
         return rows;
     }
 
-    public static List<JobRow> jobs(Database db, String sessionId, Integer exitCode, int limit) {
+    public static List<JobRow> jobs(Store db, String sessionId, Integer exitCode, int limit) {
         var rows = new ArrayList<JobRow>();
-        for (var j : query(db, JobRow.TYPEDEF).eq(JobRow.$sessionId, sessionId).limit(MAX_SCAN)) {
+        for (var j : db.read(sessionId).jobs().values()) {
             if (exitCode != null && !exitCode.equals(j.exitCode())) continue;
             rows.add(j);
         }
@@ -64,49 +57,52 @@ public final class SessionQueries {
         return cap(rows, limit);
     }
 
-    public static List<JobRow> failedJobs(Database db, String sessionId, int limit) {
+    public static List<JobRow> failedJobs(Store db, String sessionId, int limit) {
         var rows = jobs(db, sessionId, null, 0).stream()
                 .filter(j -> j.exitCode() == null || j.exitCode() != 0)
                 .collect(Collectors.toCollection(ArrayList::new));
         return cap(rows, limit);
     }
 
-    public static Optional<JobRow> job(Database db, String jobId) {
-        return query(db, JobRow.TYPEDEF).eq(JobRow.$jobId, jobId).first();
+    public static Optional<JobRow> job(Store db, String jobId) {
+        return db.sessionOfJob(jobId).map(s -> db.read(s).jobs().get(jobId));
     }
 
-    public static List<EventRow> jobEvents(Database db, String jobId, List<String> streams, int limit) {
+    public static List<EventRow> jobEvents(Store db, String jobId, List<String> streams, int limit) {
+        var session = db.sessionOfJob(jobId);
+        if (session.isEmpty()) return new ArrayList<>();
         var wanted = streams == null || streams.isEmpty() ? null : Set.copyOf(streams);
         var rows = new ArrayList<EventRow>();
-        for (var e : query(db, EventRow.TYPEDEF).eq(EventRow.$jobId, jobId).limit(MAX_SCAN)) {
-            if (wanted == null || wanted.contains(e.stream())) rows.add(e);
+        for (var e : db.read(session.get()).events()) {
+            if (jobId.equals(e.jobId()) && (wanted == null || wanted.contains(e.stream()))) rows.add(e);
         }
         rows.sort(Comparator.comparing(EventRow::seq, Comparator.nullsFirst(Comparator.naturalOrder())));
         return cap(rows, limit);
     }
 
-    public static long nextSequence(Database db, String sessionId) {
+    public static long nextSequence(Store db, String sessionId) {
         var max = -1L;
-        for (var e : query(db, EventRow.TYPEDEF).eq(EventRow.$sessionId, sessionId).limit(MAX_SCAN)) {
+        for (var e : db.read(sessionId).events()) {
             if (e.seq() != null && e.seq() > max) max = e.seq();
         }
         return max + 1;
     }
 
-    public static SessionSummary summary(Database db, String sessionId) {
-        var s = session(db, sessionId).orElse(null);
+    public static SessionSummary summary(Store db, String sessionId) {
+        var content = db.read(sessionId);
+        var s = content.session();
         var bytes = new LinkedHashMap<String, Long>();
         var counts = new LinkedHashMap<String, Long>();
         var redacted = 0L;
         var events = 0L;
-        for (var e : query(db, EventRow.TYPEDEF).eq(EventRow.$sessionId, sessionId).limit(MAX_SCAN)) {
+        for (var e : content.events()) {
             events++;
             var stream = e.stream() == null ? "unknown" : e.stream();
             bytes.merge(stream, (long) (e.bytes() == null ? 0 : e.bytes()), Long::sum);
             counts.merge(stream, 1L, Long::sum);
             if (Boolean.TRUE.equals(e.redacted())) redacted++;
         }
-        var jobs = jobs(db, sessionId, null, 0);
+        var jobs = content.jobs().values();
         var failed = jobs.stream().filter(j -> j.exitCode() != null && j.exitCode() != 0).count();
         return new SessionSummary(sessionId,
                 s == null ? null : s.role(), s == null ? null : s.hostName(),

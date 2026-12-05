@@ -3,7 +3,6 @@ package cfucli.node;
 import module java.base;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import com.arcadedb.database.Database;
 import cfucli.record.*;
 import cfucli.relay.*;
 
@@ -26,7 +25,7 @@ public final class HostSession implements AutoCloseable, FileEnd {
     final List<RelayTransport> transports;
     final LocalRelay localRelay;
     final LanRelay lanRelay;
-    final Database db;
+    final Store db;
     final HostIdentity identity;
     final PtyHost pty;
     final Recorder recorder;
@@ -52,7 +51,7 @@ public final class HostSession implements AutoCloseable, FileEnd {
 
     Thread watcher, beater;
 
-    HostSession(List<RelayTransport> transports, LocalRelay localRelay, LanRelay lanRelay, Database db,
+    HostSession(List<RelayTransport> transports, LocalRelay localRelay, LanRelay lanRelay, Store db,
                 HostIdentity identity, PtyHost pty, Recorder recorder, Settings settings, ConsentGate consent) {
         this.transports = transports;
         this.localRelay = localRelay;
@@ -71,7 +70,7 @@ public final class HostSession implements AutoCloseable, FileEnd {
     /** {@code relay} is null for a session that is never to leave this machine, which is the
      *  shape an agent wants for a local console: nothing is announced, nothing is metered, and
      *  the Upstash credentials are not even read. */
-    public static HostSession start(Database db, String node, String shell, Path cwd, RelayTransport relay,
+    public static HostSession start(Store db, String node, String shell, Path cwd, RelayTransport relay,
                                     String relayName, Settings settings, ConsentGate consent) {
         var identity = HostIdentity.create(Ids.newSessionId(), Ids.newPassword());
         var local = LocalRelay.start(identity.sessionId(), node);

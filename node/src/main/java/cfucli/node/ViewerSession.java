@@ -2,7 +2,6 @@ package cfucli.node;
 
 import module java.base;
 import java.util.function.Consumer;
-import com.arcadedb.database.Database;
 import cfucli.record.*;
 import cfucli.relay.*;
 
@@ -11,7 +10,7 @@ import cfucli.relay.*;
 public final class ViewerSession implements AutoCloseable, FileEnd {
 
     volatile RelayTransport transport;
-    final Database db;
+    final Store db;
     final String sessionId;
     volatile RelayLink link;
     volatile String password;
@@ -33,7 +32,7 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
     volatile RemoteState remote = RemoteState.unknown();
     volatile java.util.function.Supplier<String> snapshot;
 
-    ViewerSession(RelayTransport transport, Database db, String sessionId, RelayLink link, Recorder recorder,
+    ViewerSession(RelayTransport transport, Store db, String sessionId, RelayLink link, Recorder recorder,
                   Settings settings) {
         this.transport = transport;
         this.db = db;
@@ -43,7 +42,7 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
         this.settings = settings;
     }
 
-    public static ViewerSession join(RelayTransport transport, Database db, String sessionId, String password,
+    public static ViewerSession join(RelayTransport transport, Store db, String sessionId, String password,
                                      String transportName, Settings settings) {
         var warren = ViewerWarren.wanted(transport, sessionId, settings);
         var keys = Handshake.join(transport, sessionId, password, warren);
