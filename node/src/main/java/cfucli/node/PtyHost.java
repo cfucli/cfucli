@@ -2,9 +2,9 @@ package cfucli.node;
 
 import module java.base;
 import java.util.function.Consumer;
-import com.pty4j.PtyProcess;
-import com.pty4j.PtyProcessBuilder;
-import com.pty4j.WinSize;
+import fxterm.pty4jffm.PtyProcess;
+import fxterm.pty4jffm.PtyProcessBuilder;
+import fxterm.pty4jffm.WinSize;
 
 /** The one real shell. Everything that wants to see it subscribes; everything that wants to type
  *  into it calls write. That is what makes the session shared rather than mirrored - the local

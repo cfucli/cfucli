@@ -227,7 +227,7 @@
         <dependency>
             <groupId>com.techsenger.jeditermfx</groupId>
             <artifactId>jeditermfx-ui</artifactId>
-            <exclusions><exclusion><groupId>org.openjfx</groupId><artifactId>*</artifactId></exclusion></exclusions>
+            <exclusions><exclusion><groupId>org.jetbrains.pty4j</groupId><artifactId>*</artifactId></exclusion><exclusion><groupId>org.openjfx</groupId><artifactId>*</artifactId></exclusion></exclusions>
         </dependency>
         <dependency>
             <groupId>com.techsenger.jeditermfx</groupId>
