@@ -40,6 +40,7 @@ public final class CfuCliApp extends Application {
         if (host == null) return;
         var service = host.service();
         service.consent(new FxConsentGate(() -> stage.isShowing() ? stage : null));
+        UnlockDialog.showIfLocked(null, service);
         service.window(new StageControl(stage));
         // "cfucli node stop" ends the node inside this process. Without this the window stays
         // open over a node that no longer exists, which reads as a live session and is not one.

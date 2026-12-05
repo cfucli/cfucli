@@ -71,12 +71,13 @@ final class NodeKnocks implements AutoCloseable {
             var why = "contact " + contact.name() + " (" + contact.fingerprint() + ", node " + node + ") wants to connect";
             var covered = Approvals.covering(v.data(), k.from(), Instant.now()).isPresent();
             var interactive = service.consent != ConsentGate.PASSWORD_IS_CONSENT;
-            if (!covered && !(interactive && service.consent.allow("", why))) {
+            var grant = covered ? Grant.ONCE : interactive ? service.consent.decide(contact.name(), why) : Grant.DENY;
+            if (!grant.allowed()) {
                 Knock.reply(t, box, k, reply.put("accepted", false).put("reason", interactive
                         ? "declined" : "not approved there; they can grant you a lease: cfucli approvals grant"));
                 return;
             }
-            System.err.println("[node] " + why + ": let in (" + (covered ? "approval on file" : "approved now") + ")");
+            System.err.println("[node] " + why + ": let in (" + (covered ? "approval on file" : "approved now") + keep(v, contact, grant) + ")");
             var started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp());
             Knock.reply(t, box, k, reply.put("accepted", true).put("sessionId", started.path("sessionId").asText())
                     .put("password", started.path("password").asText()));
@@ -85,6 +86,27 @@ final class NodeKnocks implements AutoCloseable {
                 Knock.reply(t, box, k, reply.put("accepted", false).put("reason", e.getMessage()));
             } catch (RuntimeException ignored) {
             }
+        }
+    }
+
+    /** Keeps a lease or a standing yes given in the window. A standing one needs the right
+     *  passphrase; typed wrong, this visit is still let in but nothing is kept. */
+    static String keep(Vault v, Contact contact, Grant g) {
+        try {
+            if (g.standing()) {
+                v.require(g.passphrase());
+                v.update(Approvals.grant(v.data(), contact.publicKey(), null));
+                return ", standing until revoked";
+            }
+            if (g.lease() != null) {
+                v.update(Approvals.grant(v.data(), contact.publicKey(), g.lease()));
+                return ", for " + g.lease().toHours() + "h";
+            }
+            return "";
+        } catch (SecurityException e) {
+            return ", this visit only: the passphrase was wrong";
+        } finally {
+            if (g.passphrase() != null) Arrays.fill(g.passphrase(), '\0');
         }
     }
 
