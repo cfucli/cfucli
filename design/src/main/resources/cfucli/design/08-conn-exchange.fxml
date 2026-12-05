@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 8: one agentic exchange, both directions interlaced with timestamps; long output folds. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="window" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties outer="c1" inner="io0" keys="F4=raw / decoded;Up/Down=older / newer"/>
+   <center><HBox>
+      <fx:include source="rail.fxml"/>
+      <fx:include source="connrail.fxml"/>
+      <VBox styleClass="content" HBox.hgrow="ALWAYS">
+<HBox spacing="12" alignment="CENTER_LEFT"><HBox styleClass="tag,ai" spacing="4" alignment="CENTER_LEFT" minWidth="80"><Label styleClass="aiq" text="✳" minWidth="16" minHeight="16" style="-fx-font-size:10px"/><Label styleClass="tag,ai" text="Claude"/></HBox><VBox><Label styleClass="h1" text="exec · mvn -q test"/><Label styleClass="sub" text="started 2026-12-05 10:42:18 · running · direct"/></VBox><Pane HBox.hgrow="ALWAYS"/><Button styleClass="btn" text="F4 Show raw" minWidth="-Infinity"/></HBox>
+<GridPane styleClass="duplex" VBox.vgrow="ALWAYS"><columnConstraints><ColumnConstraints minWidth="96"/><ColumnConstraints minWidth="24"/><ColumnConstraints hgrow="ALWAYS"/></columnConstraints>
+<Label styleClass="o" text="10:42:18.004" GridPane.rowIndex="0"/><Label styleClass="o" text="→" GridPane.columnIndex="1" GridPane.rowIndex="0"/><Label styleClass="o" text="exec  cmd /c &quot;mvn -q test&quot;  in C:\work" GridPane.columnIndex="2" GridPane.rowIndex="0"/>
+<Label styleClass="dec" text="" GridPane.rowIndex="1"/><Label styleClass="dec" text="" GridPane.columnIndex="1" GridPane.rowIndex="1"/><Label styleClass="dec" text="(sent base64, shown decoded)" GridPane.columnIndex="2" GridPane.rowIndex="1"/>
+<Label styleClass="i" text="10:42:18.310" GridPane.rowIndex="2"/><Label styleClass="i" text="←" GridPane.columnIndex="1" GridPane.rowIndex="2"/><Label styleClass="i" text="started, pid 11840" GridPane.columnIndex="2" GridPane.rowIndex="2"/>
+<Label styleClass="i" text="10:42:21.122" GridPane.rowIndex="3"/><Label styleClass="i" text="←" GridPane.columnIndex="1" GridPane.rowIndex="3"/><Label styleClass="i" text="[INFO] Scanning for projects..." GridPane.columnIndex="2" GridPane.rowIndex="3"/>
+<Label styleClass="i" text="10:42:24.876" GridPane.rowIndex="4"/><Label styleClass="i" text="←" GridPane.columnIndex="1" GridPane.rowIndex="4"/><Label styleClass="i" text="[INFO] Compiling 38 source files" GridPane.columnIndex="2" GridPane.rowIndex="4"/>
+<Label styleClass="o" text="10:42:25.000" GridPane.rowIndex="5"/><Label styleClass="o" text="→" GridPane.columnIndex="1" GridPane.rowIndex="5"/><Label styleClass="o" text="stdin: y" GridPane.columnIndex="2" GridPane.rowIndex="5"/>
+<Label styleClass="i" text="10:42:29.503" GridPane.rowIndex="6"/><Label styleClass="i" text="←" GridPane.columnIndex="1" GridPane.rowIndex="6"/><Label styleClass="i" text="[INFO] Tests run: 12, Failures: 0 (cfucli.core)" GridPane.columnIndex="2" GridPane.rowIndex="6"/>
+<Label styleClass="i" text="10:42:30.118" GridPane.rowIndex="7"/><Label styleClass="i" text="←" GridPane.columnIndex="1" GridPane.rowIndex="7"/><Label styleClass="i" text="[INFO] Tests run: 30, Failures: 0 (cfucli.relay)" GridPane.columnIndex="2" GridPane.rowIndex="7"/>
+<Label styleClass="dim" text="" GridPane.rowIndex="8"/><Label styleClass="dim" text="" GridPane.columnIndex="1" GridPane.rowIndex="8"/><Label styleClass="fold" text="▸ 186 more lines (10:42:30 to 10:42:51) · Enter opens · Ctrl+F searches" GridPane.columnIndex="2" GridPane.rowIndex="8"/>
+<Label styleClass="i" text="10:42:51.240" GridPane.rowIndex="9"/><Label styleClass="i" text="←" GridPane.columnIndex="1" GridPane.rowIndex="9"/><Label styleClass="i" text="[INFO] BUILD SUCCESS" GridPane.columnIndex="2" GridPane.rowIndex="9"/>
+<Label styleClass="dim" text="…" GridPane.rowIndex="10"/><Label styleClass="dim" text="" GridPane.columnIndex="1" GridPane.rowIndex="10"/><Label styleClass="dim" text="still running" GridPane.columnIndex="2" GridPane.rowIndex="10"/>
+</GridPane>
+      </VBox>
+   </HBox></center>
+   <bottom><fx:include source="statusbar.fxml"/></bottom>
+</BorderPane>

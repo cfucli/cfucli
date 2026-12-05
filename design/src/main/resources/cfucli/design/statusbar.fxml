@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.*?>
+<!-- Status bar: the keys for this screen on the left; relay quota, version, check for updates and the theme on the right.
+     The renderer replaces the keys with the screen's "keys" property ("F2=approve;Esc=refuse"). -->
+<HBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="statusbar" stylesheets="@design.css">
+   <HBox id="keys" spacing="14" alignment="CENTER_LEFT"><HBox spacing="5" alignment="CENTER_LEFT"><Label styleClass="kbd" text="Enter"/><Label text="connect"/></HBox></HBox>
+   <Pane HBox.hgrow="ALWAYS"/>
+   <Label text="relay: 1.2 of 5 GB this month"/>
+   <Label text="cfucli 0.6.0"/>
+   <Label styleClass="link" text="Check for updates (F5)"/>
+   <Label text="☾ Dark ▾"/>
+</HBox>

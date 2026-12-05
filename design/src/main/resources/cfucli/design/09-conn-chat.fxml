@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 9: chat between the two people; an AI message is marked as the AI. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="window" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties outer="c1" inner="chat" keys="Enter=send;F9=voice;F10=video"/>
+   <center><HBox>
+      <fx:include source="rail.fxml"/>
+      <fx:include source="connrail.fxml"/>
+      <VBox styleClass="content" HBox.hgrow="ALWAYS">
+<HBox spacing="12" alignment="CENTER_LEFT"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#a7c4dd"/><Circle radius="6" fill="#f1d3b3" translateY="-3"/></StackPane><VBox><Label styleClass="h1" text="Chat with Ben"/><Label styleClass="sub" text="build-box · online"/></VBox><Pane HBox.hgrow="ALWAYS"/><Button styleClass="btn" text="F9 Voice call" minWidth="-Infinity"/><Button styleClass="btn,p" text="F10 Video call" minWidth="-Infinity"/></HBox>
+<VBox spacing="6" alignment="BOTTOM_LEFT" VBox.vgrow="ALWAYS">
+<HBox alignment="CENTER_LEFT"><VBox styleClass="bub,l"><Label wrapText="true" text="Hi, my AI is running the tests on build-box now."/><Label styleClass="small" text="Ben · 10:39"/></VBox></HBox>
+<HBox alignment="CENTER_RIGHT"><VBox styleClass="bub,r"><Label wrapText="true" text="Fine, I can see it in Agentic activity."/><Label styleClass="small" text="me · 10:40"/></VBox></HBox>
+<HBox><VBox styleClass="bub,l"><HBox spacing="6"><Label styleClass="tag,ai" text="Ben's AI"/><Label text="Tests passed, 42 of 42. Shall I push patch.diff?"/></HBox><Label styleClass="small" text="10:43"/></VBox></HBox>
+<HBox alignment="CENTER_RIGHT"><VBox styleClass="bub,r"><Label wrapText="true" text="Yes, go ahead."/><Label styleClass="small" text="me · 10:44"/></VBox></HBox>
+</VBox>
+<HBox styleClass="inp" style="-fx-padding:10"><Label styleClass="dim" text="Type a message…" HBox.hgrow="ALWAYS" maxWidth="Infinity"/><Label styleClass="sub" text="Enter sends"/></HBox>
+      </VBox>
+   </HBox></center>
+   <bottom><fx:include source="statusbar.fxml"/></bottom>
+</BorderPane>

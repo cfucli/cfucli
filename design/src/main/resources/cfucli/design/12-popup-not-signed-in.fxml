@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 12: starting a connection while not signed in. -->
+<StackPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties signed="false"/>
+   <fx:include source="01-home.fxml"/>
+   <Pane styleClass="shade"/>
+   <VBox styleClass="dlg" maxWidth="470" maxHeight="-Infinity" prefWidth="470">
+<Label styleClass="h3" text="Sign in to connect?"/>
+<Label wrapText="true" text="Signing in to the cfucli relay lets people find you and lets each side see who the other really is."/>
+<HBox styleClass="opt,sel"><Label styleClass="key" text="F2"/><VBox><Label styleClass="bold" text="Sign in with Google"/><Label styleClass="sub" wrapText="true" text="recommended"/></VBox></HBox>
+<HBox styleClass="opt"><Label styleClass="key" text="F3"/><VBox><Label styleClass="bold" text="Use my Upstash relay"/><Label styleClass="sub" wrapText="true" text="no sign-in; the other side sees you as anonymous"/></VBox></HBox>
+<HBox styleClass="opt"><Label styleClass="key" text="Esc"/><VBox><Label styleClass="bold" text="Stay anonymous"/><Label styleClass="sub" wrapText="true" text="no relay at all: nobody can find you or check who you are. Works only between machines on the same network."/></VBox></HBox>
+   </VBox>
+</StackPane>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 5: a connection opens on Agentic activity; each row opens its exchange. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="window" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties outer="c1" inner="act" keys="Enter=open exchange;Up/Down=inner tabs;F8=disconnect"/>
+   <center><HBox>
+      <fx:include source="rail.fxml"/>
+      <fx:include source="connrail.fxml"/>
+      <VBox styleClass="content" HBox.hgrow="ALWAYS">
+<HBox spacing="12" alignment="CENTER_LEFT"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#a7c4dd"/><Circle radius="6" fill="#f1d3b3" translateY="-3"/></StackPane><VBox><Label styleClass="h1" text="Ben · build-box"/><Label styleClass="sub" text="my AI is working there · direct · since 10:38"/></VBox><Pane HBox.hgrow="ALWAYS"/><Button styleClass="btn" text="F8 Disconnect" minWidth="-Infinity"/></HBox><VBox>
+<HBox styleClass="ev"><Label styleClass="tm" text="2026-12-05 10:42:18"/><HBox styleClass="tag,ai" spacing="4" alignment="CENTER_LEFT" minWidth="80"><Label styleClass="aiq" text="✳" minWidth="16" minHeight="16" style="-fx-font-size:10px"/><Label styleClass="tag,ai" text="Claude"/></HBox><Label text="running mvn -q test" HBox.hgrow="ALWAYS" maxWidth="Infinity"/><Label styleClass="sub" text="● 12 s so far" minWidth="80" alignment="CENTER_RIGHT"/><Label styleClass="link" text="›" minWidth="14"/></HBox>
+<HBox styleClass="ev"><Label styleClass="tm" text="2026-12-05 10:41:02"/><HBox styleClass="tag,ai" spacing="4" alignment="CENTER_LEFT" minWidth="80"><Label styleClass="aiq" text="✳" minWidth="16" minHeight="16" style="-fx-font-size:10px"/><Label styleClass="tag,ai" text="Claude"/></HBox><Label text="fetched build.log" HBox.hgrow="ALWAYS" maxWidth="Infinity"/><Label styleClass="sub" text="212 KB" minWidth="80" alignment="CENTER_RIGHT"/><Label styleClass="link" text="›" minWidth="14"/></HBox>
+<HBox styleClass="ev"><Label styleClass="tm" text="2026-12-05 10:40:55"/><HBox styleClass="tag,ai" spacing="4" alignment="CENTER_LEFT" minWidth="80"><Label styleClass="aiq" text="✳" minWidth="16" minHeight="16" style="-fx-font-size:10px"/><Label styleClass="tag,ai" text="Claude"/></HBox><Label text="ran git status" HBox.hgrow="ALWAYS" maxWidth="Infinity"/><Label styleClass="ok" text="exit 0" minWidth="80" alignment="CENTER_RIGHT"/><Label styleClass="link" text="›" minWidth="14"/></HBox>
+<HBox styleClass="ev"><Label styleClass="tm" text="2026-12-05 10:40:31"/><HBox styleClass="tag,ai" spacing="4" alignment="CENTER_LEFT" minWidth="80"><Label styleClass="aiq" text="✳" minWidth="16" minHeight="16" style="-fx-font-size:10px"/><Label styleClass="tag,ai" text="Claude"/></HBox><Label text="sent patch.diff" HBox.hgrow="ALWAYS" maxWidth="Infinity"/><Label styleClass="sub" text="4 KB" minWidth="80" alignment="CENTER_RIGHT"/><Label styleClass="link" text="›" minWidth="14"/></HBox>
+<HBox styleClass="ev"><Label styleClass="tm" text="2026-12-05 10:39:40"/><Label styleClass="tag,hu" text="Ben" minWidth="80"/><Label text="approved with a lease till 18:00" HBox.hgrow="ALWAYS" maxWidth="Infinity"/><Label styleClass="sub" text="" minWidth="80" alignment="CENTER_RIGHT"/><Label styleClass="link" text="" minWidth="14"/></HBox>
+<HBox styleClass="ev"><Label styleClass="tm" text="2026-12-05 10:39:10"/><Label styleClass="tag,ctl" text="path" minWidth="80"/><Label text="chose the direct route" HBox.hgrow="ALWAYS" maxWidth="Infinity"/><Label styleClass="sub" text="3 ms" minWidth="80" alignment="CENTER_RIGHT"/><Label styleClass="link" text="›" minWidth="14"/></HBox>
+</VBox>
+      </VBox>
+   </HBox></center>
+   <bottom><fx:include source="statusbar.fxml"/></bottom>
+</BorderPane>

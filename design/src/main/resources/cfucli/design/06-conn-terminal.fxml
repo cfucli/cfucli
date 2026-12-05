@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 6: the human-visible terminal; cmd by default on Windows. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="window" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties outer="c1" inner="term" keys="F6=take over;Up/Down=inner tabs"/>
+   <center><HBox>
+      <fx:include source="rail.fxml"/>
+      <fx:include source="connrail.fxml"/>
+      <VBox styleClass="content" HBox.hgrow="ALWAYS">
+<HBox spacing="12" alignment="CENTER_LEFT"><Label styleClass="h1" text="Human-visible terminal"/><Label styleClass="sub" text="read-only while the AI drives"/><Pane HBox.hgrow="ALWAYS"/><HBox styleClass="inp" spacing="6"><Label styleClass="tico" text="C:\&gt;"/><Label text="cmd ▾   or"/><Label styleClass="tico,ps" text="PS"/><Label text="PowerShell"/></HBox><Button styleClass="btn,p" text="F6 Take over" minWidth="-Infinity"/></HBox>
+<VBox styleClass="term" VBox.vgrow="ALWAYS"><Label text="Microsoft Windows [Version 10.0]&#10;C:\work&gt;git status&#10;On branch main&#10;nothing to commit, working tree clean&#10;&#10;C:\work&gt;_"/></VBox>
+      </VBox>
+   </HBox></center>
+   <bottom><fx:include source="statusbar.fxml"/></bottom>
+</BorderPane>

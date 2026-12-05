@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 7: shared screen (built in PRP 000U); says view-only or remote control. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="window" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties outer="c1" inner="scr" keys="F9=fit;Up/Down=inner tabs"/>
+   <center><HBox>
+      <fx:include source="rail.fxml"/>
+      <fx:include source="connrail.fxml"/>
+      <VBox styleClass="content" HBox.hgrow="ALWAYS">
+<HBox spacing="12" alignment="CENTER_LEFT"><Label styleClass="h1" text="Shared screen" minWidth="0"/><Label styleClass="badge" text="view only"/><Label styleClass="sub" text="Ben shared 2 windows" minWidth="0"/><Pane HBox.hgrow="ALWAYS"/><Button styleClass="btn" text="Fit" minWidth="-Infinity"/><Button styleClass="btn" text="Ask for control" minWidth="-Infinity"/></HBox>
+<Pane styleClass="scr" VBox.vgrow="ALWAYS" prefWidth="100" minWidth="0">
+   <VBox styleClass="scrwin" layoutX="30" layoutY="24" prefWidth="300" prefHeight="220"><HBox styleClass="bar"><Label styleClass="bold" text="build.log - Notepad"/></HBox><Label text="[INFO] BUILD SUCCESS…" style="-fx-padding:8"/></VBox>
+   <VBox styleClass="scrwin" layoutX="210" layoutY="150" prefWidth="320" prefHeight="210"><HBox styleClass="bar"><Label styleClass="bold" text="Browser - test report"/></HBox><Label text="42 passed, 0 failed" style="-fx-padding:8"/></VBox>
+</Pane>
+      </VBox>
+   </HBox></center>
+   <bottom><fx:include source="statusbar.fxml"/></bottom>
+</BorderPane>

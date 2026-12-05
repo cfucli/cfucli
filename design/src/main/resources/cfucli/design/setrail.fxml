@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.*?>
+<!-- Settings has its own vertical tabs. -->
+<VBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="rail3" stylesheets="@design.css">
+   <Label styleClass="grp" text="SETTINGS"/>
+   <HBox id="set-Account" styleClass="tab-item"><Label text="Account"/></HBox>
+   <HBox id="set-Relays" styleClass="tab-item"><Label text="Relays"/></HBox>
+   <HBox id="set-Window" styleClass="tab-item"><Label text="Window"/></HBox>
+   <HBox id="set-Updates" styleClass="tab-item"><Label text="Updates"/></HBox>
+   <HBox id="set-Shell" styleClass="tab-item"><Label text="Shell"/></HBox>
+</VBox>

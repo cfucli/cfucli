@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 10: a video call fills the Chat and call tab; the chat stays beside it. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="window" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties outer="c1" inner="chat" keys="F11=mute;F12=camera;F8=hang up"/>
+   <center><HBox>
+      <fx:include source="rail.fxml"/>
+      <fx:include source="connrail.fxml"/>
+      <VBox styleClass="content" HBox.hgrow="ALWAYS">
+<HBox spacing="12" VBox.vgrow="ALWAYS">
+<VBox spacing="10" HBox.hgrow="ALWAYS">
+ <StackPane styleClass="vid" VBox.vgrow="ALWAYS"><HBox spacing="8" alignment="CENTER"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#a7c4dd"/><Circle radius="6" fill="#f1d3b3" translateY="-3"/></StackPane><Label styleClass="dim" text="Ben's camera"/></HBox>
+  <StackPane styleClass="vid" StackPane.alignment="BOTTOM_RIGHT" maxWidth="180" maxHeight="110" prefWidth="180" prefHeight="110" translateX="-12" translateY="-12"><Label styleClass="dim" text="me"/></StackPane></StackPane>
+ <HBox spacing="10" alignment="CENTER"><Button styleClass="btn" text="F11 Mute" minWidth="-Infinity"/><Button styleClass="btn" text="F12 Camera" minWidth="-Infinity"/><Button styleClass="btn,d" text="F8 Hang up" minWidth="-Infinity"/><Label styleClass="sub" text="04:12 · direct" minWidth="-Infinity"/></HBox>
+</VBox>
+<VBox spacing="6" alignment="BOTTOM_LEFT" prefWidth="180" minWidth="180" style="-fx-border-color: transparent transparent transparent #363c45; -fx-padding: 0 0 0 12">
+ <HBox alignment="CENTER_RIGHT"><VBox styleClass="bub,r"><Label wrapText="true" text="Can you see build.log?"/><Label styleClass="small" text="me · 10:47"/></VBox></HBox>
+ <HBox styleClass="inp"><Label styleClass="dim" text="Message…"/></HBox>
+</VBox></HBox>
+      </VBox>
+   </HBox></center>
+   <bottom><fx:include source="statusbar.fxml"/></bottom>
+</BorderPane>

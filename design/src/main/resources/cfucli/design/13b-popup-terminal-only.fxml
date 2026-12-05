@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 13b: an AI asks for the terminal only: no permission list, the full choice of how long. -->
+<StackPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties />
+   <fx:include source="01-home.fxml"/>
+   <Pane styleClass="shade"/>
+   <VBox styleClass="dlg" maxWidth="600" maxHeight="-Infinity" prefWidth="600">
+<HBox spacing="12" alignment="CENTER_LEFT"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#a7c4dd"/><Circle radius="6" fill="#f1d3b3" translateY="-3"/></StackPane><VBox><Label styleClass="h3" text="Ben's AI wants a terminal"/><HBox spacing="6" alignment="CENTER_LEFT"><Label styleClass="sub" text="ben@example.com · build-box ·"/><Label styleClass="aiq" text="✳" minWidth="16" minHeight="16" style="-fx-font-size:10px"/><Label styleClass="sub" text="Claude"/></HBox></VBox></HBox>
+<Label wrapText="true" text="It can run commands here. You will see each one in Agentic activity."/>
+<Label styleClass="warnline" maxWidth="Infinity" wrapText="true" text="Only allow people you know. cfucli developers will never ask to connect to you."/>
+<Label styleClass="bold" text="For how long"/>
+<HBox styleClass="opt"><Label styleClass="key" text="F2"/><VBox><Label styleClass="bold" text="Approve once"/><Label styleClass="sub" wrapText="true" text="a reconnect asks you again"/></VBox></HBox>
+<HBox styleClass="opt,sel"><Label styleClass="key" text="F3"/><VBox><HBox spacing="6" alignment="CENTER_LEFT"><Label styleClass="bold" text="Approve for"/><ComboBox value="8 hours" prefWidth="110"/></HBox><Label styleClass="sub" wrapText="true" text="reconnects within that time need no approval; withdraw any time in Approvals and leases"/></VBox></HBox>
+<HBox styleClass="opt"><Label styleClass="key" text="F4"/><VBox><Label styleClass="bold" text="Lease with a password…"/><Label styleClass="sub" wrapText="true" text="up to 365 days; confirm with your own password; revocable; Cloudflare relay only"/></VBox></HBox>
+<HBox styleClass="opt"><Label styleClass="key" text="Esc"/><VBox><Label styleClass="bold" text="Refuse"/></VBox></HBox>
+<HBox spacing="10" alignment="CENTER_LEFT"><CheckBox text="also add Ben as trusted"/><Pane HBox.hgrow="ALWAYS"/><Label styleClass="sub" text="closes in 0:54"/></HBox>
+   </VBox>
+</StackPane>

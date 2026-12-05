@@ -1,0 +1,13 @@
+/* Light theme: added after design.css (and AtlantaFX Primer Light) when the window has the style class "light". */
+.window.light {
+    -c-bg: #f5f6f8; -c-content: #ffffff; -c-side: #e9ecf0; -c-side2: #e1e5ea; -c-side3: #d9dee4;
+    -c-line: #cfd5dc; -c-fg: #1f2328; -c-dim: #5f6770;
+}
+.light .me { -fx-background-color: #e2e6ea; }
+.light .statusbar { -fx-background-color: #dde1e6; }
+.light .statusbar .label.kbd { -fx-background-color: #c9ced5; -fx-text-fill: #222; }
+.light .tab-item.sel { -fx-background-color: #d6e6fb; }
+.light .tab-item:hover { -fx-background-color: #dde3ea; }
+.light .pc { -fx-background-color: #f5f6f8; }
+.light .btn { -fx-background-color: white; -fx-border-color: #bbbbbb; -fx-text-fill: #222; }
+.light .btn.p { -fx-background-color: #1f6feb; -fx-text-fill: white; }

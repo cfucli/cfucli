@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 2: Settings, Account. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="window" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties outer="set" set="Account" keys="Up/Down=settings pages;Tab=next field"/>
+   <center><HBox>
+      <fx:include source="rail.fxml"/>
+      <fx:include source="setrail.fxml"/>
+      <VBox styleClass="content" HBox.hgrow="ALWAYS">
+<Label styleClass="h1" text="Account"/>
+<GridPane styleClass="form"><columnConstraints><ColumnConstraints minWidth="180"/><ColumnConstraints hgrow="ALWAYS"/></columnConstraints>
+<Label styleClass="dim" text="Signed in as" GridPane.rowIndex="0"/><HBox GridPane.columnIndex="1" GridPane.rowIndex="0" spacing="10" alignment="CENTER_LEFT"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#a7c4dd"/><Circle radius="6" fill="#f1d3b3" translateY="-3"/></StackPane><Label text="asha@example.com (Google)"/><Button styleClass="btn" text="Switch user" minWidth="-Infinity"/><Button styleClass="btn" text="Sign out" minWidth="-Infinity"/></HBox>
+<Label styleClass="dim" text="My picture" GridPane.rowIndex="1"/><HBox GridPane.columnIndex="1" GridPane.rowIndex="1" spacing="10" alignment="CENTER_LEFT"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#a7c4dd"/><Circle radius="6" fill="#f1d3b3" translateY="-3"/></StackPane><Label styleClass="sub" text="from Google"/><Button styleClass="btn" text="Use my own…" minWidth="-Infinity"/></HBox>
+<Label styleClass="dim" text="This machine's name" GridPane.rowIndex="2"/><HBox GridPane.columnIndex="1" GridPane.rowIndex="2" styleClass="inp"><Label styleClass="mono" text="office-pc"/></HBox>
+<Label styleClass="dim" text="Secrets vault" GridPane.rowIndex="3"/><VBox GridPane.columnIndex="1" GridPane.rowIndex="3" spacing="6"><Label text="🛡 Bitwarden · vault.bitwarden.com · unlocked"/><FlowPane hgap="10" vgap="6"><Button styleClass="btn" text="Save settings to vault" minWidth="-Infinity"/><Button styleClass="btn" text="Sign in to Bitwarden…" minWidth="-Infinity"/></FlowPane><Label styleClass="sub" wrapText="true" maxWidth="560" text="Keeps the machine key, relay tokens and leases in your Bitwarden, so they are not only on this PC. Works with bitwarden.com, a self-hosted Vaultwarden, or the local bwgate if it is running."/></VBox>
+<Label styleClass="dim" text="Machine id (public)" GridPane.rowIndex="4"/><HBox GridPane.columnIndex="1" GridPane.rowIndex="4" styleClass="inp,ro"><Label styleClass="mono" text="mch_7k2q9x4f1pzt" HBox.hgrow="ALWAYS" maxWidth="Infinity"/><Label styleClass="link" text="Copy"/></HBox>
+<Label styleClass="dim" text="Machine key (private)" GridPane.rowIndex="5"/><HBox GridPane.columnIndex="1" GridPane.rowIndex="5" styleClass="inp,ro"><Label styleClass="mono" text="••••••••••••••••••••••" HBox.hgrow="ALWAYS" maxWidth="Infinity"/><Label styleClass="link" text="Show"/></HBox>
+<HBox GridPane.columnIndex="1" GridPane.rowIndex="6" spacing="10" alignment="CENTER_LEFT"><Button styleClass="btn,d" text="Reset machine id…" minWidth="-Infinity"/><Label styleClass="sub" wrapText="true" maxWidth="460" text="makes a new id and key and signs you out; people must approve this machine again"/></HBox>
+</GridPane>
+      </VBox>
+   </HBox></center>
+   <bottom><fx:include source="statusbar.fxml"/></bottom>
+</BorderPane>
