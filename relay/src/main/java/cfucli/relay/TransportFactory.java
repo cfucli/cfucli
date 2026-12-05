@@ -74,15 +74,9 @@ public final class TransportFactory {
             }
         }
         if (pref != TransportPreference.REST_ONLY && has(s.redisUrl())) {
-            var t = (LettuceTransport) null;
-            try {
-                t = LettuceTransport.open(s.redisUrl(), MAX_BLOCK);
-                t.ping();
-                return new TransportChoice(t, "native Redis over TLS", List.copyOf(notes));
-            } catch (RuntimeException e) {
-                if (t != null) t.close();
-                notes.add("native unavailable: " + rootMessage(e));
-            }
+            // The native client (Lettuce, Netty, Reactor: 17 MB of the jar) was dropped; the
+            // REST path reaches the same Upstash database. Its code is in git history (LettuceTransport).
+            notes.add("native skipped: this cfucli has no native Redis client, REDIS_URL is not used - set the REST url and token");
         } else if (pref == TransportPreference.REST_ONLY) {
             notes.add("native skipped: transportPreference is REST_ONLY");
         } else {

@@ -19,6 +19,9 @@
         <bundle.jar>shade/cfucli.jar</bundle.jar>
         <!-- the jar's name in a release (jarUrl), before -<sha8>.jar -->
         <bundle.jarname>cfucli-win</bundle.jarname>
+        <!-- the one platform whose pty4j and JNA natives this jar carries (both ship every platform) -->
+        <pty.native>win/x86-64</pty.native>
+        <jna.native>win32-x86-64</jna.native>
         <jrexe.skip>false</jrexe.skip>
     </properties>
 
@@ -88,6 +91,8 @@
             <id>mac</id>
             <properties>
                 <bundle.jar>shade/cfucli-mac.jar</bundle.jar>
+                <pty.native>darwin</pty.native>
+                <jna.native>darwin-x86-64</jna.native>
                 <bundle.jarname>cfucli-mac</bundle.jarname>
                 <jr.platforms>macos</jr.platforms>
                 <jr.macosArchitecture>x86_64</jr.macosArchitecture>
@@ -121,6 +126,8 @@
             <id>mac-aarch64</id>
             <properties>
                 <bundle.jar>shade/cfucli-mac-aarch64.jar</bundle.jar>
+                <pty.native>darwin</pty.native>
+                <jna.native>darwin-aarch64</jna.native>
                 <bundle.jarname>cfucli-mac-aarch64</bundle.jarname>
                 <jr.platforms>macos</jr.platforms>
                 <jr.macosArchitecture>arm64</jr.macosArchitecture>
@@ -154,6 +161,8 @@
             <id>linux</id>
             <properties>
                 <bundle.jar>shade/cfucli-linux.jar</bundle.jar>
+                <pty.native>linux/x86-64</pty.native>
+                <jna.native>linux-x86-64</jna.native>
                 <jrexe.skip>true</jrexe.skip>
             </properties>
             <dependencies>
@@ -249,6 +258,33 @@
                         <configuration>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                             <filters>
+                                <filter>
+                                    <!-- warren uses only the lightweight crypto (Blake2, XSalsa20, Poly1305, HMac, X25519); the JCA provider, PQC and X.509 are never loaded -->
+                                    <artifact>org.bouncycastle:bcprov-jdk18on</artifact>
+                                    <includes>
+                                        <include>org/bouncycastle/crypto/**</include>
+                                        <include>org/bouncycastle/asn1/**</include>
+                                        <include>org/bouncycastle/math/**</include>
+                                        <include>org/bouncycastle/util/**</include>
+                                        <include>META-INF/**</include>
+                                    </includes>
+                                </filter>
+                                <filter>
+                                    <artifact>org.jetbrains.pty4j:pty4j</artifact>
+                                    <includes>
+                                        <include>**/*.class</include>
+                                        <include>META-INF/**</include>
+                                        <include>resources/com/pty4j/native/${pty.native}/**</include>
+                                    </includes>
+                                </filter>
+                                <filter>
+                                    <artifact>net.java.dev.jna:jna</artifact>
+                                    <includes>
+                                        <include>**/*.class</include>
+                                        <include>META-INF/**</include>
+                                        <include>com/sun/jna/${jna.native}/**</include>
+                                    </includes>
+                                </filter>
                                 <filter>
                                     <artifact>*:*</artifact>
                                     <excludes>

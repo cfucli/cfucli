@@ -14,10 +14,6 @@
 
     <dependencies>
         <dependency>
-            <groupId>io.lettuce</groupId>
-            <artifactId>lettuce-core</artifactId>
-        </dependency>
-        <dependency>
             <groupId>io.github.cfucli</groupId>
             <artifactId>cfucli-warren-wormhole</artifactId>
             <version>0.1-SNAPSHOT</version>
