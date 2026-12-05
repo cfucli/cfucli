@@ -1,0 +1,144 @@
+package cfucli.relay;
+
+import module java.base;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+/** {@code ~/cfucli/vault.cfv}: the machine's secrets, encrypted with a key derived from the user's
+ *  passphrase (PBKDF2-HMAC-SHA256, 600 000 rounds; AES-256-GCM). A shell running as this user can
+ *  copy the file, which without the passphrase is noise. The passphrase is never stored; the derived
+ *  key lives only in the node that opened the vault. There is no recovery: a forgotten passphrase
+ *  means {@link #reset} and pinning the new key again with every contact.
+ *  <p>
+ *  File: one JSON object, {@code {"v":1,"kdf":"PBKDF2WithHmacSHA256","rounds":600000,"salt","nonce","data"}},
+ *  binary fields base64, {@code data} the encrypted {@link VaultData} JSON. */
+public final class Vault {
+
+    public static final String FILE = "vault.cfv";
+    static final int ROUNDS = 600_000, SALT = 16, NONCE = 12;
+    static final byte[] AAD = "cfucli-vault-v1".getBytes(StandardCharsets.UTF_8);
+    static final ObjectMapper JSON = new ObjectMapper();
+
+    final byte[] key, salt;
+    VaultData data;
+
+    Vault(byte[] key, byte[] salt, VaultData data) {
+        this.key = key;
+        this.salt = salt;
+        this.data = data;
+    }
+
+    public static Path path() {
+        return Home.file(FILE);
+    }
+
+    public static boolean exists() {
+        return Files.exists(path());
+    }
+
+    public static Vault create(char[] passphrase) {
+        if (exists()) throw new IllegalStateException("a vault already exists: unlock it, or cfucli vault reset");
+        if (passphrase.length < 8) throw new IllegalArgumentException("the passphrase needs at least 8 characters");
+        var salt = random(SALT);
+        var v = new Vault(derive(passphrase, salt, ROUNDS), salt, VaultData.fresh());
+        v.save();
+        return v;
+    }
+
+    public static Vault open(char[] passphrase) {
+        try {
+            var n = JSON.readTree(Files.readString(path(), StandardCharsets.UTF_8));
+            var dec = Base64.getDecoder();
+            var salt = dec.decode(n.path("salt").asText());
+            var key = derive(passphrase, salt, n.path("rounds").asInt(ROUNDS));
+            var plain = cipher(Cipher.DECRYPT_MODE, key, dec.decode(n.path("nonce").asText())).doFinal(dec.decode(n.path("data").asText()));
+            return new Vault(key, salt, JSON.readValue(plain, VaultData.class));
+        } catch (AEADBadTagException e) {
+            throw new SecurityException("wrong passphrase");
+        } catch (NoSuchFileException e) {
+            throw new IllegalStateException("no vault yet: cfucli unlock creates one");
+        } catch (IOException | GeneralSecurityException e) {
+            throw new IllegalStateException("cannot read " + path() + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** Moves the old vault aside (never deletes it) and leaves none, so the next unlock creates one. */
+    public static Path reset() {
+        var aside = path().resolveSibling(FILE + "." + Instant.now().toString().replace(':', '-') + ".old");
+        try {
+            Files.move(path(), aside);
+            return aside;
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot move " + path() + " aside", e);
+        }
+    }
+
+    /** Every change to the vault made through the node asks the passphrase again: a shell running as
+     *  this user can reach the node, but does not know it. */
+    public void require(char[] passphrase) {
+        if (!MessageDigest.isEqual(key, derive(passphrase, salt, ROUNDS))) throw new SecurityException("wrong passphrase");
+    }
+
+    /** A new key under a new salt; the contents stay. */
+    public synchronized Vault changePassphrase(char[] old, char[] fresh) {
+        require(old);
+        if (fresh.length < 8) throw new IllegalArgumentException("the passphrase needs at least 8 characters");
+        var salt = random(SALT);
+        var v = new Vault(derive(fresh, salt, ROUNDS), salt, data);
+        v.save();
+        return v;
+    }
+
+    public VaultData data() {
+        return data;
+    }
+
+    public synchronized void update(VaultData d) {
+        data = d;
+        save();
+    }
+
+    public MachineKey machineKey() {
+        return MachineKey.of(data);
+    }
+
+    synchronized void save() {
+        try {
+            var nonce = random(NONCE);
+            var enc = Base64.getEncoder();
+            var n = JSON.createObjectNode().put("v", 1).put("kdf", "PBKDF2WithHmacSHA256").put("rounds", ROUNDS)
+                    .put("salt", enc.encodeToString(salt)).put("nonce", enc.encodeToString(nonce))
+                    .put("data", enc.encodeToString(cipher(Cipher.ENCRYPT_MODE, key, nonce).doFinal(JSON.writeValueAsBytes(data))));
+            var tmp = path().resolveSibling(FILE + ".tmp");
+            Files.writeString(tmp, n.toPrettyString(), StandardCharsets.UTF_8);
+            Files.move(tmp, path(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException | GeneralSecurityException e) {
+            throw new IllegalStateException("cannot write " + path() + ": " + e.getMessage(), e);
+        }
+    }
+
+    static Cipher cipher(int mode, byte[] key, byte[] nonce) throws GeneralSecurityException {
+        var c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(mode, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
+        c.updateAAD(AAD);
+        return c;
+    }
+
+    static byte[] derive(char[] passphrase, byte[] salt, int rounds) {
+        try {
+            var spec = new PBEKeySpec(passphrase, salt, rounds, 256);
+            try {
+                return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+            } finally {
+                spec.clearPassword();
+            }
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static byte[] random(int n) {
+        var b = new byte[n];
+        new SecureRandom().nextBytes(b);
+        return b;
+    }
+}

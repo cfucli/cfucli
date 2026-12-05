@@ -17,6 +17,7 @@ public final class NodeService implements AutoCloseable {
     final PresenceBeat presenceBeat;
     final DirectoryLink directory;
     final DirectoryVerbs dirVerbs;
+    final NodeVault vault = new NodeVault();
 
     volatile TransportChoice transport, viewerTransport;
     volatile HostSession host;
@@ -116,6 +117,8 @@ public final class NodeService implements AutoCloseable {
     public JsonNode dispatch(String verb, JsonNode a) {
         return switch (verb) {
             case "status" -> status(a);
+            case "unlock" -> vault.unlock(a);
+            case "vault" -> vault.op(a);
             case "host" -> startHost(a);
             case "join" -> join(a);
             case "available" -> directory.signedIn() ? dirVerbs.available(a) : setAvailable(a);
