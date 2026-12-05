@@ -42,9 +42,19 @@ public final class LoginCmd implements Callable<Integer> {
                 + " (a phone is fine):");
         Out.line("  " + link);
         var account = signIn.await(Duration.ofMinutes(minutes));
-        // Kept in the vault, by the node; storing a sign-in asks the passphrase.
-        var pass = Passphrase.ask("Passphrase (to keep the sign-in in the vault): ", stdin);
+        // Kept in the vault, by the node; storing a sign-in asks the passphrase. On a machine with no
+        // vault yet, this is where it is made: choosing the passphrase twice, as unlock would, rather
+        // than failing after the browser step (seen 2026-12-05 on a first sign-in from the window).
+        var vault = opts.client().call("vault", Map.of(), Duration.ofSeconds(30));
+        var create = !vault.path("exists").asBoolean(false);
+        var pass = create
+                ? Passphrase.askNew("No vault yet: choose a passphrase to keep your sign-in in (8 characters or more): ", stdin)
+                : Passphrase.ask("Passphrase (to keep the sign-in in the vault): ", stdin);
         if (pass == null) return Exits.USAGE;
+        if (create || !vault.path("unlocked").asBoolean(false)) {
+            opts.client().call("unlock", Map.of("passphrase", new String(pass), "create", create), Duration.ofMinutes(1));
+            if (create) Out.line("Vault created. A forgotten passphrase cannot be recovered: keep it safe.");
+        }
         var save = new LinkedHashMap<String, Object>(Map.of("do", "save", "passphrase", new String(pass)));
         Arrays.fill(pass, '\0');
         for (var f : Account.FIELDS) {
