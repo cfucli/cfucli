@@ -18,6 +18,7 @@ public final class NodeService implements AutoCloseable {
     final DirectoryLink directory;
     final DirectoryVerbs dirVerbs;
     final NodeVault vault = new NodeVault();
+    final NodeContacts contacts = new NodeContacts(vault);
 
     volatile TransportChoice transport, viewerTransport;
     volatile HostSession host;
@@ -119,6 +120,7 @@ public final class NodeService implements AutoCloseable {
             case "status" -> status(a);
             case "unlock" -> vault.unlock(a);
             case "vault" -> vault.op(a);
+            case "contact" -> contacts.op(a);
             case "host" -> startHost(a);
             case "join" -> join(a);
             case "available" -> directory.signedIn() ? dirVerbs.available(a) : setAvailable(a);
