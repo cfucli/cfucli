@@ -429,13 +429,20 @@ public final class MainWindow {
 
     // ---------------------------------------------------------------- sign-in gate
 
-    enum Gate { NONE, UNLOCK, FORCE, SUGGEST }
+    enum Gate { NONE, SETUP, UNLOCK, FORCE, SUGGEST }
+
+    final PasswordField pass1 = new PasswordField();
+    final PasswordField pass2 = new PasswordField();
+    final Label passProblem = new Label("");
+    Gate shownGate = Gate.NONE;
 
     /** What the sign-in screen must say now (user, 2026-12-05): with no relay at all, signing in is
      *  required; with Upstash or an own relay set but no sign-in, it is strongly suggested and can be
      *  waived; once signed in, nothing. A locked vault hides the sign-in, so it asks to unlock first. */
     Gate gateNow() {
         if (snap.queryNode() == null || snap.signedInAs() != null) return Gate.NONE;
+        // First of all, the passphrase: the sign-in, contacts and approvals are kept under it.
+        if (snap.vault() != null && !snap.vault().path("exists").asBoolean(true)) return Gate.SETUP;
         if (snap.vaultLocked()) return Gate.UNLOCK;
         var s = cfucli.relay.SettingsStore.load();
         var other = s.restUrl() != null || s.ownRelay() != null;
@@ -448,15 +455,40 @@ public final class MainWindow {
         gate.setVisible(g != Gate.NONE);
         if (g == Gate.NONE) {
             gate.getChildren().clear();
+            shownGate = g;
             return;
         }
+        // Re-drawing the passphrase screen would lose what is being typed into it.
+        if (g == shownGate && (g == Gate.SETUP || g == Gate.UNLOCK)) return;
+        shownGate = g;
         var box = new VBox(10);
         box.getStyleClass().add("dlg");
         box.setMaxSize(560, Region.USE_PREF_SIZE);
         switch (g) {
-            case UNLOCK -> box.getChildren().addAll(h3("Unlock cfucli"),
-                    note("Your sign-in, contacts and approvals are kept locked under your passphrase. Unlock to go on."),
-                    opt("F2", "Unlock…", "opens a console that asks for your passphrase", true));
+            case SETUP -> {
+                pass1.setPromptText("passphrase, 6 characters or more");
+                pass2.setPromptText("the same again");
+                pass2.setVisible(true);
+                pass2.setManaged(true);
+                var warn = new Label("There is no way to recover this passphrase. Nobody, including the makers of cfucli, can reset it. "
+                        + "If you forget it you lose what it keeps: your sign-in, your contacts, approvals and session history on this machine. "
+                        + "You can then start again with a new one, but you will have to sign in and add your contacts again.");
+                warn.setWrapText(true);
+                warn.getStyleClass().add("warnline");
+                warn.setMaxWidth(Double.MAX_VALUE);
+                box.getChildren().addAll(h3("Choose your cfucli passphrase"),
+                        note("cfucli keeps your sign-in, contacts and approvals locked under a passphrase on this machine. "
+                                + "It can be simple and memorable: 6 characters or more, just not an obvious one like 123456 or qwerty."),
+                        warn, pass1, pass2, passProblem, row(10, button("Enter  Create", true, this::submitPassphrase)));
+            }
+            case UNLOCK -> {
+                pass1.setPromptText("passphrase");
+                pass2.setVisible(false);
+                pass2.setManaged(false);
+                box.getChildren().addAll(h3("Unlock cfucli"),
+                        note("Your sign-in, contacts and approvals are kept locked under your passphrase."),
+                        pass1, passProblem, row(10, button("Enter  Unlock", true, this::submitPassphrase)));
+            }
             case FORCE -> box.getChildren().addAll(h3("Sign in to use cfucli"),
                     note("cfucli needs a relay to reach other machines, and none is set up here. Signing in lets you use the "
                             + "default cfucli relay, lets people find you, and lets each side see who the other really is."),
@@ -469,6 +501,56 @@ public final class MainWindow {
                     opt("Esc", "Go on with Upstash only", "the other side will see you as anonymous", false));
         }
         gate.getChildren().setAll(box);
+        if (g == Gate.SETUP || g == Gate.UNLOCK) {
+            passProblem.getStyleClass().setAll("label", "warn");
+            pass1.setOnAction(e -> {
+                if (pass2.isVisible()) pass2.requestFocus(); else submitPassphrase();
+            });
+            pass2.setOnAction(e -> submitPassphrase());
+            Platform.runLater(pass1::requestFocus);
+        }
+    }
+
+    /** Creates the vault (first run) or unlocks it, in the node, from the window. */
+    void submitPassphrase() {
+        var create = shownGate == Gate.SETUP;
+        var p = pass1.getText();
+        if (create) {
+            var weak = littlejlib.weakpass.WeakPass.problem(p, 6, "cfucli");
+            if (weak.isPresent()) {
+                passProblem.setText(weak.get());
+                return;
+            }
+            if (!p.equals(pass2.getText())) {
+                passProblem.setText("The two passphrases differ.");
+                return;
+            }
+        }
+        var node = snap.queryNode();
+        passProblem.setText(create ? "Creating…" : "Unlocking…");
+        Thread.ofPlatform().daemon().start(() -> {
+            String error = null;
+            try {
+                new NodeClient(node).call("unlock", Map.of("passphrase", p, "create", create), java.time.Duration.ofMinutes(1));
+            } catch (RuntimeException e) {
+                error = Dialogs.reason(e);
+            }
+            var err = error;
+            Platform.runLater(() -> {
+                if (err != null) {
+                    passProblem.setText(err);
+                    pass1.clear();
+                    pass2.clear();
+                    pass1.requestFocus();
+                    return;
+                }
+                pass1.clear();
+                pass2.clear();
+                passProblem.setText("");
+                message.setText(create ? "passphrase set - keep it safe" : "unlocked");
+                refresh();
+            });
+        });
     }
 
     void gateAct(Gate g, KeyCode code) {
@@ -491,6 +573,8 @@ public final class MainWindow {
     void gateKey(KeyEvent e) {
         var g = gateNow();
         if (g == Gate.NONE) return;
+        // Typing a passphrase: every key belongs to the field.
+        if (g == Gate.SETUP || g == Gate.UNLOCK) return;
         if (e.isControlDown() || e.getCode() == KeyCode.F5) return;
         gateAct(g, e.getCode());
         e.consume();

@@ -48,7 +48,7 @@ public final class LoginCmd implements Callable<Integer> {
         var vault = opts.client().call("vault", Map.of(), Duration.ofSeconds(30));
         var create = !vault.path("exists").asBoolean(false);
         var pass = create
-                ? Passphrase.askNew("No vault yet: choose a passphrase to keep your sign-in in (8 characters or more): ", stdin)
+                ? Passphrase.askNew("No vault yet: choose a passphrase to keep your sign-in in (6 characters or more; it cannot be recovered): ", stdin)
                 : Passphrase.ask("Passphrase (to keep the sign-in in the vault): ", stdin);
         if (pass == null) return Exits.USAGE;
         if (create || !vault.path("unlocked").asBoolean(false)) {

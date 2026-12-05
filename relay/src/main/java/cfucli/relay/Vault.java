@@ -35,9 +35,18 @@ public final class Vault {
         return Files.exists(path());
     }
 
+    /** The rule for a new passphrase (user, 2026-12-05): at least 6 characters and not too easy to
+     *  guess (littlejlib-weakpass: not blank, no repeats, runs, keyboard walks or common passwords);
+     *  no composition rules, so it can be simple and memorable. */
+    public static void checkNew(char[] passphrase) {
+        littlejlib.weakpass.WeakPass.problem(new String(passphrase), 6, "cfucli").ifPresent(p -> {
+            throw new IllegalArgumentException(p);
+        });
+    }
+
     public static Vault create(char[] passphrase) {
         if (exists()) throw new IllegalStateException("a vault already exists: unlock it, or cfucli vault reset");
-        if (passphrase.length < 8) throw new IllegalArgumentException("the passphrase needs at least 8 characters");
+        checkNew(passphrase);
         var salt = random(SALT);
         var v = new Vault(derive(passphrase, salt, ROUNDS), salt, VaultData.fresh());
         v.save();
@@ -81,7 +90,7 @@ public final class Vault {
     /** A new key under a new salt; the contents stay. */
     public synchronized Vault changePassphrase(char[] old, char[] fresh) {
         require(old);
-        if (fresh.length < 8) throw new IllegalArgumentException("the passphrase needs at least 8 characters");
+        checkNew(fresh);
         var salt = random(SALT);
         var v = new Vault(derive(fresh, salt, ROUNDS), salt, data);
         v.save();

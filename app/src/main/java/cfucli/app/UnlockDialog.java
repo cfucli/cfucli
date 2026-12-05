@@ -22,7 +22,7 @@ final class UnlockDialog {
     UnlockDialog(Window owner, NodeService service) {
         var create = !Vault.exists();
         var stage = new Stage(StageStyle.UTILITY);
-        var pass = passwordField($ -> $.promptText(create ? "new passphrase, 8 characters or more" : "passphrase"));
+        var pass = passwordField($ -> $.promptText(create ? "new passphrase, 6 characters or more" : "passphrase"));
         var again = passwordField($ -> $.promptText("the same again"));
         again.node.setVisible(create);
         again.node.setManaged(create);

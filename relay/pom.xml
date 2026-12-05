@@ -13,6 +13,12 @@
     <description>Transport, framing, end-to-end crypto and session model for cfucli. No UI and no PTY - this is the piece both the app and the cli depend on.</description>
 
     <dependencies>
+        <!-- what counts as a too-easy passphrase (littlejlib, ours) -->
+        <dependency>
+            <groupId>io.github.littlejlib</groupId>
+            <artifactId>littlejlib-weakpass</artifactId>
+            <version>1.0</version>
+        </dependency>
         <dependency>
             <groupId>io.github.cfucli</groupId>
             <artifactId>cfucli-warren-wormhole</artifactId>

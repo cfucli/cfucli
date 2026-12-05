@@ -21,7 +21,7 @@ public final class UnlockCmd implements Callable<Integer> {
             return 0;
         }
         var create = !st.path("exists").asBoolean();
-        var pass = create ? Passphrase.askNew("New passphrase (8 characters or more): ", stdin) : Passphrase.ask("Passphrase: ", stdin);
+        var pass = create ? Passphrase.askNew("New passphrase (6 characters or more; it cannot be recovered): ", stdin) : Passphrase.ask("Passphrase: ", stdin);
         if (pass == null) return Exits.USAGE;
         var r = opts.client().call("unlock", Map.of("passphrase", new String(pass), "create", create), Duration.ofMinutes(1));
         Arrays.fill(pass, '\0');
