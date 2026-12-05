@@ -1,0 +1,138 @@
+package cfucli.relay;
+
+import module java.base;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+/** A contact asking to connect, without a code. Each machine has one mailbox on the relay, named
+ *  from its public key ({@link #mailbox}); a visitor appends a knock there and waits for the sealed
+ *  answer on a stream of its own.
+ *  <p>
+ *  The seal (the Noise "IK" shape, by hand): the visitor makes an ephemeral key e; both ends compute
+ *  DH(e, host) and DH(visitor, host) and derive the keys from the two. So only the host can read a
+ *  knock (it needs the host's private key), only a holder of the visitor's pinned private key could
+ *  have written one, and only the real host can write an answer the visitor accepts. The relay sees
+ *  the visitor's public key and the mailbox, never what they say. A knock older than {@link #TTL}
+ *  is ignored, and the host remembers the ids it answered, so a recorded knock cannot be replayed. */
+public final class Knock {
+
+    public static final Duration TTL = Duration.ofSeconds(90);
+    static final byte[] SALT = "cfucli/knock/v1".getBytes(StandardCharsets.UTF_8);
+    static final String KNOCKS = "knock";
+
+    public record Opened(String id, String from, ObjectNode payload, byte[] replyKey) {}
+
+    /** The host's mailbox: a relay session of its own, so the Worker needs nothing new. */
+    public static String mailbox(String hostPublicKey) {
+        var h = Hkdf.derive(Base64.getDecoder().decode(hostPublicKey), SALT, "mailbox".getBytes(StandardCharsets.UTF_8), 16);
+        return "k" + HexFormat.of().formatHex(h);
+    }
+
+    public static String knocks(String mailbox) {
+        return Channels.NS + ":x:" + mailbox + ":" + KNOCKS;
+    }
+
+    static String replies(String mailbox, String id) {
+        return Channels.NS + ":x:" + mailbox + ":r" + id;
+    }
+
+    /** Sends a knock; returns its id and the key its answer will be sealed with. */
+    public static Map.Entry<String, byte[]> send(RelayTransport t, MachineKey me, String hostPublicKey, ObjectNode payload) {
+        var id = HexFormat.of().formatHex(Vault.random(12));
+        var e = KeyExchange.newKeyPair();
+        var host = KeyExchange.decode(Base64.getDecoder().decode(hostPublicKey));
+        var secret = concat(KeyExchange.agree(e.getPrivate(), host), KeyExchange.agree(me.keyPair().getPrivate(), host));
+        var enc = Base64.getEncoder();
+        var from = me.publicKeyText();
+        var eph = enc.encodeToString(KeyExchange.encode(e.getPublic()));
+        payload.put("at", Instant.now().toEpochMilli());
+        var rec = LocalWire.obj().put("id", id).put("from", from).put("eph", eph)
+                .put("box", seal(key(secret, id, "knock"), aad(id, from, eph), bytes(payload)));
+        t.append(knocks(mailbox(hostPublicKey)), bytes(rec), 200);
+        return Map.entry(id, key(secret, id, "reply"));
+    }
+
+    /** Null for anything that is not a fresh, well-sealed knock for this host. */
+    public static Opened open(MachineKey host, byte[] record) {
+        try {
+            var r = LocalWire.parse(new String(record, StandardCharsets.UTF_8));
+            var id = r.path("id").asText();
+            var from = r.path("from").asText();
+            var eph = r.path("eph").asText();
+            var dec = Base64.getDecoder();
+            var priv = host.keyPair().getPrivate();
+            var secret = concat(KeyExchange.agree(priv, KeyExchange.decode(dec.decode(eph))), KeyExchange.agree(priv, KeyExchange.decode(dec.decode(from))));
+            var payload = (ObjectNode) LocalWire.parse(new String(unseal(key(secret, id, "knock"), aad(id, from, eph), r.path("box").asText()), StandardCharsets.UTF_8));
+            var at = Instant.ofEpochMilli(payload.path("at").asLong());
+            if (Duration.between(at, Instant.now()).abs().compareTo(TTL) > 0) return null;
+            return new Opened(id, from, payload, key(secret, id, "reply"));
+        } catch (RuntimeException | GeneralSecurityException e) {
+            return null;
+        }
+    }
+
+    public static void reply(RelayTransport t, String mailbox, Opened k, JsonNode answer) {
+        t.append(replies(mailbox, k.id()), bytes(LocalWire.obj().put("box", seal(k.replyKey(), k.id().getBytes(StandardCharsets.UTF_8), bytes(answer)))), 10);
+    }
+
+    /** The host's sealed answer, or null when none came in time (or it was not the real host's). */
+    public static JsonNode awaitReply(RelayTransport t, String hostPublicKey, Map.Entry<String, byte[]> sent, Duration timeout) {
+        var stream = replies(mailbox(hostPublicKey), sent.getKey());
+        var deadline = Instant.now().plus(timeout);
+        var from = "0-0";
+        while (Instant.now().isBefore(deadline)) {
+            var left = Duration.between(Instant.now(), deadline);
+            for (var rec : t.read(stream, from, 10, left.compareTo(Duration.ofSeconds(20)) > 0 ? Duration.ofSeconds(20) : left)) {
+                from = rec.id();
+                try {
+                    var box = LocalWire.parse(new String(rec.payload(), StandardCharsets.UTF_8)).path("box").asText();
+                    var answer = LocalWire.parse(new String(unseal(sent.getValue(), sent.getKey().getBytes(StandardCharsets.UTF_8), box), StandardCharsets.UTF_8));
+                    t.delete(stream);
+                    return answer;
+                } catch (RuntimeException | GeneralSecurityException ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    static byte[] key(byte[] secret, String id, String what) {
+        return Hkdf.derive(secret, (new String(SALT, StandardCharsets.UTF_8) + id).getBytes(StandardCharsets.UTF_8), what.getBytes(StandardCharsets.UTF_8), 32);
+    }
+
+    static byte[] aad(String id, String from, String eph) {
+        return (id + "|" + from + "|" + eph).getBytes(StandardCharsets.UTF_8);
+    }
+
+    static String seal(byte[] key, byte[] aad, byte[] plain) {
+        try {
+            var nonce = Vault.random(12);
+            var c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
+            c.updateAAD(aad);
+            return Base64.getEncoder().encodeToString(concat(nonce, c.doFinal(plain)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static byte[] unseal(byte[] key, byte[] aad, String box) throws GeneralSecurityException {
+        var b = Base64.getDecoder().decode(box);
+        var c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, b, 0, 12));
+        c.updateAAD(aad);
+        return c.doFinal(b, 12, b.length - 12);
+    }
+
+    static byte[] bytes(JsonNode n) {
+        return n.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    static byte[] concat(byte[] a, byte[] b) {
+        var r = Arrays.copyOf(a, a.length + b.length);
+        System.arraycopy(b, 0, r, a.length, b.length);
+        return r;
+    }
+
+    private Knock() {}
+}

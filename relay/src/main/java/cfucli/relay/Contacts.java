@@ -30,7 +30,7 @@ public final class Contacts {
 
     public static VaultData remove(VaultData d, String name) {
         var c = get(d, name);
-        return d.withContacts(d.contacts().stream().filter(x -> x != c).toList());
+        return Approvals.revoke(d, c.publicKey()).withContacts(d.contacts().stream().filter(x -> x != c).toList());
     }
 
     public static VaultData rename(VaultData d, String name, String to) {

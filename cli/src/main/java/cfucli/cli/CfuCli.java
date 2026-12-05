@@ -22,7 +22,7 @@ import picocli.CommandLine.Option;
                 ForgetCmd.class, ScrubCmd.class, RetainCmd.class, NodeCmd.class, RelayCmd.class, GuideCmd.class,
                 LoginCmd.class, LogoutCmd.class, DriveCmd.class, GroupCmd.class,
                 AvailableCmd.class, OnlineCmd.class, RequestCmd.class, RequestsCmd.class, ApproveCmd.class, DeclineCmd.class,
-                UpdateCmd.class, InstallCmd.class, WindowCmd.class, UnlockCmd.class, VaultCmd.class, ContactCmd.class})
+                UpdateCmd.class, InstallCmd.class, WindowCmd.class, UnlockCmd.class, VaultCmd.class, ContactCmd.class, ConnectCmd.class, ApprovalsCmd.class})
 public final class CfuCli implements Callable<Integer> {
 
     /** --version from the pom (resources-filtered/cfucli/cli/version.txt), so it cannot fall behind a release: it said

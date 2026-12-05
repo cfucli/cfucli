@@ -21,12 +21,16 @@ public final class ContactCmd implements Callable<Integer> {
 
     /** One change: asks the passphrase, sends it with the change, prints the list that results. */
     static int change(CommonOpts opts, boolean stdin, Map<String, Object> args, String done) {
+        return change(opts, stdin, "contact", args, done);
+    }
+
+    static int change(CommonOpts opts, boolean stdin, String op, Map<String, Object> args, String done) {
         var pass = Passphrase.ask("Passphrase: ", stdin);
         if (pass == null) return Exits.USAGE;
         var a = new LinkedHashMap<String, Object>(args);
         a.put("passphrase", new String(pass));
         Arrays.fill(pass, '\0');
-        var r = opts.client().call("contact", a, Duration.ofMinutes(1));
+        var r = opts.client().call(op, a, Duration.ofMinutes(1));
         if (opts.json) Out.json(r);
         else Out.line(done);
         return 0;
