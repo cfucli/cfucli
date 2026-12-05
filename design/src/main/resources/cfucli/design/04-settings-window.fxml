@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 4: Settings, Window. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="window" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties outer="set" set="Window" keys="Space=toggle"/>
+   <center><HBox>
+      <fx:include source="rail.fxml"/>
+      <fx:include source="setrail.fxml"/>
+      <VBox styleClass="content" HBox.hgrow="ALWAYS">
+<Label styleClass="h1" text="Window"/>
+<GridPane styleClass="form"><columnConstraints><ColumnConstraints minWidth="180"/><ColumnConstraints hgrow="ALWAYS"/></columnConstraints>
+<Label styleClass="dim" text="Show this window" GridPane.rowIndex="0"/><CheckBox GridPane.columnIndex="1" GridPane.rowIndex="0" selected="true" text="when a connection starts, on both sides"/>
+<Label styleClass="dim" text="Agentic traffic tabs" GridPane.rowIndex="1"/><HBox GridPane.columnIndex="1" GridPane.rowIndex="1" styleClass="inp" maxWidth="120"><Label styleClass="mono" text="100"/></HBox>
+<Label GridPane.columnIndex="1" GridPane.rowIndex="2" styleClass="sub" wrapText="true" maxWidth="560" text="Agentic traffic is what an AI sends and receives over a connection without typing it into the terminal: commands it runs, files it moves, checks it makes. None of it is hidden from you here. cfucli keeps all of it on disk; this number only sets how many of the newest show as tabs."/>
+<Label styleClass="dim" text="Bring to front" GridPane.rowIndex="3"/><CheckBox GridPane.columnIndex="1" GridPane.rowIndex="3" selected="true" text="switch to Agentic activity when an AI works while the terminal is quiet"/>
+<Label styleClass="dim" text="Start with Windows" GridPane.rowIndex="4"/><CheckBox GridPane.columnIndex="1" GridPane.rowIndex="4" selected="true" text="in the tray"/>
+</GridPane>
+      </VBox>
+   </HBox></center>
+   <bottom><fx:include source="statusbar.fxml"/></bottom>
+</BorderPane>

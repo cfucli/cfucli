@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<!-- Inside a connection: Agentic activity first, the human-visible terminal, shared screen, chat and call, then the agentic traffic, newest first. -->
+<VBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="rail2" stylesheets="@design.css">
+   <HBox id="in-act" styleClass="tab-item"><Label styleClass="aiq" text="✳"/><VBox><Label text="Agentic activity"/><Label styleClass="small" text="the summary, always first"/></VBox></HBox>
+   <HBox id="in-term" styleClass="tab-item"><Label styleClass="tico" text="C:\&gt;"/><VBox><Label text="Human-visible terminal"/><Label styleClass="small" text="cmd"/></VBox></HBox>
+   <HBox id="in-scr" styleClass="tab-item"><Label styleClass="ic" text="🖥"/><VBox><Label text="Shared screen"/><Label styleClass="small" text="2 windows · view only"/></VBox></HBox>
+   <HBox id="in-chat" styleClass="tab-item"><Label styleClass="ic" text="💬"/><VBox><Label text="Chat and call"/><Label styleClass="small" text="2 unread"/></VBox></HBox>
+   <Label styleClass="grp" text="AGENTIC TRAFFIC · NEWEST FIRST&#10;showing 5 of 100 (all kept)"/>
+   <VBox id="in-io0" styleClass="io-item"><HBox spacing="6" alignment="CENTER_LEFT"><Circle radius="4" styleClass="dot,live"/><Label text="exec  mvn -q test"/></HBox><Label styleClass="small,mono" text="2026-12-05 10:42:18 · running"/></VBox>
+   <VBox id="in-io1" styleClass="io-item"><Label text="file get  build.log"/><Label styleClass="small,mono" text="2026-12-05 10:41:02 · 212 KB"/></VBox>
+   <VBox id="in-io2" styleClass="io-item"><Label text="exec  git status"/><Label styleClass="small,mono" text="2026-12-05 10:40:55 · exit 0"/></VBox>
+   <VBox id="in-io3" styleClass="io-item"><Label text="file put  patch.diff"/><Label styleClass="small,mono" text="2026-12-05 10:40:31 · 4 KB"/></VBox>
+   <VBox id="in-io4" styleClass="io-item"><Label text="control  path check"/><Label styleClass="small,mono" text="2026-12-05 10:39:10"/></VBox>
+</VBox>

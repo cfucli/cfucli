@@ -2,63 +2,39 @@ package cfucli.relay;
 
 import module java.base;
 
-/** {@code ~/cfucli/account.json}. Absent means not signed in, which is a normal state, not an error:
- *  an anonymous machine still hosts and joins by session id and password. */
+/** This machine's sign-in, kept in the vault ({@link Secrets}, name {@code account}). Absent means
+ *  not signed in, or locked: an anonymous machine still hosts and joins by session id and password. */
 public final class AccountStore {
 
-    public static final String FILE = "account.json";
-
-    public static Path path() {
-        return Home.file(FILE);
-    }
+    public static final String SECRET = "account";
 
     public static Optional<Account> load() {
-        var p = path();
-        if (!Files.exists(p)) return Optional.empty();
-        try {
-            var n = LocalWire.parse(Files.readString(p, StandardCharsets.UTF_8));
+        return Secrets.get(SECRET).map(m -> {
             var a = new Account();
             for (var f : Account.FIELDS) {
-                var v = n.path(f.name());
-                if (v.isTextual()) a.setPropertyByName(f.name(), v.asText());
+                var v = m.get(f.name());
+                if (v != null) a.setPropertyByName(f.name(), v);
             }
-            return TransportFactory.has(a.token()) && TransportFactory.has(a.url()) ? Optional.of(a) : Optional.empty();
-        } catch (IOException | RuntimeException e) {
-            return Optional.empty();
-        }
+            return a;
+        }).filter(a -> TransportFactory.has(a.token()) && TransportFactory.has(a.url()));
     }
 
     public static void save(Account a) {
-        var n = LocalWire.obj();
+        var m = new LinkedHashMap<String, String>();
         for (var f : Account.FIELDS) {
             var v = a.getPropertyByName(f.name());
-            if (v != null) n.put(f.name(), v.toString());
+            if (v != null) m.put(f.name(), v.toString());
         }
-        try {
-            var tmp = path().resolveSibling(FILE + ".tmp");
-            Files.writeString(tmp, n.toPrettyString(), StandardCharsets.UTF_8);
-            Files.move(tmp, path(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot write " + path(), e);
-        }
+        Secrets.put(SECRET, m);
     }
 
     public static void delete() {
-        try {
-            Files.deleteIfExists(path());
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot delete " + path(), e);
-        }
+        Secrets.remove(SECRET);
     }
 
-    /** Changes when the file is written or removed, so a running node notices a login or logout
-     *  done by the cli without being told. */
+    /** Changes when the sign-in is stored or removed, or the vault opens, so a running node notices. */
     public static long stamp() {
-        try {
-            return Files.exists(path()) ? Files.getLastModifiedTime(path()).toMillis() : 0;
-        } catch (IOException e) {
-            return 0;
-        }
+        return Secrets.stamp();
     }
 
     private AccountStore() {}

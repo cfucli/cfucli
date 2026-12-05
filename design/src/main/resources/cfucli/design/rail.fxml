@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<!-- The outer vertical tab strip: who I am on top (as in fxterm-tabs), then Home (pinned), Settings, Approvals and leases, then one tab per connection.
+     The selected tab gets the style class "sel"; the renderer sets it from the screen's "outer" property. -->
+<VBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="rail" stylesheets="@design.css">
+   <HBox styleClass="me" id="meBlock">
+      <StackPane minWidth="28" minHeight="28"><Circle radius="14" fill="#a7c4dd"/><Circle radius="6" fill="#f1d3b3" translateY="-3"/></StackPane>
+      <VBox><Label text="asha@example.com"/><HBox spacing="5" alignment="CENTER_LEFT"><Circle radius="4" styleClass="dot,on"/><Label styleClass="small" text="default Cloudflare relay"/></HBox></VBox>
+   </HBox>
+   <HBox styleClass="me" id="meOff" visible="false" managed="false">
+      <StackPane minWidth="28" minHeight="28"><Circle radius="14" fill="#555555"/><Label styleClass="av-text" text="?"/></StackPane>
+      <VBox><Label styleClass="warn" text="Not signed in"/><Label styleClass="link" text="Sign in (F7)"/></VBox>
+   </HBox>
+   <HBox id="tab-home" styleClass="tab-item"><Label styleClass="ic" text="🏠"/><VBox HBox.hgrow="ALWAYS"><Label text="Home"/><Label styleClass="small" text="people and machines"/></VBox><Label styleClass="small" text="📌"/></HBox>
+   <HBox id="tab-set" styleClass="tab-item"><Label styleClass="ic" text="⚙"/><Label text="Settings"/></HBox>
+   <HBox id="tab-appr" styleClass="tab-item"><Label styleClass="ic" text="🔑"/><VBox><Label text="Approvals and leases"/><Label styleClass="small" text="given here, given to me"/></VBox></HBox>
+   <Label styleClass="grp" text="CONNECTIONS"/>
+   <HBox id="tab-c1" styleClass="tab-item"><StackPane styleClass="ic"><Circle radius="4.5" styleClass="dot,live"/></StackPane><VBox><Label text="Ben · build-box"/><Label styleClass="small" text="agentic traffic now"/></VBox></HBox>
+   <HBox id="tab-c2" styleClass="tab-item"><StackPane styleClass="ic"><Circle radius="4.5" styleClass="dot,on"/></StackPane><VBox><Label text="Carla · carla-pc"/><Label styleClass="small" text="her AI is working here"/></VBox></HBox>
+   <HBox id="tab-c3" styleClass="tab-item"><StackPane styleClass="ic"><Circle radius="4.5" styleClass="dot,away"/></StackPane><VBox><Label text="dev-mini"/><Label styleClass="small" text="idle 14 min"/></VBox></HBox>
+</VBox>

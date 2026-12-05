@@ -11,6 +11,12 @@ public interface ConsentGate {
 
     boolean allow(String sessionId, String detail);
 
+    /** A contact's knock: a window also offers a lease or a standing yes. Without one, this visit
+     *  only, as {@link #allow} answers. */
+    default Grant decide(String contact, String detail) {
+        return allow("", detail) ? Grant.ONCE : Grant.DENY;
+    }
+
     ConsentGate PASSWORD_IS_CONSENT = (sessionId, detail) -> true;
 
     ConsentGate DENY = (sessionId, detail) -> false;

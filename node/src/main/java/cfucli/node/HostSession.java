@@ -77,7 +77,7 @@ public final class HostSession implements AutoCloseable, FileEnd {
         // LAN direct only makes sense once there is a relay to bootstrap discovery over - a
         // local-only session (relay == null) is never announced anywhere off this machine, so
         // there is nobody on the LAN who could ever learn where to knock.
-        var lan = relay != null && !Boolean.FALSE.equals(settings == null ? null : settings.lanDirect())
+        var lan = relay != null && !Boolean.FALSE.equals(settings == null ? null : settings.lanDirect()) && !HideIp.on(settings)
                 ? LanRelay.startQuietly() : null;
         var transports = new ArrayList<RelayTransport>();
         transports.add(local.transport());

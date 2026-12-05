@@ -17,15 +17,18 @@ final class RelayUsageCmd implements Callable<Integer> {
             Out.line("This machine relays through your own relay (cfucli relay own); its limits are your Cloudflare plan's.");
             return 0;
         }
-        if (AccountStore.load().isEmpty()) {
-            Out.line("Not signed in. The cfucli relay serves signed-in people only (cfucli login);"
-                     + " direct and hole-punched connections work without it.");
+        // The node asks with the sign-in it keeps in the vault.
+        var st = opts.client().call("account", Map.of(), Duration.ofSeconds(10));
+        if (!st.path("signedIn").asBoolean()) {
+            Out.line(!st.path("unlocked").asBoolean() ? "cfucli is locked: run cfucli unlock first."
+                    : "Not signed in. The cfucli relay serves signed-in people only (cfucli login);"
+                      + " direct and hole-punched connections work without it.");
             return 0;
         }
         RelayUsage u;
         try {
-            u = RelayQuota.fetch().orElseThrow();
-        } catch (IOException e) {
+            u = RelayQuota.from(opts.client().call("relayUsage", Map.of(), Duration.ofSeconds(30)));
+        } catch (RuntimeException e) {
             Out.err("cfucli: " + e.getMessage());
             return Exits.FAILED;
         }

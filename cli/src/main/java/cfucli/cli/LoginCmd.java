@@ -23,6 +23,9 @@ public final class LoginCmd implements Callable<Integer> {
     @Option(names = "--no-browser", description = "only print the link (for a machine with no browser, or to open it on a phone)")
     boolean noBrowser;
 
+    @Option(names = "--passphrase-stdin", description = "read the vault passphrase from stdin")
+    boolean stdin;
+
     @Option(names = "--minutes", description = "how long to wait for the browser sign-in (default: ${DEFAULT-VALUE})")
     int minutes = 10;
 
@@ -39,7 +42,16 @@ public final class LoginCmd implements Callable<Integer> {
                 + " (a phone is fine):");
         Out.line("  " + link);
         var account = signIn.await(Duration.ofMinutes(minutes));
-        AccountStore.save(account);
+        // Kept in the vault, by the node; storing a sign-in asks the passphrase.
+        var pass = Passphrase.ask("Passphrase (to keep the sign-in in the vault): ", stdin);
+        if (pass == null) return Exits.USAGE;
+        var save = new LinkedHashMap<String, Object>(Map.of("do", "save", "passphrase", new String(pass)));
+        Arrays.fill(pass, '\0');
+        for (var f : Account.FIELDS) {
+            var v = account.getPropertyByName(f.name());
+            if (v != null) save.put(f.name(), v.toString());
+        }
+        opts.client().call("account", save, Duration.ofMinutes(1));
         SettingsStore.update(s -> s.presenceAvailable(true));
         if (opts.json) {
             var n = LocalWire.obj().put("email", account.email()).put("machine", account.machine()).put("url", account.url());
@@ -75,19 +87,20 @@ final class LogoutCmd implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        var account = AccountStore.load().orElse(null);
-        if (account == null) {
-            Out.line("This machine is not signed in.");
+        var st = opts.client().call("account", Map.of(), Duration.ofSeconds(10));
+        if (!st.path("signedIn").asBoolean()) {
+            Out.line(st.path("unlocked").asBoolean() ? "This machine is not signed in." : "cfucli is locked: run cfucli unlock first.");
             return 0;
         }
+        var email = st.path("email").asText();
         try {
             opts.client().call("dir", Map.of("op", deleteAccount ? "deleteAccount" : "signOut"), Duration.ofSeconds(30));
         } catch (RuntimeException e) {
             Out.err("The rendezvous was not told (" + e.getMessage() + "); the sign-in is removed from this machine anyway.");
         }
-        AccountStore.delete();
+        opts.client().call("account", Map.of("do", "forget"), Duration.ofSeconds(10));
         SettingsStore.update(s -> s.presenceAvailable(false));
-        Out.line(deleteAccount ? "Account " + account.email() + " deleted." : "Signed out " + account.email() + " on this machine.");
+        Out.line(deleteAccount ? "Account " + email + " deleted." : "Signed out " + email + " on this machine.");
         return 0;
     }
 }

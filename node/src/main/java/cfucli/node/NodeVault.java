@@ -1,0 +1,87 @@
+package cfucli.node;
+
+import module java.base;
+import com.fasterxml.jackson.databind.JsonNode;
+import cfucli.relay.*;
+
+/** The node's hold on the vault: opened once with the passphrase, kept in memory until the node
+ *  stops. Nothing here returns the private key or the passphrase. Every change asks the passphrase
+ *  again ({@link #changing}), because a shell running as this user can reach the node too. */
+final class NodeVault {
+
+    volatile Vault open;
+
+    /** {@code create}: no vault exists yet and the cli asked the passphrase twice. */
+    JsonNode unlock(JsonNode a) {
+        var pass = pass(a, "passphrase");
+        try {
+            if (open == null) {
+                open = Wire.bool(a, "create", false) ? Vault.create(pass) : Vault.open(pass);
+                Secrets.attach(open);
+            }
+            return status();
+        } finally {
+            Arrays.fill(pass, '\0');
+        }
+    }
+
+    JsonNode status() {
+        var n = Wire.obj().put("exists", Vault.exists()).put("unlocked", open != null);
+        if (open != null) {
+            var k = open.machineKey();
+            n.put("publicKey", k.publicKeyText()).put("fingerprint", k.fingerprint());
+        }
+        return n;
+    }
+
+    JsonNode passphrase(JsonNode a) {
+        var old = pass(a, "passphrase");
+        var fresh = pass(a, "newPassphrase");
+        try {
+            open = require().changePassphrase(old, fresh);
+            Secrets.attach(open);
+            return status();
+        } finally {
+            Arrays.fill(old, '\0');
+            Arrays.fill(fresh, '\0');
+        }
+    }
+
+    /** Needs the current passphrase. Forgotten: delete the vault file by hand. */
+    JsonNode reset(JsonNode a) {
+        changing(a);
+        open = null;
+        Secrets.detach();
+        return Wire.obj().put("movedTo", Vault.reset().toString());
+    }
+
+    /** The open vault, after checking the passphrase that came with this change. */
+    Vault changing(JsonNode a) {
+        var v = require();
+        var pass = pass(a, "passphrase");
+        try {
+            v.require(pass);
+            return v;
+        } finally {
+            Arrays.fill(pass, '\0');
+        }
+    }
+
+    Vault require() {
+        var v = open;
+        if (v == null) throw new IllegalStateException("cfucli is locked: run cfucli unlock");
+        return v;
+    }
+
+    JsonNode op(JsonNode a) {
+        return switch (Wire.str(a, "do", "status")) {
+            case "reset" -> reset(a);
+            case "passphrase" -> passphrase(a);
+            default -> status();
+        };
+    }
+
+    static char[] pass(JsonNode a, String key) {
+        return Wire.str(a, key, "").toCharArray();
+    }
+}

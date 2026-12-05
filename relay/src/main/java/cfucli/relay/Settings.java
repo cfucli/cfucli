@@ -23,8 +23,11 @@ public final class Settings extends Settings_A {
     String relayPolicy = RelayPolicy.AUTO.name();
     Boolean lanDirect = Boolean.TRUE;
     Boolean warren = Boolean.TRUE;
+    Boolean hideIp = Boolean.FALSE;
     String identityName;
     Boolean presenceAvailable = Boolean.FALSE;
     Double terminalFontSize = 13.5;
+    /** How many agentic exchanges the window shows as tabs per connection; all are kept regardless. */
+    Integer agenticTabs = 100;
     String appJar;
 }

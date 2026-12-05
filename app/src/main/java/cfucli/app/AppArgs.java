@@ -30,6 +30,11 @@ public record AppArgs(AppRole role, String node, String shell, String sessionId,
                     role = AppRole.JOIN;
                     if (i + 1 < args.size() && !args.get(i + 1).startsWith("-")) sessionId = args.get(++i);
                 }
+                case "--connect", "connect" -> {
+                    role = AppRole.CONNECT;
+                    sessionId = next(args, ++i);
+                }
+                case "--launcher" -> role = AppRole.ASK;
                 case "--local" -> local = true;
                 case "--node" -> node = next(args, ++i);
                 case "--shell" -> shell = next(args, ++i);

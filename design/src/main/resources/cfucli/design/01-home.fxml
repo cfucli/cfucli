@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 1: Home. Pinned, never closes. Double-click or Enter connects. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="window" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties outer="home" keys="Enter=connect;F3=add person;Ctrl+Down=next tab"/>
+   <center><HBox>
+      <fx:include source="rail.fxml"/>
+
+      <VBox styleClass="content" HBox.hgrow="ALWAYS">
+<Label styleClass="h1" text="People and machines"/><Label styleClass="sub" text="3 online · double-click or Enter to connect"/>
+<GridPane hgap="14" vgap="14">
+ <columnConstraints><ColumnConstraints percentWidth="33.3"/><ColumnConstraints percentWidth="33.3"/><ColumnConstraints percentWidth="33.3"/></columnConstraints>
+ <HBox GridPane.columnIndex="0" GridPane.rowIndex="0" styleClass="pc,sel" HBox.hgrow="ALWAYS" prefWidth="250"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#a7c4dd"/><Circle radius="6" fill="#f1d3b3" translateY="-3"/></StackPane><VBox><Label styleClass="bold" text="Ben"/><HBox spacing="6" alignment="CENTER_LEFT"><Circle radius="4.5" styleClass="dot,on"/><Label styleClass="sub" text="build-box · lease till 18:00"/></HBox></VBox></HBox>
+ <HBox GridPane.columnIndex="1" GridPane.rowIndex="0" styleClass="pc" HBox.hgrow="ALWAYS" prefWidth="250"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#a7c4dd"/><Circle radius="6" fill="#f1d3b3" translateY="-3"/></StackPane><VBox><Label styleClass="bold" text="Ben"/><HBox spacing="6" alignment="CENTER_LEFT"><Circle radius="4.5" styleClass="dot,on"/><Label styleClass="sub" text="ben-laptop · asks each time"/></HBox></VBox></HBox>
+ <HBox GridPane.columnIndex="2" GridPane.rowIndex="0" styleClass="pc" HBox.hgrow="ALWAYS" prefWidth="250"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#bf4b8a"/><Label styleClass="av-text" text="C"/></StackPane><VBox><Label styleClass="bold" text="Carla"/><HBox spacing="6" alignment="CENTER_LEFT"><Circle radius="4.5" styleClass="dot,on"/><Label styleClass="sub" text="carla-pc · connected now"/></HBox></VBox></HBox>
+ <HBox GridPane.columnIndex="0" GridPane.rowIndex="1" styleClass="pc" HBox.hgrow="ALWAYS" prefWidth="250"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#6e7681"/><Label styleClass="av-text" text="M"/></StackPane><VBox><Label styleClass="bold" text="My machines"/><HBox spacing="6" alignment="CENTER_LEFT"><Circle radius="4.5" styleClass="dot,on"/><Label styleClass="sub" text="home-desktop"/></HBox></VBox></HBox>
+ <HBox GridPane.columnIndex="1" GridPane.rowIndex="1" styleClass="pc,offline" HBox.hgrow="ALWAYS" prefWidth="250"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#3fb950"/><Label styleClass="av-text" text="D"/></StackPane><VBox><Label styleClass="bold" text="Dev"/><HBox spacing="6" alignment="CENTER_LEFT"><Circle radius="4.5" styleClass="dot,off"/><Label styleClass="sub" text="dev-mini · seen yesterday"/></HBox></VBox></HBox>
+ <HBox GridPane.columnIndex="2" GridPane.rowIndex="1" styleClass="pc,offline" HBox.hgrow="ALWAYS" prefWidth="250"><StackPane minWidth="28" minHeight="28" maxWidth="28" maxHeight="28"><Circle radius="14" fill="#d29922"/><Label styleClass="av-text" text="E"/></StackPane><VBox><Label styleClass="bold" text="Esha"/><HBox spacing="6" alignment="CENTER_LEFT"><Circle radius="4.5" styleClass="dot,off"/><Label styleClass="sub" text="esha-pc · seen 3 days ago"/></HBox></VBox></HBox>
+</GridPane>
+<HBox spacing="10"><Button styleClass="btn" text="F3 Add person" minWidth="-Infinity"/><Button styleClass="btn" text="Invite code" minWidth="-Infinity"/><Button styleClass="btn" text="Connect by session id" minWidth="-Infinity"/></HBox>
+      </VBox>
+   </HBox></center>
+   <bottom><fx:include source="statusbar.fxml"/></bottom>
+</BorderPane>

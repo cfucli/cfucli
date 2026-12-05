@@ -1,0 +1,125 @@
+/* The cfucli main window (PRP 000V), from the approved design in design/ (PRP 000R). */
+.root {
+    -c-bg: #1f2329; -c-content: #1b1f24; -c-side: #262b32; -c-side2: #2c323a; -c-side3: #30363f;
+    -c-line: #363c45; -c-fg: #e6e8eb; -c-dim: #949ba5; -c-acc: #4ea1ff; -c-ok: #3fb950; -c-warn: #d29922; -c-bad: #f85149;
+    -fx-font-family: "Segoe UI"; -fx-font-size: 14px;
+}
+.window { -fx-background-color: -c-bg; }
+.window .label { -fx-text-fill: -c-fg; }
+.content { -fx-background-color: -c-content; -fx-padding: 20 26 20 26; -fx-spacing: 14; }
+.h1 { -fx-font-size: 20px; -fx-font-weight: bold; }
+.label.sub, .sub { -fx-text-fill: -c-dim; -fx-font-size: 13px; }
+.label.dim { -fx-text-fill: -c-dim; }
+.label.ok { -fx-text-fill: -c-ok; }
+.label.warn { -fx-text-fill: -c-warn; }
+.label.link { -fx-text-fill: -c-acc; }
+.label.small { -fx-font-size: 11.5px; -fx-text-fill: -c-dim; }
+.label.bold { -fx-font-weight: bold; }
+.mono { -fx-font-family: "Consolas"; -fx-font-size: 13px; }
+
+/* outer tab strip */
+.rail { -fx-background-color: -c-side; -fx-border-color: transparent -c-line transparent transparent; -fx-pref-width: 236; -fx-min-width: 236; }
+.rail2 { -fx-background-color: -c-side2; -fx-border-color: transparent -c-line transparent transparent; -fx-pref-width: 262; -fx-min-width: 262; }
+.rail3 { -fx-background-color: -c-side3; -fx-border-color: transparent -c-line transparent transparent; -fx-pref-width: 180; -fx-min-width: 180; }
+.me { -fx-background-color: #20252b; -fx-padding: 12 14 12 14; -fx-spacing: 10; -fx-border-color: transparent transparent -c-line transparent; }
+.tab-item { -fx-padding: 10 14 10 14; -fx-spacing: 10; -fx-alignment: center-left; }
+.tab-item:hover { -fx-background-color: #2f3640; }
+.tab-item.sel { -fx-background-color: #1c2c42; -fx-border-color: transparent transparent transparent -c-acc; -fx-border-width: 0 0 0 3; -fx-padding: 10 14 10 11; }
+.tab-item .ic { -fx-min-width: 22; -fx-alignment: center; -fx-font-family: "Segoe UI Emoji"; }
+.grp { -fx-padding: 12 14 5 14; -fx-font-size: 11px; -fx-text-fill: -c-dim; }
+.io-item { -fx-padding: 8 14 8 14; -fx-border-color: transparent transparent #353b44 transparent; }
+.io-item.sel { -fx-background-color: #1c2c42; -fx-border-color: transparent transparent #353b44 -c-acc; -fx-border-width: 0 0 1 3; }
+
+/* dots and avatars */
+.dot { -fx-fill: #59606a; }
+.dot.on { -fx-fill: -c-ok; }
+.dot.away { -fx-fill: -c-warn; }
+.dot.live { -fx-fill: -c-bad; -fx-stroke: #f8514955; -fx-stroke-width: 3; }
+.av-text { -fx-text-fill: white; -fx-font-size: 12px; -fx-font-weight: bold; }
+
+/* status bar */
+.statusbar { -fx-background-color: #16191d; -fx-border-color: -c-line transparent transparent transparent; -fx-padding: 0 14 0 14; -fx-spacing: 18; -fx-alignment: center-left; -fx-pref-height: 30; -fx-min-height: 30; }
+.statusbar .label { -fx-font-size: 12px; -fx-text-fill: -c-dim; }
+.statusbar .label.link { -fx-text-fill: -c-acc; }
+.kbd { -fx-background-color: #2b3138; -fx-background-radius: 3; -fx-padding: 0 5 0 5; -fx-font-family: "Consolas"; -fx-font-size: 11px; }
+.statusbar .label.kbd { -fx-text-fill: #ccd; }
+
+/* buttons */
+.btn { -fx-background-color: #30363e; -fx-border-color: #444b55; -fx-border-radius: 5; -fx-background-radius: 5; -fx-text-fill: -c-fg; -fx-font-size: 13px; -fx-padding: 5 12 5 12; }
+.btn.p { -fx-background-color: #1f6feb; -fx-border-color: #1f6feb; -fx-text-fill: white; }
+.btn.d { -fx-border-color: #8b3a3a; -fx-text-fill: #ff9d97; }
+
+/* cards */
+.pc { -fx-background-color: #262b32; -fx-border-color: -c-line; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 14; -fx-spacing: 12; -fx-alignment: center-left; }
+.pc.sel { -fx-border-color: -c-acc; }
+.pc.offline { -fx-opacity: 0.55; }
+.rcard { -fx-background-color: #232830; -fx-border-color: -c-line; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 12 14 12 14; -fx-spacing: 8; }
+.badge { -fx-border-color: #555; -fx-border-radius: 9; -fx-padding: 1 7 1 7; -fx-font-size: 11px; }
+.label.badge.main { -fx-border-color: -c-acc; -fx-text-fill: -c-acc; }
+.label.badge.fb { -fx-border-color: -c-warn; -fx-text-fill: -c-warn; }
+.inp { -fx-background-color: #15181c; -fx-border-color: -c-line; -fx-border-radius: 5; -fx-background-radius: 5; -fx-padding: 6 10 6 10; -fx-spacing: 10; -fx-alignment: center-left; }
+.inp.ro { -fx-background-color: #22262c; }
+.form { -fx-hgap: 18; -fx-vgap: 12; }
+.check-box .label { -fx-text-fill: -c-fg; }
+
+/* activity feed */
+.ev { -fx-padding: 9 4 9 4; -fx-spacing: 12; -fx-alignment: center-left; -fx-border-color: transparent transparent -c-line transparent; }
+.tm { -fx-font-family: "Consolas"; -fx-font-size: 12.5px; -fx-text-fill: -c-dim; -fx-min-width: 140; }
+.tag { -fx-background-radius: 4; -fx-padding: 1 7 1 7; -fx-font-size: 11.5px; }
+.label.tag.ai { -fx-background-color: #3b2a66; -fx-text-fill: #d7c2ff; }
+.label.tag.hu { -fx-background-color: #173a5e; -fx-text-fill: #a8d1ff; }
+.label.tag.ctl { -fx-background-color: #333a43; -fx-text-fill: #aabbbb; }
+.aiq { -fx-background-color: #d97757; -fx-background-radius: 5; -fx-min-width: 22; -fx-min-height: 22; -fx-alignment: center; }
+.label.aiq { -fx-text-fill: white; }
+.tico { -fx-background-color: #0c0c0c; -fx-border-color: #555; -fx-border-radius: 3; -fx-padding: 0 3 0 3; -fx-font-family: "Consolas"; -fx-font-size: 10px; -fx-font-weight: bold; }
+.label.tico.ps { -fx-background-color: #012456; -fx-border-color: #2a5aa0; }
+
+/* terminal, exchange */
+.term { -fx-background-color: #0c0e11; -fx-background-radius: 6; -fx-padding: 12 14 12 14; }
+.term .label { -fx-font-family: "Consolas"; -fx-font-size: 13px; -fx-text-fill: #c9d1d9; }
+.duplex { -fx-background-color: #0c0e11; -fx-background-radius: 6; -fx-padding: 10 12 10 12; -fx-hgap: 8; -fx-vgap: 2; }
+.duplex .label { -fx-font-family: "Consolas"; -fx-font-size: 12.5px; }
+.duplex .label.o { -fx-text-fill: #d7c2ff; }
+.duplex .label.i { -fx-text-fill: #c9d1d9; }
+.duplex .label.dec { -fx-text-fill: #7ee2a8; }
+.duplex .label.fold { -fx-background-color: #1d2330; -fx-text-fill: #8fb8ff; -fx-padding: 3 8 3 8; -fx-background-radius: 4; -fx-font-family: "Segoe UI"; }
+
+/* chat and call */
+.bub { -fx-padding: 8 12 8 12; -fx-background-radius: 10; -fx-max-width: 520; }
+.bub.l { -fx-background-color: #30363e; }
+.bub.r { -fx-background-color: #1f4f8f; }
+.vid { -fx-background-color: #0c0e11; -fx-background-radius: 8; -fx-border-color: #444; -fx-border-radius: 8; }
+.scr { -fx-background-color: #3b6e8f; -fx-background-radius: 6; }
+.scrwin { -fx-background-color: #f3f4f6; -fx-background-radius: 5; -fx-effect: dropshadow(gaussian, #00000066, 14, 0, 0, 4); }
+.scrwin .label { -fx-text-fill: #333; -fx-font-size: 12px; }
+.scrwin .bar { -fx-background-color: #dde1e6; -fx-padding: 4 8 4 8; }
+
+/* tables (approvals) */
+.trow { -fx-padding: 8; -fx-spacing: 8; -fx-alignment: center-left; -fx-border-color: transparent transparent -c-line transparent; }
+.thead .label { -fx-text-fill: -c-dim; }
+
+/* pop-ups */
+.shade { -fx-background-color: #00000099; }
+.dlg { -fx-background-color: #2a2f37; -fx-border-color: #4a525d; -fx-border-radius: 10; -fx-background-radius: 10; -fx-padding: 18 24 18 24; -fx-spacing: 8; -fx-effect: dropshadow(gaussian, #000000aa, 40, 0, 0, 14); }
+.dlg .h3 { -fx-font-size: 18px; -fx-font-weight: bold; }
+.warnline { -fx-background-color: #3a2d0b; -fx-background-radius: 5; -fx-padding: 8 10 8 10; }
+.label.warnline { -fx-text-fill: #f0d58a; -fx-font-size: 13px; }
+.opt { -fx-border-color: -c-line; -fx-border-radius: 6; -fx-padding: 6 10 6 10; -fx-spacing: 10; -fx-alignment: center-left; }
+.opt.sel { -fx-border-color: -c-acc; -fx-background-color: #1c2c42; -fx-background-radius: 6; }
+.opt .label.key { -fx-background-color: #3a414b; -fx-background-radius: 3; -fx-padding: 1 6 1 6; -fx-font-family: "Consolas"; -fx-font-size: 12px; -fx-min-width: 34; -fx-alignment: center; }
+
+/* tray */
+.desk { -fx-background-color: linear-gradient(to bottom right, #3b6e8f, #20435a); }
+.taskbar { -fx-background-color: #1c1f24ee; -fx-padding: 0 14 0 14; -fx-spacing: 14; -fx-alignment: center-right; }
+.taskbar .label { -fx-text-fill: #dddddd; -fx-font-size: 12.5px; }
+.traymenu { -fx-background-color: #2b2f36; -fx-border-color: #4a525d; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 6 0 6 0; -fx-effect: dropshadow(gaussian, #00000088, 30, 0, 0, 10); }
+.traymenu .label { -fx-text-fill: #e6e8eb; -fx-padding: 8 16 8 16; -fx-max-width: infinity; }
+.traymenu .label.hl { -fx-background-color: #1f6feb; }
+
+/* main-window extras */
+.scroll-clear, .scroll-clear > .viewport { -fx-background-color: transparent; -fx-background: transparent; }
+.scroll-clear { -fx-padding: 0; }
+.placeholder { -fx-background-color: #232830; -fx-border-color: -c-line; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 24; -fx-spacing: 10; -fx-alignment: center; }
+.note { -fx-text-fill: -c-dim; -fx-font-size: 13px; }
+.text-area.termtext, .text-area.termtext .content { -fx-background-color: #0c0e11; -fx-control-inner-background: #0c0e11; -fx-text-fill: #c9d1d9; -fx-font-family: "Consolas"; -fx-font-size: 13px; -fx-background-radius: 6; }
+.text-area.termtext { -fx-border-color: transparent; -fx-focus-color: transparent; -fx-faint-focus-color: transparent; }

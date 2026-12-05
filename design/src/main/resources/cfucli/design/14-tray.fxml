@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 14: the tray menu, drawn in JavaFX (as ccacc does), at the bottom right of the screen. -->
+<StackPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="desk" stylesheets="@design.css" prefWidth="1120" prefHeight="400">
+   <VBox styleClass="traymenu" StackPane.alignment="BOTTOM_RIGHT" maxWidth="250" maxHeight="-Infinity" translateX="-90" translateY="-52">
+      <Label styleClass="hl" text="Open cfucli"/><Label text="Carla is asking (1)"/><Label text="Check for updates"/>
+      <Separator/>
+      <Label text="Approvals and leases"/><Label text="Settings"/><Label text="Exit"/>
+   </VBox>
+   <HBox styleClass="taskbar" StackPane.alignment="BOTTOM_CENTER" maxHeight="44" prefHeight="44">
+      <Label text="^"/><Label text="cf" style="-fx-background-color:#4ea1ff; -fx-text-fill:black; -fx-font-weight:bold; -fx-padding:0 5 0 5; -fx-background-radius:3"/><Label text="ENG"/><Label text="10:43"/>
+   </HBox>
+</StackPane>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.Circle?>
+<?import java.lang.*?>
+<!-- Screen 3: Settings, Relays: my own, the default (can only be switched off), Upstash. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" styleClass="window" stylesheets="@design.css" prefWidth="1120" prefHeight="668">
+   <properties outer="set" set="Relays" keys="F4=show / hide;Alt+Up/Down=reorder"/>
+   <center><HBox>
+      <fx:include source="rail.fxml"/>
+      <fx:include source="setrail.fxml"/>
+      <VBox styleClass="content" HBox.hgrow="ALWAYS">
+<Label styleClass="h1" text="Relays"/><Label styleClass="sub" text="Tried in this order. If My own relay is not set or is off, the default relay is main."/>
+<VBox styleClass="rcard"><HBox spacing="10" alignment="CENTER_LEFT"><CheckBox selected="true"/><Label styleClass="bold" text="1. My own relay"/><Label styleClass="badge,main" text="main"/><Pane HBox.hgrow="ALWAYS"/><Circle radius="4.5" styleClass="dot,on"/><Label styleClass="sub" text="healthy · 38 ms"/><Button styleClass="btn" text="Test" minWidth="-Infinity"/></HBox>
+<GridPane styleClass="form"><columnConstraints><ColumnConstraints minWidth="120"/><ColumnConstraints hgrow="ALWAYS"/></columnConstraints><Label styleClass="dim" text="URL" GridPane.rowIndex="0"/><HBox GridPane.columnIndex="1" GridPane.rowIndex="0" styleClass="inp"><Label styleClass="mono" text="wss://relay.my-domain.example"/></HBox><Label styleClass="dim" text="Kind" GridPane.rowIndex="1"/><Label GridPane.columnIndex="1" GridPane.rowIndex="1" text="Cloudflare Worker (or compatible, self-hosted)"/></GridPane></VBox>
+<VBox styleClass="rcard"><HBox spacing="10" alignment="CENTER_LEFT"><CheckBox selected="true"/><Label styleClass="bold" text="2. Default cfucli relay (Cloudflare)"/><Label styleClass="badge,fb" text="fallback"/><Pane HBox.hgrow="ALWAYS"/><Circle radius="4.5" styleClass="dot,on"/><Label styleClass="sub" text="healthy · 61 ms"/><Button styleClass="btn" text="Test" minWidth="-Infinity"/></HBox>
+<GridPane styleClass="form"><columnConstraints><ColumnConstraints minWidth="120"/><ColumnConstraints hgrow="ALWAYS"/></columnConstraints><Label styleClass="dim" text="URL" GridPane.rowIndex="0"/><HBox GridPane.columnIndex="1" GridPane.rowIndex="0" styleClass="inp,ro"><Label styleClass="mono" text="wss://relay.cfucli.example   (built in)"/></HBox><Label GridPane.columnIndex="1" GridPane.rowIndex="1" styleClass="sub" text="The tick is &quot;use it&quot;. Off means never, not even when the others fail."/><Label styleClass="dim" text="This month" GridPane.rowIndex="2"/><HBox GridPane.columnIndex="1" GridPane.rowIndex="2" spacing="10" alignment="CENTER_LEFT"><ProgressBar progress="0.24" prefWidth="160"/><Label text="1.2 of 5 GB · files up to 5 MB"/></HBox></GridPane></VBox>
+<VBox styleClass="rcard"><HBox spacing="10" alignment="CENTER_LEFT"><CheckBox selected="true"/><Label styleClass="bold" text="3. Upstash relay"/><Label styleClass="badge,fb" text="fallback"/><Pane HBox.hgrow="ALWAYS"/><Circle radius="4.5" styleClass="dot,away"/><Label styleClass="sub" text="slow · 410 ms"/><Button styleClass="btn" text="Test" minWidth="-Infinity"/></HBox>
+<GridPane styleClass="form"><columnConstraints><ColumnConstraints minWidth="120"/><ColumnConstraints hgrow="ALWAYS"/></columnConstraints><Label styleClass="dim" text="REST URL" GridPane.rowIndex="0"/><HBox GridPane.columnIndex="1" GridPane.rowIndex="0" styleClass="inp"><Label styleClass="mono" text="https://example-relay.upstash.io" HBox.hgrow="ALWAYS" maxWidth="Infinity"/><Label styleClass="link" text="Hide"/></HBox><Label styleClass="dim" text="REST token" GridPane.rowIndex="1"/><HBox GridPane.columnIndex="1" GridPane.rowIndex="1" styleClass="inp"><Label styleClass="mono" text="•••••••••••••••••••••" HBox.hgrow="ALWAYS" maxWidth="Infinity"/><Label styleClass="link" text="Show"/></HBox><HBox GridPane.columnIndex="1" GridPane.rowIndex="2" spacing="10"><Button styleClass="btn" text="Export Upstash file…" minWidth="-Infinity"/><Button styleClass="btn" text="Import…" minWidth="-Infinity"/></HBox></GridPane></VBox>
+      </VBox>
+   </HBox></center>
+   <bottom><fx:include source="statusbar.fxml"/></bottom>
+</BorderPane>

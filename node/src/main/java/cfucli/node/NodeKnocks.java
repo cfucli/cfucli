@@ -1,0 +1,138 @@
+package cfucli.node;
+
+import module java.base;
+import com.fasterxml.jackson.databind.JsonNode;
+import cfucli.relay.*;
+
+/** Contacts connecting without a code. The door: while the vault is unlocked, one blocking read on
+ *  this machine's mailbox ({@link Knock}); a knock from a pinned key is let in when a lease or a
+ *  standing approval covers it, or when the person at this machine says yes. A node with no window
+ *  has nobody to ask, so there only an approval granted beforehand lets a contact in. The other
+ *  half is {@link #connect}: knock on a contact's machine, wait for the sealed answer, join. */
+final class NodeKnocks implements AutoCloseable {
+
+    static final Duration BLOCK = Duration.ofSeconds(20), RETRY = Duration.ofSeconds(15), WAIT = Duration.ofMinutes(2);
+
+    final NodeService service;
+    final Set<String> answered = ConcurrentHashMap.newKeySet();
+    volatile Thread door;
+    volatile boolean closed;
+
+    NodeKnocks(NodeService service) {
+        this.service = service;
+    }
+
+    /** Called once the vault is open; a second call does nothing. */
+    synchronized void open() {
+        if (door != null || closed) return;
+        door = Thread.ofVirtual().name("knock door").start(this::watch);
+    }
+
+    void watch() {
+        var from = "0-0";
+        while (!closed) {
+            try {
+                var v = service.vault.require();
+                if (v.data().contacts().isEmpty()) {
+                    Thread.sleep(RETRY);
+                    continue;
+                }
+                var key = v.machineKey();
+                var box = Knock.mailbox(key.publicKeyText());
+                var t = service.relay();
+                for (var rec : t.read(Knock.knocks(box), from, 20, BLOCK)) {
+                    from = rec.id();
+                    var k = Knock.open(key, rec.payload());
+                    if (k != null && answered.add(k.id())) Thread.ofVirtual().name("knock " + k.id()).start(() -> answer(t, box, v, k));
+                }
+            } catch (InterruptedException e) {
+                return;
+            } catch (RuntimeException e) {
+                if (closed) return;
+                System.err.println("[node] knock door: " + e.getMessage() + " - again in " + RETRY.toSeconds() + "s");
+                try {
+                    Thread.sleep(RETRY);
+                } catch (InterruptedException ie) {
+                    return;
+                }
+            }
+        }
+    }
+
+    void answer(RelayTransport t, String box, Vault v, Knock.Opened k) {
+        var reply = LocalWire.obj();
+        try {
+            var contact = Contacts.byKey(v.data(), k.from()).orElse(null);
+            if (contact == null) {
+                Knock.reply(t, box, k, reply.put("accepted", false).put("reason", "this machine has not pinned your key"));
+                return;
+            }
+            var node = k.payload().path("node").asText("?");
+            var why = "contact " + contact.name() + " (" + contact.fingerprint() + ", node " + node + ") wants to connect";
+            var covered = Approvals.covering(v.data(), k.from(), Instant.now()).isPresent();
+            var interactive = service.consent != ConsentGate.PASSWORD_IS_CONSENT;
+            var grant = covered ? Grant.ONCE : interactive ? service.consent.decide(contact.name(), why) : Grant.DENY;
+            if (!grant.allowed()) {
+                Knock.reply(t, box, k, reply.put("accepted", false).put("reason", interactive
+                        ? "declined" : "not approved there; they can grant you a lease: cfucli approvals grant"));
+                return;
+            }
+            System.err.println("[node] " + why + ": let in (" + (covered ? "approval on file" : "approved now") + keep(v, contact, grant) + ")");
+            var started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp());
+            Knock.reply(t, box, k, reply.put("accepted", true).put("sessionId", started.path("sessionId").asText())
+                    .put("password", started.path("password").asText()));
+        } catch (RuntimeException e) {
+            try {
+                Knock.reply(t, box, k, reply.put("accepted", false).put("reason", e.getMessage()));
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
+    /** Keeps a lease or a standing yes given in the window. A standing one needs the right
+     *  passphrase; typed wrong, this visit is still let in but nothing is kept. */
+    static String keep(Vault v, Contact contact, Grant g) {
+        try {
+            if (g.standing()) {
+                v.require(g.passphrase());
+                v.update(Approvals.grant(v.data(), contact.publicKey(), null));
+                return ", standing until revoked";
+            }
+            if (g.lease() != null) {
+                v.update(Approvals.grant(v.data(), contact.publicKey(), g.lease()));
+                return ", for " + g.lease().toHours() + "h";
+            }
+            return "";
+        } catch (SecurityException e) {
+            return ", this visit only: the passphrase was wrong";
+        } finally {
+            if (g.passphrase() != null) Arrays.fill(g.passphrase(), '\0');
+        }
+    }
+
+    /** The visitor's side: the contact's own hide-ip setting applies unless this call says otherwise. */
+    JsonNode connect(JsonNode a) {
+        var v = service.vault.require();
+        var contact = Contacts.get(v.data(), Wire.str(a, "name", ""));
+        var choice = TransportFactory.open(service.settings);
+        JsonNode answer;
+        try {
+            var sent = Knock.send(choice.transport(), v.machineKey(), contact.publicKey(), LocalWire.obj().put("node", service.node));
+            answer = Knock.awaitReply(choice.transport(), contact.publicKey(), sent, Duration.ofMillis(Wire.l(a, "waitMs", WAIT.toMillis())));
+        } finally {
+            choice.transport().close();
+        }
+        if (answer == null) throw new IllegalStateException(contact.name() + " did not answer: offline, locked, or nobody there to approve");
+        if (!answer.path("accepted").asBoolean()) throw new IllegalStateException(contact.name() + " said no: " + answer.path("reason").asText());
+        var join = Wire.obj().put("sessionId", answer.path("sessionId").asText()).put("password", answer.path("password").asText());
+        if (a.hasNonNull("hideIp")) join.set("hideIp", a.get("hideIp"));
+        return service.join(join, contact.hideIp());
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        var d = door;
+        if (d != null) d.interrupt();
+    }
+}

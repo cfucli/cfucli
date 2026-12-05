@@ -27,13 +27,13 @@ public final class TrayRole {
      *  process, so a closing launcher must not end it (see Idle). */
     static volatile boolean started;
 
-    ManagerWindow manager;
+    MainWindow manager;
     TrayIcon icon;
 
     public void start() {
         started = true;
         Platform.setImplicitExit(false);
-        manager = new ManagerWindow();
+        manager = new MainWindow();
         if (!SystemTray.isSupported()) {
             // No tray on this desktop, so the manager IS the app. Better than exiting silently.
             manager.show();
@@ -46,7 +46,7 @@ public final class TrayRole {
 
     void install() {
         var menu = new PopupMenu();
-        menu.add(item("Manager", () -> Platform.runLater(manager::show)));
+        menu.add(item("Open cfucli", () -> Platform.runLater(manager::show)));
         menu.addSeparator();
         menu.add(item("Share this machine...", () -> spawn("--host")));
         menu.add(item("Connect to a machine...", this::spawn));
