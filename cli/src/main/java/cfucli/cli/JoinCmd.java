@@ -9,6 +9,9 @@ public final class JoinCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
 
+    @Option(names = "--hide-ip", negatable = true, description = "this connection only: use the relay alone, so the other end never learns this machine's address (--no-hide-ip: allow direct paths even when the settings hide)")
+    Boolean hideIp;
+
     @Parameters(index = "0", description = "the invite string, or the session id if -p is given")
     String sessionId;
 
@@ -31,7 +34,9 @@ public final class JoinCmd implements Callable<Integer> {
             id = invited.get().sessionId();
             pw = invited.get().password();
         }
-        var r = opts.client().call("join", Map.of("sessionId", id, "password", pw), Duration.ofMinutes(2));
+        var args = new LinkedHashMap<String, Object>(Map.of("sessionId", id, "password", pw));
+        if (hideIp != null) args.put("hideIp", hideIp);
+        var r = opts.client().call("join", args, Duration.ofMinutes(2));
         if (opts.json) {
             Out.json(r);
             return 0;

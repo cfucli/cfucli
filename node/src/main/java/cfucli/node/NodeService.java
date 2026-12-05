@@ -17,6 +17,11 @@ public final class NodeService implements AutoCloseable {
     final PresenceBeat presenceBeat;
     final DirectoryLink directory;
     final DirectoryVerbs dirVerbs;
+    final NodeVault vault = new NodeVault();
+    final NodeContacts contacts = new NodeContacts(vault);
+    final NodeApprovals approvals = new NodeApprovals(vault);
+    final NodeKnocks knocks = new NodeKnocks(this);
+    final NodeAccount account = new NodeAccount(vault);
 
     volatile TransportChoice transport, viewerTransport;
     volatile HostSession host;
@@ -113,9 +118,30 @@ public final class NodeService implements AutoCloseable {
         }
     }
 
+    static JsonNode checked(Callable<JsonNode> c) {
+        try {
+            return c.call();
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted");
+        } catch (Exception e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+    }
+
     public JsonNode dispatch(String verb, JsonNode a) {
         return switch (verb) {
             case "status" -> status(a);
+            case "unlock" -> unlocked(vault.unlock(a));
+            case "vault" -> vault.op(a);
+            case "contact" -> contacts.op(a);
+            case "approvals" -> approvals.op(a);
+            case "connect" -> knocks.connect(a);
+            case "account" -> account.account(a);
+            case "relayUsage" -> checked(account::relayUsage);
+            case "drive" -> checked(() -> account.drive(a));
             case "host" -> startHost(a);
             case "join" -> join(a);
             case "available" -> directory.signedIn() ? dirVerbs.available(a) : setAvailable(a);
@@ -246,14 +272,25 @@ public final class NodeService implements AutoCloseable {
     /** {@code local} means this session is never announced anywhere off this machine: no relay
      *  connection, no credentials read, nothing metered. It is the shape for an agent's console -
      *  a shell in a window a human can watch, driven from the cli next door. */
+    JsonNode unlocked(JsonNode status) {
+        knocks.open();
+        return status;
+    }
+
     JsonNode startHost(JsonNode a) {
+        return startHost(a, consent, null);
+    }
+
+    /** {@code gate} and {@code contactHideIp} come only from inside the node (a contact's approved
+     *  knock), never from a request: a shell reaching the node must not be able to skip consent. */
+    JsonNode startHost(JsonNode a, ConsentGate gate, Boolean contactHideIp) {
         if (host != null) throw new IllegalStateException("this node is already hosting session " + host.sessionId());
         var shell = Wire.str(a, "shell", settings.defaultShell());
         var cwd = Wire.str(a, "cwd", null);
         var localOnly = Wire.bool(a, "local", false);
         var relay = localOnly ? null : relay();
         host = HostSession.start(store.db(), node, shell, cwd == null ? null : Paths.get(cwd), relay,
-                localOnly ? null : transportName(), settings, consent);
+                localOnly ? null : transportName(), HideIp.apply(settings, hideIp(a), contactHideIp), gate);
         host.onExpiry(why -> expired(why));
         sessionChanged();
         var n = Wire.obj();
@@ -267,16 +304,27 @@ public final class NodeService implements AutoCloseable {
         return n;
     }
 
+    /** The per-connection hide-ip: absent means "not said here", so the contact or global setting decides. */
+    static Boolean hideIp(JsonNode a) {
+        var v = a.get("hideIp");
+        return v == null || v.isNull() ? null : v.asBoolean();
+    }
+
     JsonNode join(JsonNode a) {
+        return join(a, null);
+    }
+
+    JsonNode join(JsonNode a, Boolean contactHideIp) {
         if (viewer != null) throw new IllegalStateException("this node is already viewing session " + viewer.sessionId());
         var sessionId = Ids.normalise(Wire.str(a, "sessionId", ""));
         var password = Ids.normalise(Wire.str(a, "password", ""));
         if (!Ids.isSessionId(sessionId)) throw new IllegalArgumentException("session id must be nine digits");
-        var choice = TransportFactory.forViewer(settings, sessionId);
+        var s = HideIp.apply(settings, hideIp(a), contactHideIp);
+        var choice = TransportFactory.forViewer(s, sessionId);
         viewerTransport = choice;
         try {
             viewer = ViewerSession.join(choice.transport(), store.db(), sessionId, password, choice.description(),
-                    settings);
+                    s);
         } catch (RuntimeException e) {
             closeViewerTransport();
             // Not signed in, this machine looked on Upstash; a host on the shared relay is invisible from there.
@@ -730,6 +778,7 @@ public final class NodeService implements AutoCloseable {
      *  database it had just claimed to release. Shutdown is exactly where nothing may be skipped. */
     @Override
     public void close() {
+        knocks.close();
         try {
             housekeeping.close();
         } catch (Throwable t) {

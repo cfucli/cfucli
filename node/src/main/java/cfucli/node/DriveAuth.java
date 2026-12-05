@@ -4,46 +4,35 @@ import module java.base;
 import module java.net.http;
 import cfucli.relay.*;
 
-/** This machine's Drive access: the refresh token in {@code ~/cfucli/drive.json}, kept only here.
+/** This machine's Drive access: the refresh token, kept in the vault ({@link Secrets}, name {@code drive}).
  *  An access token is got from it through the rendezvous, which holds the Google client secret and
  *  keeps nothing (contract: prp 000B04, section "Drive access"). Design: prp 000H02. */
 public final class DriveAuth {
 
-    public static final String FILE = "drive.json";
+    public static final String SECRET = "drive";
     static volatile String access;
     static volatile Instant expires = Instant.EPOCH;
 
-    public static Path path() {
-        return Home.file(FILE);
-    }
-
     /** @return null when this machine can send by Drive, otherwise why not, for the route notes */
     public static String missing() {
+        if (!Secrets.unlocked()) return "cfucli is locked (cfucli unlock)";
         if (AccountStore.load().isEmpty()) return "this machine is not signed in (cfucli login, then cfucli drive connect)";
         if (refreshToken() == null) return "Google Drive is not connected on this machine (cfucli drive connect)";
         return null;
     }
 
     static String refreshToken() {
-        try {
-            if (!Files.exists(path())) return null;
-            var t = Wire.str(Wire.parse(Files.readString(path(), StandardCharsets.UTF_8)), "refreshToken", "");
-            return t.isBlank() ? null : t;
-        } catch (IOException | RuntimeException e) {
-            return null;
-        }
+        var t = Secrets.get(SECRET).map(m -> m.get("refreshToken")).orElse(null);
+        return t == null || t.isBlank() ? null : t;
     }
 
-    public static void save(String refreshToken, String scope) throws IOException {
-        var n = Wire.obj().put("refreshToken", refreshToken).put("scope", scope).put("connected", Instant.now().toString());
-        var tmp = path().resolveSibling(FILE + ".tmp");
-        Files.writeString(tmp, n.toPrettyString(), StandardCharsets.UTF_8);
-        Files.move(tmp, path(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    public static void save(String refreshToken, String scope) {
+        Secrets.put(SECRET, Map.of("refreshToken", refreshToken, "scope", scope, "connected", Instant.now().toString()));
         access = null;
     }
 
-    public static void forget() throws IOException {
-        Files.deleteIfExists(path());
+    public static void forget() {
+        Secrets.remove(SECRET);
         access = null;
     }
 

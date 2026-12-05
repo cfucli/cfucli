@@ -61,6 +61,8 @@ public final class RoutePairProbe {
         var nonce = signIn.start("probe@example.com", "probe").replaceAll(".*n=", "");
         http.send(HttpRequest.newBuilder(URI.create(worker + "/v1/auth/dev?n=" + nonce + "&email=probe@example.com")).build(),
                 HttpResponse.BodyHandlers.ofString());
+        // The sign-in and the Drive token live in the vault now: open one in this scratch home.
+        if (!Secrets.unlocked()) Secrets.attach(Vault.exists() ? Vault.open("probe passphrase".toCharArray()) : Vault.create("probe passphrase".toCharArray()));
         AccountStore.save(signIn.await(Duration.ofSeconds(10)));
         var c = new DriveConnect(AccountStore.load().orElseThrow());
         var link = c.start();

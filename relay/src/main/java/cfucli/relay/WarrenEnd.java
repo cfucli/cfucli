@@ -35,7 +35,7 @@ public final class WarrenEnd implements AutoCloseable {
     }
 
     public static boolean enabled(Settings s) {
-        return s == null || !Boolean.FALSE.equals(s.warren());
+        return s == null || (!Boolean.FALSE.equals(s.warren()) && !HideIp.on(s));
     }
 
     public static WarrenEnd start(RelayTransport relay, String sessionId, SessionKeys keys, Role role, Settings s,

@@ -39,7 +39,7 @@ public final class TransportFactory {
      *  improve on it is not itself a failure. */
     public static TransportChoice direct(Settings s, String sessionId, TransportChoice relay) {
         var notes = new ArrayList<>(relay.notes());
-        if (Boolean.FALSE.equals(s.lanDirect())) return relay;
+        if (Boolean.FALSE.equals(s.lanDirect()) || HideIp.on(s)) return relay;
         DirectCandidates.Advertised advertised;
         try {
             advertised = DirectCandidates.read(relay.transport().getMeta(Channels.meta(sessionId)));
