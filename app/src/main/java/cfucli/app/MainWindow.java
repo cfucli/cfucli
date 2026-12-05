@@ -51,10 +51,19 @@ public final class MainWindow {
     volatile Conn conn = Conn.EMPTY;
     Timeline ticker;
     final AtomicBoolean busy = new AtomicBoolean();
+    static final AtomicBoolean STARTED_NODE = new AtomicBoolean();
+    /** The sign-in screen over everything, when there is one to show. */
+    final StackPane gate = new StackPane();
+    /** Set when the person chose to go on with Upstash alone, for as long as this window lives. */
+    boolean gateWaived;
 
     record Snapshot(List<NodeCard> nodes, String queryNode, JsonNode status, JsonNode usage, JsonNode contacts,
-                    String contactsError, JsonNode approvals, String approvalsError, JsonNode online) {
-        static final Snapshot EMPTY = new Snapshot(List.of(), null, null, null, null, null, null, null, null);
+                    String contactsError, JsonNode approvals, String approvalsError, JsonNode online, JsonNode vault) {
+        static final Snapshot EMPTY = new Snapshot(List.of(), null, null, null, null, null, null, null, null, null);
+
+        boolean vaultLocked() {
+            return vault != null && vault.path("exists").asBoolean(false) && !vault.path("unlocked").asBoolean(false);
+        }
 
         /** What the view shows, so an unchanged refresh can be skipped. */
         String key() {
@@ -62,7 +71,7 @@ public final class MainWindow {
                     String.valueOf(n.connected()), String.valueOf(n.locked()), String.valueOf(n.viewOnly()),
                     String.valueOf(n.transport()), String.valueOf(n.detail()))).toList();
             return cards + "#" + queryNode + "#" + status + "#" + usage + "#" + contacts + "#" + contactsError
-                    + "#" + approvals + "#" + approvalsError + "#" + (online == null ? "" : online.findValuesAsText("identity"));
+                    + "#" + approvals + "#" + approvalsError + "#" + vault + "#" + (online == null ? "" : online.findValuesAsText("identity"));
         }
 
         String signedInAs() {
@@ -120,7 +129,9 @@ public final class MainWindow {
         bar.setMinHeight(30);
         message.setMinWidth(0);
 
-        var root = new BorderPane(body);
+        gate.getStyleClass().add("shade");
+        gate.setVisible(false);
+        var root = new BorderPane(new StackPane(body, gate));
         root.setBottom(bar);
         root.getStyleClass().add("window");
         var scene = new Scene(root, 1180, 720);
@@ -156,6 +167,10 @@ public final class MainWindow {
     }
 
     void key(KeyEvent e) {
+        if (gate.isVisible()) {
+            gateKey(e);
+            if (e.isConsumed()) return;
+        }
         if (e.isControlDown() && (e.getCode() == KeyCode.DOWN || e.getCode() == KeyCode.UP)) {
             moveOuter(e.getCode() == KeyCode.DOWN ? 1 : -1);
             e.consume();
@@ -247,7 +262,19 @@ public final class MainWindow {
     static Snapshot read() {
         var nodes = NodeScan.scan();
         var q = nodes.stream().filter(n -> !"unreachable".equals(n.role())).map(NodeCard::node).findFirst().orElse(null);
-        if (q == null) return new Snapshot(nodes, null, null, null, null, null, null, null, null);
+        if (q == null) {
+            // Sign-in, contacts and approvals live in a node, and the sign-in check below needs one:
+            // with none running, start the default node in the background, once.
+            if (STARTED_NODE.compareAndSet(false, true)) {
+                try {
+                    new NodeClient(AppArgs.DEFAULT_NODE).ensureRunning(null, Relaunch.jar());
+                    return read();
+                } catch (RuntimeException e) {
+                    System.err.println("[cfucli-app] could not start a node: " + e.getMessage());
+                }
+            }
+            return new Snapshot(nodes, null, null, null, null, null, null, null, null, null);
+        }
         var c = new NodeClient(q);
         var status = quiet(() -> c.call("status", Map.of(), CALL));
         var usage = quiet(() -> c.call("relayUsage", Map.of(), CALL));
@@ -264,7 +291,8 @@ public final class MainWindow {
             approvalsError = Dialogs.reason(e);
         }
         if (status != null && text(status, "signedInAs") != null) online = quiet(() -> c.call("online", Map.of(), CALL));
-        return new Snapshot(nodes, q, status, usage, contacts, contactsError, approvals, approvalsError, online);
+        var vault = quiet(() -> c.call("vault", Map.of("do", "status"), CALL));
+        return new Snapshot(nodes, q, status, usage, contacts, contactsError, approvals, approvalsError, online, vault);
     }
 
     void refreshConn() {
@@ -315,6 +343,7 @@ public final class MainWindow {
             default -> connection();
         };
         centre.getChildren().setAll(view);
+        renderGate();
         var u = snap.usage();
         usage.setText(u != null && text(u, "status") != null ? text(u, "status") : "");
         renderKeys();
@@ -380,10 +409,6 @@ public final class MainWindow {
         box.getStyleClass().add("tab-item");
         if (id.equals(outer)) box.getStyleClass().add("sel");
         box.setOnMouseClicked(e -> selectOuter(id));
-        if ("home".equals(id)) {
-            var pin = small("📌");
-            box.getChildren().addAll(grow(new Region()), pin);
-        }
         return box;
     }
 
@@ -400,6 +425,93 @@ public final class MainWindow {
             k.getStyleClass().add("kbd");
             keys.getChildren().add(row(5, k, new Label(pairs.get(i + 1))));
         }
+    }
+
+    // ---------------------------------------------------------------- sign-in gate
+
+    enum Gate { NONE, UNLOCK, FORCE, SUGGEST }
+
+    /** What the sign-in screen must say now (user, 2026-12-05): with no relay at all, signing in is
+     *  required; with Upstash or an own relay set but no sign-in, it is strongly suggested and can be
+     *  waived; once signed in, nothing. A locked vault hides the sign-in, so it asks to unlock first. */
+    Gate gateNow() {
+        if (snap.queryNode() == null || snap.signedInAs() != null) return Gate.NONE;
+        if (snap.vaultLocked()) return Gate.UNLOCK;
+        var s = cfucli.relay.SettingsStore.load();
+        var other = s.restUrl() != null || s.ownRelay() != null;
+        if (!other) return Gate.FORCE;
+        return gateWaived ? Gate.NONE : Gate.SUGGEST;
+    }
+
+    void renderGate() {
+        var g = gateNow();
+        gate.setVisible(g != Gate.NONE);
+        if (g == Gate.NONE) {
+            gate.getChildren().clear();
+            return;
+        }
+        var box = new VBox(10);
+        box.getStyleClass().add("dlg");
+        box.setMaxSize(560, Region.USE_PREF_SIZE);
+        switch (g) {
+            case UNLOCK -> box.getChildren().addAll(h3("Unlock cfucli"),
+                    note("Your sign-in, contacts and approvals are kept locked under your passphrase. Unlock to go on."),
+                    opt("F2", "Unlock…", "opens a console that asks for your passphrase", true));
+            case FORCE -> box.getChildren().addAll(h3("Sign in to use cfucli"),
+                    note("cfucli needs a relay to reach other machines, and none is set up here. Signing in lets you use the "
+                            + "default cfucli relay, lets people find you, and lets each side see who the other really is."),
+                    opt("F2", "Sign in with Google", "recommended; opens the browser", true),
+                    opt("F3", "Import an Upstash relay file…", "your own relay instead; signing in is still recommended", false));
+            default -> box.getChildren().addAll(h3("Sign in to a cfucli relay?"),
+                    note("Only your Upstash relay is set up. Sign in as well, so cfucli can use the default relay (or your own) "
+                            + "when Upstash is slow or full, people can find you, and each side can see who the other is."),
+                    opt("F2", "Sign in with Google", "strongly recommended", true),
+                    opt("Esc", "Go on with Upstash only", "the other side will see you as anonymous", false));
+        }
+        gate.getChildren().setAll(box);
+    }
+
+    void gateAct(Gate g, KeyCode code) {
+        switch (code) {
+            case F2 -> console(g == Gate.UNLOCK ? "unlock" : "login");
+            case F3 -> {
+                if (g == Gate.FORCE) importUpstash();
+            }
+            case ESCAPE -> {
+                if (g == Gate.SUGGEST) {
+                    gateWaived = true;
+                    renderGate();
+                }
+            }
+            default -> {}
+        }
+    }
+
+    /** While the gate shows, only its own keys, F5 and Ctrl+arrows reach the window. */
+    void gateKey(KeyEvent e) {
+        var g = gateNow();
+        if (g == Gate.NONE) return;
+        if (e.isControlDown() || e.getCode() == KeyCode.F5) return;
+        gateAct(g, e.getCode());
+        e.consume();
+    }
+
+    Node opt(String key, String title, String detail, boolean selected) {
+        var k = new Label(key);
+        k.getStyleClass().add("key");
+        var box = new HBox(10, k, new VBox(bold(title), sub(detail)));
+        box.getStyleClass().add("opt");
+        if (selected) box.getStyleClass().add("sel");
+        box.setAlignment(Pos.CENTER_LEFT);
+        var code = key.equals("Esc") ? KeyCode.ESCAPE : KeyCode.valueOf(key);
+        box.setOnMouseClicked(e -> gateAct(gateNow(), code));
+        return box;
+    }
+
+    static Label h3(String t) {
+        var l = new Label(t);
+        l.getStyleClass().add("h3");
+        return l;
     }
 
     // ---------------------------------------------------------------- home
