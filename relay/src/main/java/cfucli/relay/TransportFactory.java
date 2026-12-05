@@ -65,6 +65,9 @@ public final class TransportFactory {
         if (pref == TransportPreference.AUTO || pref == TransportPreference.CLOUDFLARE_ONLY) {
             var cf = cloudflare(s, notes);
             if (cf != null) return cf;
+            // Not signed in and nothing else to fall back to: say the one thing that helps.
+            if (notes.contains(SIGN_IN) && !has(s.redisUrl()) && !(has(s.restUrl()) && has(s.restToken())))
+                throw new IllegalStateException(SIGN_IN);
             if (pref == TransportPreference.CLOUDFLARE_ONLY) {
                 if (notes.isEmpty()) notes.add("no rendezvousUrl in " + SettingsStore.FILE + " and " + Rendezvous.CONFIG + " is not live");
                 throw new IllegalStateException("cloudflare transport required but unavailable - " + String.join("; ", notes));
@@ -111,15 +114,23 @@ public final class TransportFactory {
         var addr = Rendezvous.resolve(s);
         if (addr.isEmpty()) return null;
         var t = WorkerTransport.open(addr.get().url());
+        var shown = addr.get().url().replaceFirst("\\?.*$", ""); // never print a relay key
+        if (!t.admissible()) { // the shared relay admits signed-in machines only (user, 2026-12-05)
+            t.close();
+            notes.add(SIGN_IN);
+            return null;
+        }
         try {
             t.ping();
-            return new TransportChoice(t, "Cloudflare relay at " + addr.get().url(), List.of("rendezvous from " + addr.get().source()));
+            return new TransportChoice(t, "Cloudflare relay at " + shown, List.of("rendezvous from " + addr.get().source()));
         } catch (RuntimeException e) {
             t.close();
-            notes.add("cloudflare unavailable at " + addr.get().url() + " (" + addr.get().source() + "): " + rootMessage(e));
+            notes.add("cloudflare unavailable at " + shown + " (" + addr.get().source() + "): " + rootMessage(e));
             return null;
         }
     }
+
+    public static final String SIGN_IN = "the shared relay needs you to sign in: cfucli login";
 
     static boolean has(String s) {
         return s != null && !s.isBlank();

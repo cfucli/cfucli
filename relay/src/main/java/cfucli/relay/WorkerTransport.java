@@ -23,18 +23,38 @@ public final class WorkerTransport implements RelayTransport {
 
     final HttpClient http;
     final URI base;
+    /** {@code ?key=} of a self-hosted relay address, or null: then the signed-in machine's token is sent. */
+    final String key;
+    final Supplier<Optional<String>> token;
     final Map<String, WorkerSocket> sockets = new ConcurrentHashMap<>();
 
     volatile boolean closed;
 
-    WorkerTransport(HttpClient http, URI base) {
+    WorkerTransport(HttpClient http, URI base, String key, Supplier<Optional<String>> token) {
         this.http = http;
         this.base = base;
+        this.key = key;
+        this.token = token;
     }
 
+    /** The token of this machine's sign-in, sent only to the relay it signed in to. */
     public static WorkerTransport open(String url) {
+        var host = URI.create(url).getHost();
+        return open(url, () -> AccountStore.load().filter(a -> Objects.equals(URI.create(a.url()).getHost(), host)).map(Account::token));
+    }
+
+    public static WorkerTransport open(String url, Supplier<Optional<String>> token) {
         var http = HttpClient.newBuilder().connectTimeout(WorkerSocket.CONNECT_TIMEOUT).build();
-        return new WorkerTransport(http, URI.create(url.endsWith("/") ? url : url + "/"));
+        var u = URI.create(url.trim());
+        var q = u.getRawQuery();
+        var key = q != null && q.startsWith("key=") ? q.substring(4) : null;
+        var plain = u.getScheme() + "://" + u.getRawAuthority() + (u.getRawPath() == null || u.getRawPath().isEmpty() ? "/" : u.getRawPath());
+        return new WorkerTransport(http, URI.create(plain.endsWith("/") ? plain : plain + "/"), key, token);
+    }
+
+    /** Whether this transport can be admitted at all: a key, or a signed-in machine. */
+    public boolean admissible() {
+        return key != null || token.get().isPresent();
     }
 
     @Override
@@ -157,7 +177,8 @@ public final class WorkerTransport implements RelayTransport {
         var s = sockets.compute(sid, (k, old) -> {
             if (old != null && old.alive()) return old;
             if (old != null) old.close();
-            return WorkerSocket.open(http, wsUri(sid));
+            var t = key == null ? token.get() : Optional.<String>empty();
+            return WorkerSocket.open(http, wsUri(sid), t.map(v -> Map.of("Authorization", "Bearer " + v)).orElse(Map.of()), e -> {});
         });
         if (closed) s.close();
         return s;
@@ -166,7 +187,7 @@ public final class WorkerTransport implements RelayTransport {
     URI wsUri(String sid) {
         var scheme = "https".equalsIgnoreCase(base.getScheme()) ? "wss" : "ws";
         var u = base.resolve("v1/s/" + sid);
-        return URI.create(scheme + u.toString().substring(u.getScheme().length()));
+        return URI.create(scheme + u.toString().substring(u.getScheme().length()) + (key == null ? "" : "?key=" + key));
     }
 
     /** {@code ucli:s:<sid>}, {@code ucli:x:<sid>:<dir>}, {@code ucli:n:<sid>:<dir>} belong to a

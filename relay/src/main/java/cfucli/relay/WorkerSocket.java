@@ -44,6 +44,8 @@ final class WorkerSocket implements WebSocket.Listener {
                     .get(CONNECT_TIMEOUT.toMillis() + 2000, TimeUnit.MILLISECONDS);
             return s;
         } catch (ExecutionException e) {
+            var refused = refusal(e);
+            if (refused != null) throw new IllegalStateException(refused, e);
             throw new IllegalStateException("cannot open " + uri + ": " + TransportFactory.rootMessage(e), e);
         } catch (TimeoutException e) {
             throw new IllegalStateException("cannot open " + uri + ": no answer in " + CONNECT_TIMEOUT.toSeconds() + "s", e);
@@ -59,6 +61,21 @@ final class WorkerSocket implements WebSocket.Listener {
     void checkQuiet() {
         if (System.nanoTime() - lastHeard < QUIET.toNanos()) return;
         if (call(LocalWire.obj().put("op", "ping"), PING_TIMEOUT) == null) fail("no answer to ping in " + PING_TIMEOUT.toSeconds() + "s");
+    }
+
+    /** The relay's refusal before the upgrade, in words: it says why on HTTP, never as a socket error. */
+    static String refusal(Throwable e) {
+        for (var c = e; c != null; c = c.getCause()) {
+            if (c instanceof WebSocketHandshakeException h) {
+                return switch (h.getResponse().statusCode()) {
+                    case 401 -> "the shared relay needs you to sign in: cfucli login";
+                    case 403 -> "the relay refused this machine's key (check rendezvousUrl ?key=)";
+                    case 429 -> "the relay refused: your relay allowance is used up or the relay is busy today (cfucli relay usage)";
+                    default -> null;
+                };
+            }
+        }
+        return null;
     }
 
     /** A bare text the server answers without waking up (a keep-alive), so it costs nothing. The

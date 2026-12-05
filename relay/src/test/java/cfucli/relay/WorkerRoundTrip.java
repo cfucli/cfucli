@@ -13,6 +13,10 @@ public final class WorkerRoundTrip {
     public static void main(String[] args) throws Exception {
         var base = args.length > 0 ? args[0] : "http://127.0.0.1:8787";
         say("worker     : " + base);
+        // The relay admits signed-in machines only: a local wrangler dev signs this home in by its dev
+        // route; a deployed Worker needs a real `cfucli login` in the home this probe runs with.
+        if (base.contains("127.0.0.1") || base.contains("localhost")) DevSignIn.ensure(base, "probe@example.org");
+        say("signed in  : " + AccountStore.load().map(Account::email).orElse("NO - the relay will refuse"));
         var t0 = System.nanoTime();
         try (var t = WorkerTransport.open(base); var other = WorkerTransport.open(base)) {
             t.ping();

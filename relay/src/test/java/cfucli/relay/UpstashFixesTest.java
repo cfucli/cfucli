@@ -64,15 +64,33 @@ class UpstashFixesTest {
     void workerUnreachableFallsBackToUpstashWithANote() throws Exception {
         try (var rest = FakeUpstashRest.start(); var refused = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             refused.close();
-            var s = new Settings().rendezvousUrl("http://127.0.0.1:" + refused.getLocalPort())
+            // a relay key makes the address admissible without a sign-in, so it is really tried
+            var s = new Settings().rendezvousUrl("http://127.0.0.1:" + refused.getLocalPort() + "/?key=test-key-0123456789")
                     .restUrl(rest.url()).restToken("test-token");
             var choice = TransportFactory.open(s);
             try {
                 assertEquals("Upstash REST over HTTPS", choice.description());
                 assertTrue(choice.notes().stream().anyMatch(n -> n.startsWith("cloudflare unavailable")), choice.notes().toString());
+                assertTrue(choice.notes().stream().noneMatch(n -> n.contains("test-key")), "a relay key is never printed");
             } finally {
                 choice.transport().close();
             }
         }
+    }
+
+    @Test
+    void notSignedInSkipsTheSharedRelayAndSaysSo() throws Exception {
+        try (var rest = FakeUpstashRest.start()) {
+            var s = new Settings().rendezvousUrl("http://127.0.0.1:9").restUrl(rest.url()).restToken("test-token");
+            var choice = TransportFactory.open(s);
+            try {
+                assertEquals("Upstash REST over HTTPS", choice.description());
+                assertTrue(choice.notes().contains(TransportFactory.SIGN_IN), choice.notes().toString());
+            } finally {
+                choice.transport().close();
+            }
+        }
+        var e = assertThrows(IllegalStateException.class, () -> TransportFactory.open(new Settings().rendezvousUrl("http://127.0.0.1:9")));
+        assertEquals(TransportFactory.SIGN_IN, e.getMessage());
     }
 }
