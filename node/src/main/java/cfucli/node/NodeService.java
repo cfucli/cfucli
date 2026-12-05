@@ -279,6 +279,10 @@ public final class NodeService implements AutoCloseable {
                     settings);
         } catch (RuntimeException e) {
             closeViewerTransport();
+            // Not signed in, this machine looked on Upstash; a host on the shared relay is invisible from there.
+            if (choice.notes().contains(TransportFactory.SIGN_IN)) throw new IllegalStateException(e.getMessage()
+                    + " - this machine is not signed in, so it looked on " + choice.description()
+                    + " and not on the shared relay; if the host is on the shared relay, sign in first: cfucli login", e);
             throw e;
         }
         sessionChanged();
