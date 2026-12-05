@@ -16,7 +16,8 @@ final class NodeVault {
         var pass = pass(a, "passphrase");
         try {
             if (open == null) {
-                open = Wire.bool(a, "create", false) ? Vault.create(pass) : Vault.open(pass);
+                var create = Wire.bool(a, "create", false);
+                open = create ? Vault.create(pass) : guarded(() -> Vault.open(pass));
                 Secrets.attach(open);
             }
             return status();
@@ -38,7 +39,8 @@ final class NodeVault {
         var old = pass(a, "passphrase");
         var fresh = pass(a, "newPassphrase");
         try {
-            open = require().changePassphrase(old, fresh);
+            var v = require();
+            open = guarded(() -> v.changePassphrase(old, fresh));
             Secrets.attach(open);
             return status();
         } finally {
@@ -60,10 +62,26 @@ final class NodeVault {
         var v = require();
         var pass = pass(a, "passphrase");
         try {
-            v.require(pass);
+            guarded(() -> {
+                v.require(pass);
+                return v;
+            });
             return v;
         } finally {
             Arrays.fill(pass, '\0');
+        }
+    }
+
+    /** A passphrase check, under the growing wait that follows wrong ones (UnlockBackoff). */
+    static <T> T guarded(java.util.function.Supplier<T> check) {
+        UnlockBackoff.check();
+        try {
+            var r = check.get();
+            UnlockBackoff.succeeded();
+            return r;
+        } catch (SecurityException e) {
+            UnlockBackoff.failed();
+            throw new SecurityException("That passphrase is not right.", e);
         }
     }
 
