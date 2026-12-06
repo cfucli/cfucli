@@ -1304,6 +1304,10 @@ public final class MainWindow {
         key.setWrapText(true);
         var pass = new PasswordField();
         pass.setPromptText("your passphrase");
+        var lease = new ComboBox<String>();
+        lease.getItems().addAll("Ask me each time", "Let them in without asking: 8 hours", "Let them in without asking: 24 hours");
+        lease.getSelectionModel().select(1);
+        lease.setMaxWidth(Double.MAX_VALUE);
         var load = button("Load a contact card…", false, () -> {
             var chooser = new javafx.stage.FileChooser();
             chooser.setTitle("Open a contact card");
@@ -1327,15 +1331,19 @@ public final class MainWindow {
             var n = name.getText().strip();
             var k = key.getText().strip();
             var p = pass.getText();
+            var hours = lease.getSelectionModel().getSelectedIndex() == 1 ? "8h" : lease.getSelectionModel().getSelectedIndex() == 2 ? "24h" : null;
             act("Adding " + n, () -> {
-                new NodeClient(node()).call("contact", Map.of("do", "add", "name", n, "key", k, "notes", "", "passphrase", p), CALL);
-                return "added " + n + " - compare its fingerprint with them";
+                var c = new NodeClient(node());
+                c.call("contact", Map.of("do", "add", "name", n, "key", k, "notes", "", "passphrase", p), CALL);
+                // This window has nobody to ask when someone knocks later, so the approval is given now.
+                if (hours != null) c.call("approvals", Map.of("do", "grant", "name", n, "lease", hours, "passphrase", p), CALL);
+                return "added " + n + (hours == null ? "" : ", may connect without asking for " + hours) + " - compare its fingerprint with them";
             });
         });
         var box = new VBox(10, h3("Add a person"), note, load,
-                name, key, pass, row(10, go, button("Esc  Cancel", false, dlg::close)));
+                name, key, lease, pass, row(10, go, button("Esc  Cancel", false, dlg::close)));
         box.getStyleClass().add("dlgwin");
-        var scene = new Scene(box, 520, 360);
+        var scene = new Scene(box, 540, 440);
         scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
