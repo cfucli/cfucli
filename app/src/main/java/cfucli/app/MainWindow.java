@@ -777,9 +777,18 @@ public final class MainWindow {
         share.setSelected(!Boolean.FALSE.equals(s.shareProfile()));
         share.setOnAction(e -> cfucli.relay.SettingsStore.update(x -> x.shareProfile(share.isSelected())));
         form.addRow(4, dim("Profile"), share);
-        form.addRow(5, dim("This machine's node"), mono(snap.queryNode() == null ? "(none running)" : snap.queryNode()));
+        var vk = snap.vault();
+        var key = vk == null ? null : text(vk, "publicKey");
+        var keyRow = key == null
+                ? note("Unlock cfucli to see this machine's key.")
+                : row(10, mono(Objects.toString(text(vk, "fingerprint"), "")), button("Copy key", false, () -> {
+                    Ui.copy(key);
+                    message.setText("machine key copied");
+                }), button("Save contact card…", false, this::saveCard));
+        form.addRow(5, dim("Machine key"), keyRow);
+        form.addRow(6, dim("This machine's node"), mono(snap.queryNode() == null ? "(none running)" : snap.queryNode()));
         var vault = new VBox(6, new Label("🛡 Bitwarden"), note("Saving these secrets to Bitwarden is coming. Today they stay in this machine's vault, under your passphrase."));
-        form.addRow(6, dim("Secrets vault"), vault);
+        form.addRow(7, dim("Secrets vault"), vault);
         box.getChildren().add(form);
         return box;
     }
@@ -1251,6 +1260,33 @@ public final class MainWindow {
         return n.toLowerCase();
     }
 
+    /** A contact card: who this machine is, as a small file to give to people (save it in a shared folder or send it). */
+    void saveCard() {
+        var vk = snap.vault();
+        var key = vk == null ? null : text(vk, "publicKey");
+        if (key == null) {
+            message.setText("unlock cfucli first");
+            return;
+        }
+        var s = cfucli.relay.SettingsStore.load();
+        var who = s.identityName() != null && !s.identityName().isBlank() ? s.identityName().strip()
+                : snap.signedInAs() == null ? computerName() : snap.signedInAs().split("@")[0];
+        var chooser = new javafx.stage.FileChooser();
+        chooser.setTitle("Save my contact card");
+        chooser.setInitialFileName(who + ".cfucli-contact");
+        var file = chooser.showSaveDialog(stage);
+        if (file == null) return;
+        var card = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
+        card.put("cfucliContact", 1).put("name", who).put("machine", Optional.ofNullable(s.machineLabel()).filter(x -> !x.isBlank()).orElse(computerName()))
+                .put("key", key).put("fingerprint", Objects.toString(text(vk, "fingerprint"), ""));
+        try {
+            Files.writeString(file.toPath(), card.toPrettyString(), StandardCharsets.UTF_8);
+            message.setText("saved " + file.getName() + " - give it to the people who should be able to add you");
+        } catch (IOException e) {
+            message.setText("could not write " + file + ": " + e.getMessage());
+        }
+    }
+
     /** A contact: a name and the other machine's key, pinned under the passphrase. */
     void addContact() {
         var dlg = new Stage();
@@ -1259,6 +1295,7 @@ public final class MainWindow {
             dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
         }
         dlg.setTitle("cfucli");
+        var note = note("Pin the machine key of someone you know: load their contact card, or paste their key. Compare the fingerprint with them afterwards.");
         var name = new TextField();
         name.setPromptText("name, for example Ben");
         var key = new TextArea();
@@ -1267,6 +1304,22 @@ public final class MainWindow {
         key.setWrapText(true);
         var pass = new PasswordField();
         pass.setPromptText("your passphrase");
+        var load = button("Load a contact card…", false, () -> {
+            var chooser = new javafx.stage.FileChooser();
+            chooser.setTitle("Open a contact card");
+            var file = chooser.showOpenDialog(dlg);
+            if (file == null) return;
+            try {
+                var card = new com.fasterxml.jackson.databind.ObjectMapper().readTree(Files.readString(file.toPath(), StandardCharsets.UTF_8));
+                if (card.path("key").asText("").isBlank()) throw new IOException("that file has no key in it");
+                name.setText(card.path("name").asText(""));
+                key.setText(card.path("key").asText());
+                note.setText("Loaded " + card.path("name").asText("") + (card.path("machine").asText("").isBlank() ? "" : " (" + card.path("machine").asText() + ")")
+                        + ", fingerprint " + card.path("fingerprint").asText("") + ". Compare it with them, then enter your passphrase.");
+            } catch (IOException | RuntimeException e) {
+                note.setText("Could not read that card: " + e.getMessage());
+            }
+        });
         var go = button("Add contact", true, () -> {});
         go.setOnAction(e -> {
             if (name.getText().isBlank() || key.getText().isBlank() || pass.getText().isEmpty()) return;
@@ -1279,7 +1332,7 @@ public final class MainWindow {
                 return "added " + n + " - compare its fingerprint with them";
             });
         });
-        var box = new VBox(10, h3("Add a person"), note("Pin the machine key of someone you know. Compare the fingerprint with them afterwards."),
+        var box = new VBox(10, h3("Add a person"), note, load,
                 name, key, pass, row(10, go, button("Esc  Cancel", false, dlg::close)));
         box.getStyleClass().add("dlgwin");
         var scene = new Scene(box, 520, 360);
