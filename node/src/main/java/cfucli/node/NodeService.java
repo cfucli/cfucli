@@ -628,6 +628,18 @@ public final class NodeService implements AutoCloseable {
         return n;
     }
 
+    /** Ends the session this node hosts when nobody is connected to it, so an approved contact can have
+     *  a fresh one (a contact whose viewer went away, or a window that was restarted, must not be shut
+     *  out by the session it left behind). A session with a viewer in it is left alone. */
+    boolean endIdleHost() {
+        var h = host;
+        if (h == null || h.connected()) return false;
+        h.close();
+        host = null;
+        sessionChanged();
+        return true;
+    }
+
     JsonNode sessions(JsonNode a) {
         var rows = SessionQueries.sessions(store.db(), Wire.i(a, "limit", 25));
         return Json.array(rows.stream().map(Json::session).toList());
