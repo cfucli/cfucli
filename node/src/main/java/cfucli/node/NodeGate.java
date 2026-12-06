@@ -20,7 +20,8 @@ public final class NodeGate {
     final TrustedWindows windows = new TrustedWindows();
     final BooleanSupplier vaultExists;
     final Consumer<char[]> prove;
-    volatile Approver approver;
+    /** The main window over its connection; the window in this process, if any, when none is connected. */
+    volatile Approver approver, local;
 
     NodeGate(BooleanSupplier vaultExists, Consumer<char[]> prove) {
         this.vaultExists = vaultExists;
@@ -34,12 +35,27 @@ public final class NodeGate {
         approver = a;
     }
 
+    /** The window hosting this node in the same process. */
+    public void localApprover(Approver a) {
+        local = a;
+    }
+
+    Approver current() {
+        var a = approver;
+        return a != null ? a : local;
+    }
+
+    /** The window that held this connection is gone: no approver, unless another took its place. */
+    void dropApprover(Approver a) {
+        if (approver == a) approver = null;
+    }
+
     public boolean hasApprover() {
-        return approver != null;
+        return current() != null;
     }
 
     <T> Optional<T> ask(Function<Approver, Optional<T>> f) {
-        var a = approver;
+        var a = current();
         return a == null ? Optional.empty() : f.apply(a);
     }
 
@@ -57,7 +73,7 @@ public final class NodeGate {
         if (engine.existing(peer, raw, new CfuScope(tier, detail, null)).isPresent()) return ALLOW;
         var pass = Wire.str(lease, "passphrase", Wire.str(args, "passphrase", null));
         if (pass != null) return byPassphrase(peer, raw, detail, pass.toCharArray(), Wire.bool(lease, "window", false));
-        if (approver == null) return new Refuse(PASSPHRASE, "no cfucli window is open to approve this");
+        if (current() == null) return new Refuse(PASSPHRASE, "no cfucli window is open to approve this");
         if (Wire.bool(lease, "force", false)) return new Refuse(PASSPHRASE, "the passphrase was asked for instead of the window");
         waiting.run();
         var out = PassphraseLease.agentAbove(raw)
@@ -101,6 +117,6 @@ public final class NodeGate {
             case "clear" -> revokeAll();
             default -> {}
         }
-        return Leases.list(engine, windows, approver != null);
+        return Leases.list(engine, windows, current() != null);
     }
 }
