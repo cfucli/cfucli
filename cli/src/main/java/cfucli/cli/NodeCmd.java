@@ -48,7 +48,7 @@ final class NodeStopCmd implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        var c = new NodeClient(opts.node);
+        var c = opts.existing();
         if (!c.running()) {
             Out.line("node '" + opts.node + "' is not running");
             return 0;

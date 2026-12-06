@@ -4,12 +4,13 @@ import module java.base;
 import picocli.CommandLine.*;
 
 /** Opens the vault in the node: the machine key, contacts, and later access passwords and
- *  approvals. The first time it creates the vault, asking the new passphrase twice. */
-@Command(name = "unlock", description = "Unlock cfucli with your passphrase (the first time: choose one).")
+ *  approvals. When another cfucli on this machine has it open, that one is asked first, and its
+ *  window approves (F2) instead of the passphrase being typed again; --ask-passphrase skips that.
+ *  The first time it creates the vault, asking the new passphrase twice. */
+@Command(name = "unlock", description = "Unlock cfucli: approved in an open cfucli window, or with your passphrase (the first time: choose one).")
 public final class UnlockCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
-
 
     @Override
     public Integer call() {
@@ -19,6 +20,15 @@ public final class UnlockCmd implements Callable<Integer> {
             return 0;
         }
         var create = !st.path("exists").asBoolean();
+        if (!create && !opts.askPassphrase && !opts.stdin) {
+            Out.err("cfucli: asking another cfucli on this machine to open the vault here; approve it in its window (F2).");
+            var d = opts.client().onWaiting(w -> {}).call("unlock", Map.of("delegate", true), cfucli.node.NodeClient.APPROVAL_WAIT.plusMinutes(1));
+            if (d.path("unlocked").asBoolean()) {
+                Out.line("Unlocked (approved in the cfucli window). Machine key " + d.path("fingerprint").asText());
+                return 0;
+            }
+            Out.err("cfucli: no cfucli window approved it; the passphrase instead.");
+        }
         var pass = create ? Passphrase.askNew("New passphrase (6 characters or more; it cannot be recovered): ", opts.stdin) : Passphrase.ask("Passphrase: ", opts.stdin);
         if (pass == null) return Exits.USAGE;
         var r = opts.client().call("unlock", Map.of("passphrase", new String(pass), "create", create), Duration.ofMinutes(1));
