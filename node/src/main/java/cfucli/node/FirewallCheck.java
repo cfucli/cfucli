@@ -51,17 +51,18 @@ public final class FirewallCheck {
         }
     }
 
-    /** A standard user's machine never opens a socket Windows would ask about: direct and hole-punched
-     *  connections are switched off (the relay is used), unless a rule for this program already exists.
-     *  Seen 2026-12-06 on a laptop whose user could not approve the prompt. Returns whether it did so. */
+    /** A standard user's machine does not open the one thing Windows asks about and only an administrator can
+     *  allow: the LAN listener (a TCP port other computers connect to). Hole punching stays on: it starts from
+     *  this side, the firewall lets the answers back in, and it reached the other end on a laptop whose user could
+     *  not approve the question (2026-12-06, same network, "now connected over warren"). Unless a rule for this
+     *  program already exists. Returns whether it changed anything. */
     public static boolean spareStandardUserThePrompt(cfucli.relay.Settings settings) {
         if (!standardUser()) return false;
-        if (Boolean.FALSE.equals(settings.lanDirect()) && Boolean.FALSE.equals(settings.warren())) return false;
+        if (Boolean.FALSE.equals(settings.lanDirect())) return false;
         if (!now().willAsk()) return false;
         settings.lanDirect(false);
-        settings.warren(false);
-        cfucli.relay.SettingsStore.update(x -> x.lanDirect(false).warren(false));
-        System.err.println("[node] this user cannot approve the Windows firewall question: direct connections are off, the relay is used");
+        cfucli.relay.SettingsStore.update(x -> x.lanDirect(false));
+        System.err.println("[node] this user cannot approve the Windows firewall question: no LAN listener, hole punching and the relay stay");
         return true;
     }
 
