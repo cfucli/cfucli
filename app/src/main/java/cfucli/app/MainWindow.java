@@ -190,8 +190,8 @@ public final class MainWindow {
                     e.consume();
                 } else if (isConn() && e.getCode() == KeyCode.F6) showSessionWindow();
                 else if (isConn() && e.getCode() == KeyCode.F8) endSession();
-                else if ("home".equals(outer) && e.getCode() == KeyCode.F3) console("contact", "add");
-                else if ("set".equals(outer) && e.getCode() == KeyCode.F7) console(snap.signedInAs() == null ? "login" : "logout");
+                else if ("home".equals(outer) && e.getCode() == KeyCode.F3) addContact();
+                else if ("set".equals(outer) && e.getCode() == KeyCode.F7) { if (snap.signedInAs() == null) signIn(); else signOut(); }
                 else return;
                 e.consume();
                 return;
@@ -555,7 +555,9 @@ public final class MainWindow {
 
     void gateAct(Gate g, KeyCode code) {
         switch (code) {
-            case F2 -> console(g == Gate.UNLOCK ? "unlock" : "login");
+            case F2 -> {
+                if (g == Gate.UNLOCK) unlockDialog(); else signIn();
+            }
             case F3 -> {
                 if (g == Gate.FORCE) importUpstash();
             }
@@ -606,7 +608,7 @@ public final class MainWindow {
         if (snap.queryNode() == null) {
             box.getChildren().add(placeholder("No cfucli node is running on this machine yet.",
                     "Your contacts, sign-in and approvals are kept by a node. Start one, or share this machine (F9).",
-                    button("Start a node", false, () -> console("status"))));
+                    button("Start a node", false, this::startNode)));
             return box;
         }
         var cards = new FlowPane(14, 14);
@@ -627,7 +629,7 @@ public final class MainWindow {
         }
         if (snap.contactsError() != null) {
             box.getChildren().add(note("Contacts are locked: " + snap.contactsError() + ". Unlock with your passphrase to see them."));
-            box.getChildren().add(row(10, button("Unlock…", false, () -> console("unlock"))));
+            box.getChildren().add(row(10, button("Unlock…", false, this::unlockDialog)));
         }
         if (people.isEmpty() && snap.contactsError() == null)
             box.getChildren().add(note("No contacts yet. Add one with its key (F3 opens a console for \"cfucli contact add\")."));
@@ -635,7 +637,7 @@ public final class MainWindow {
         box.getChildren().add(sub(people.size() + " people and machines · double-click or Enter to connect"));
         box.getChildren().add(scroll(cards));
         box.getChildren().add(row(10,
-                button("F3 Add person", false, () -> console("contact", "add")),
+                button("F3 Add person", false, () -> addContact()),
                 button("F9 Share this machine", false, () -> spawn("--host")),
                 button("F10 Connect by session id", false, () -> spawn("--join"))));
         return box;
@@ -704,9 +706,9 @@ public final class MainWindow {
         var form = form();
         var who = snap.signedInAs();
         form.addRow(0, dim("Signed in as"), who == null
-                ? row(10, warn("not signed in"), button("F7 Sign in with Google", true, () -> console("login")))
-                : row(10, avatar(who), new Label(who), button("Switch user", false, () -> console("login")),
-                        button("F7 Sign out", false, () -> console("logout"))));
+                ? row(10, warn("not signed in"), button("F7 Sign in with Google", true, this::signIn))
+                : row(10, avatar(who), new Label(who), button("Switch user", false, this::switchUser),
+                        button("F7 Sign out", false, this::signOut)));
         form.addRow(1, dim("My picture"), row(10, avatar(who == null ? "?" : who), sub("from Google, when signed in")));
         form.addRow(2, dim("This machine's node"), mono(snap.queryNode() == null ? "(none running)" : snap.queryNode()));
         var vault = new VBox(6, new Label("🛡 Bitwarden"), note("Saving these secrets to Bitwarden is coming. Today they stay in this machine's vault, under your passphrase."));
@@ -783,7 +785,7 @@ public final class MainWindow {
         box.getChildren().add(sub("contacts who may connect to this machine without asking"));
         if (snap.approvalsError() != null) {
             box.getChildren().add(note("Locked: " + snap.approvalsError()));
-            box.getChildren().add(row(10, button("Unlock…", false, () -> console("unlock"))));
+            box.getChildren().add(row(10, button("Unlock…", false, this::unlockDialog)));
         } else if (snap.approvals() == null || snap.approvals().path("approvals").isEmpty()) {
             box.getChildren().add(note(snap.queryNode() == null ? "No node is running." : "Nobody has a lease or a standing approval here."));
         } else {
@@ -795,7 +797,7 @@ public final class MainWindow {
                 var until = text(a, "until");
                 var ends = until == null ? "standing" : stamp(until) + (a.path("expired").asBoolean(false) ? " (ended)" : "");
                 grid.addRow(r++, new Label(name), new Label(stamp(text(a, "granted"))), new Label(ends),
-                        button("Withdraw", false, () -> console("approvals", "revoke", name)).also("d"));
+                        button("Withdraw", false, () -> revoke(name)).also("d"));
             }
             box.getChildren().add(grid);
         }
@@ -1008,46 +1010,257 @@ public final class MainWindow {
         }
     }
 
-    /** A cli verb in a console of its own, for what needs a passphrase or a browser: a tab in Tabs
-     *  (fxterm-tabs) when it runs, where the person and an agent can both read it; otherwise a console
-     *  window (user, 2026-12-05). */
-    void console(String... verb) {
-        var exe = Relaunch.selfExe();
-        var cli = new ArrayList<String>();
-        if (exe != null) cli.add(exe.toString());
-        else {
-            // Run from a plain jar (a test copy): the same java, the same home, the same jar.
-            cli.addAll(List.of(Paths.get(System.getProperty("java.home"), "bin", "java").toString(),
-                    "-Duser.home=" + System.getProperty("user.home"), "--enable-native-access=ALL-UNNAMED", "-jar", Relaunch.jar().toString()));
+    // ---------------------------------------------------------------- dialogs and account actions
+    // Everything the window does that needs a passphrase, a browser or a form is a dialog of the
+    // window itself (user, 2026-12-05): no console, no terminal, nothing to type elsewhere.
+
+    /** Asks the passphrase in a small window of its own, then hands it over. */
+    void askPassphrase(String title, String why, Consumer<String> ok) {
+        var dlg = new Stage();
+        dlg.initOwner(stage);
+        dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
+        dlg.setTitle("cfucli");
+        var field = new PasswordField();
+        field.setPromptText("passphrase");
+        var go = button("Enter  OK", true, () -> {});
+        var cancel = button("Esc  Cancel", false, dlg::close);
+        Runnable submit = () -> {
+            var p = field.getText();
+            if (p.isEmpty()) return;
+            dlg.close();
+            ok.accept(p);
+        };
+        go.setOnAction(e -> submit.run());
+        field.setOnAction(e -> submit.run());
+        var box = new VBox(10, h3(title), note(why), field, row(10, go, cancel));
+        box.getStyleClass().addAll("dlg", "window");
+        var scene = new Scene(box, 460, 210);
+        scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                e.consume();
+                dlg.close();
+            }
+        });
+        dlg.setScene(scene);
+        dlg.setOnShown(e -> {
+            DarkTitleBar.apply(dlg);
+            field.requestFocus();
+        });
+        dlg.show();
+    }
+
+    /** Runs a node call off the screen thread and says how it went. */
+    void act(String doing, Supplier<String> work) {
+        message.setText(doing + "…");
+        Thread.ofPlatform().daemon().start(() -> {
+            String said;
+            try {
+                said = work.get();
+            } catch (RuntimeException e) {
+                said = null;
+                var why = Dialogs.reason(e);
+                Platform.runLater(() -> {
+                    message.setText(why);
+                    Dialogs.error(stage, doing + " did not work", why);
+                });
+            }
+            var ok = said;
+            if (ok != null) Platform.runLater(() -> {
+                message.setText(ok);
+                refresh();
+            });
+        });
+    }
+
+    String node() {
+        var n = snap.queryNode();
+        if (n == null) throw new IllegalStateException("no cfucli node is running yet");
+        return n;
+    }
+
+    void unlockDialog() {
+        askPassphrase("Unlock cfucli", "Your sign-in, contacts and approvals are kept locked under your passphrase.", p ->
+                act("Unlocking", () -> {
+                    new NodeClient(node()).call("unlock", Map.of("passphrase", p, "create", false), CALL);
+                    return "unlocked";
+                }));
+    }
+
+    void startNode() {
+        act("Starting a node", () -> {
+            new NodeClient(AppArgs.DEFAULT_NODE).ensureRunning(null, Relaunch.jar());
+            return "node started";
+        });
+    }
+
+    /** Google sign-in: the browser opens, the passphrase (asked first, here) keeps the result in the vault. */
+    void signIn() {
+        askPassphrase("Sign in", "Your passphrase keeps the sign-in locked in the vault on this machine. The browser opens for Google next.", p -> {
+            var q = node();
+            message.setText("Finish signing in in the browser…");
+            Thread.ofPlatform().daemon().start(() -> {
+                try {
+                    var client = new NodeClient(q);
+                    if (snap.vaultLocked()) client.call("unlock", Map.of("passphrase", p, "create", false), CALL);
+                    var base = cfucli.relay.Rendezvous.resolve(cfucli.relay.SettingsStore.load()).map(cfucli.relay.RendezvousAddress::url)
+                            .orElseThrow(() -> new IllegalStateException("no cfucli relay is configured or live yet"));
+                    var si = new cfucli.relay.SignIn(base);
+                    var link = si.start(null, computerName());
+                    if (!cfucli.relay.SignIn.openBrowser(link)) Platform.runLater(() -> message.setText("open this link to sign in: " + link));
+                    var account = si.await(java.time.Duration.ofMinutes(10));
+                    var save = new LinkedHashMap<String, Object>(Map.of("do", "save", "passphrase", p));
+                    for (var fld : cfucli.relay.Account.FIELDS) {
+                        var v = account.getPropertyByName(fld.name());
+                        if (v != null) save.put(fld.name(), v.toString());
+                    }
+                    client.call("account", save, java.time.Duration.ofMinutes(1));
+                    cfucli.relay.SettingsStore.update(x -> x.presenceAvailable(true));
+                    Platform.runLater(() -> {
+                        message.setText("signed in as " + account.email());
+                        refresh();
+                    });
+                } catch (RuntimeException e) {
+                    var why = Dialogs.reason(e);
+                    Platform.runLater(() -> {
+                        message.setText(why);
+                        Dialogs.error(stage, "Signing in did not work", why);
+                    });
+                }
+            });
+        });
+    }
+
+    void switchUser() {
+        signOutThen(this::signIn);
+    }
+
+    void signOut() {
+        signOutThen(() -> {});
+    }
+
+    void signOutThen(Runnable next) {
+        var q = node();
+        act("Signing out", () -> {
+            var c = new NodeClient(q);
+            try {
+                c.call("dir", Map.of("op", "signOut"), java.time.Duration.ofSeconds(30));
+            } catch (RuntimeException ignored) {
+                // the relay was not told; the sign-in is removed from this machine anyway
+            }
+            c.call("account", Map.of("do", "forget"), CALL);
+            cfucli.relay.SettingsStore.update(x -> x.presenceAvailable(false));
+            Platform.runLater(next);
+            return "signed out";
+        });
+    }
+
+    static String computerName() {
+        var n = System.getenv(System.getProperty("os.name").toLowerCase().contains("win") ? "COMPUTERNAME" : "HOSTNAME");
+        if (n == null || n.isBlank()) {
+            try {
+                n = InetAddress.getLocalHost().getHostName();
+            } catch (IOException e) {
+                n = "computer";
+            }
         }
-        cli.addAll(List.of(verb));
-        var said = "cfucli " + String.join(" ", verb);
-        var windows = System.getProperty("os.name").toLowerCase().contains("win");
+        return n.toLowerCase();
+    }
+
+    /** A contact: a name and the other machine's key, pinned under the passphrase. */
+    void addContact() {
+        var dlg = new Stage();
+        dlg.initOwner(stage);
+        dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
+        dlg.setTitle("cfucli");
+        var name = new TextField();
+        name.setPromptText("name, for example Ben");
+        var key = new TextArea();
+        key.setPromptText("their machine key: they find it in Settings, Account, \"Machine id\"");
+        key.setPrefRowCount(3);
+        key.setWrapText(true);
+        var pass = new PasswordField();
+        pass.setPromptText("your passphrase");
+        var go = button("Add contact", true, () -> {});
+        go.setOnAction(e -> {
+            if (name.getText().isBlank() || key.getText().isBlank() || pass.getText().isEmpty()) return;
+            dlg.close();
+            var n = name.getText().strip();
+            var k = key.getText().strip();
+            var p = pass.getText();
+            act("Adding " + n, () -> {
+                new NodeClient(node()).call("contact", Map.of("do", "add", "name", n, "key", k, "notes", "", "passphrase", p), CALL);
+                return "added " + n + " - compare its fingerprint with them";
+            });
+        });
+        var box = new VBox(10, h3("Add a person"), note("Pin the machine key of someone you know. Compare the fingerprint with them afterwards."),
+                name, key, pass, row(10, go, button("Esc  Cancel", false, dlg::close)));
+        box.getStyleClass().addAll("dlg", "window");
+        var scene = new Scene(box, 520, 360);
+        scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                e.consume();
+                dlg.close();
+            }
+        });
+        dlg.setScene(scene);
+        dlg.setOnShown(e -> {
+            DarkTitleBar.apply(dlg);
+            name.requestFocus();
+        });
+        dlg.show();
+    }
+
+    void revoke(String who) {
+        askPassphrase("Withdraw " + who, "Taking an approval back asks your passphrase; " + who + " will be asked again next time.", p ->
+                act("Withdrawing " + who, () -> {
+                    new NodeClient(node()).call("approvals", Map.of("do", "revoke", "name", who, "passphrase", p), CALL);
+                    return "withdrew " + who;
+                }));
+    }
+
+    void importRelayFile(Path file) {
         try {
-            var line = cli.stream().map(a -> a.contains(" ") ? "\"" + a + "\"" : a).collect(Collectors.joining(" "));
-            // On Windows Tabs is fxterm-tabs.cmd, which only cmd.exe can start.
-            var ctl = new ArrayList<String>(windows ? List.of("cmd.exe", "/c", "fxterm-tabs") : List.of("fxterm-tabs"));
-            ctl.addAll(List.of("ctl", "new", "command=" + (windows ? "cmd /k " : "") + line, "title=" + said, "front=true"));
-            var tab = new ProcessBuilder(ctl).redirectErrorStream(true).start();
-            var out = new String(tab.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (tab.waitFor() == 0 && out.contains("\"ok\":true")) {
-                message.setText("opened a Tabs tab for: " + said);
+            var found = cfucli.relay.RelayBlob.parse(Files.readString(file, StandardCharsets.UTF_8));
+            if (found.isEmpty()) {
+                message.setText("no REDIS_URL or UPSTASH_REDIS_REST_* line in that file");
                 return;
             }
+            cfucli.relay.SettingsStore.update(x -> found.forEach((k, v) -> cfucli.relay.RelayBlob.apply(x, k, v)));
+            message.setText("imported " + found.size() + " setting(s); restart cfucli to use them");
+            render();
         } catch (IOException e) {
-            // no Tabs on this machine: a console window below
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            message.setText("cannot read " + file + ": " + e.getMessage());
         }
-        try {
-            var cmd = new ArrayList<String>();
-            if (windows) cmd.addAll(List.of("cmd.exe", "/c", "start", "\"cfucli\"", "cmd.exe", "/k"));
-            cmd.addAll(cli);
-            new ProcessBuilder(cmd).start();
-            message.setText("opened a console for: " + said);
-        } catch (IOException e) {
-            message.setText("could not open a console: " + e.getMessage());
+    }
+
+    /** The cfucli update, run quietly with its words shown here. Only an installed cfucli can update itself. */
+    void runUpdate() {
+        var exe = Relaunch.selfExe();
+        if (exe == null) {
+            message.setText("this is a test copy: it is replaced by the next test build, not updated");
+            return;
         }
+        message.setText("checking for updates…");
+        Thread.ofPlatform().daemon().start(() -> {
+            String out;
+            try {
+                var p = new ProcessBuilder(exe.toString(), "update").redirectErrorStream(true).start();
+                out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+                p.waitFor();
+            } catch (IOException e) {
+                out = "could not run the update: " + e.getMessage();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            var said = out;
+            Platform.runLater(() -> {
+                message.setText(said.lines().reduce((x, y) -> y).orElse("done"));
+                Dialogs.error(stage, "Updates", said);
+            });
+        });
     }
 
     /** The same lines "cfucli relay set --from" reads, so the file moves the relay to another machine. */
@@ -1078,11 +1291,11 @@ public final class MainWindow {
         var chooser = new javafx.stage.FileChooser();
         chooser.setTitle("Import an Upstash relay file");
         var file = chooser.showOpenDialog(stage);
-        if (file != null) console("relay", "set", "--from", file.toString());
+        if (file != null) importRelayFile(file.toPath());
     }
 
     void checkUpdates() {
-        console("update");
+        runUpdate();
     }
 
     static String version() {
