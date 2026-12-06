@@ -11,6 +11,8 @@ final class FirewallNotice {
 
     /** True to go on, false when the person chose to stop here. */
     static boolean beforeListening() {
+        // A person who cannot approve the question is not asked it: direct connections are switched off instead.
+        if (FirewallCheck.spareStandardUserThePrompt(cfucli.relay.SettingsStore.load())) return true;
         var fw = FirewallCheck.now();
         if (!fw.willAsk()) return true;
         var publicNet = String.valueOf(fw.network()).contains("public");
