@@ -271,6 +271,115 @@ class MainWindowHeadlessTest {
         assertNull(r[1], "an answering host says nothing");
     }
 
+    static void png(Node root, String name) {
+        var img = root.snapshot(null, null);
+        try {
+            var buf = new java.awt.image.BufferedImage((int) img.getWidth(), (int) img.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (var y = 0; y < buf.getHeight(); y++) for (var x = 0; x < buf.getWidth(); x++) buf.setRGB(x, y, img.getPixelReader().getArgb(x, y));
+            ImageIO.write(buf, "png", Paths.get("target", name).toFile());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    static void find(Node n, String cls, List<Node> out) {
+        if (n.getStyleClass().contains(cls) && !out.contains(n)) out.add(n);
+        if (n instanceof javafx.scene.control.ScrollPane sp && sp.getContent() != null) find(sp.getContent(), cls, out);
+        if (n instanceof Parent p) p.getChildrenUnmodifiable().forEach(c -> find(c, cls, out));
+    }
+
+    MainWindow.Snapshot oneHost() {
+        var card = new NodeCard().node("rtest").role("host").connected(true).prettyId("307 432 925").shell("cmd.exe").transport("LAN direct");
+        return new MainWindow.Snapshot(List.of(card), "rtest", j("{\"signedInAs\":\"asha@example.com\"}"), null, null, null, null, null, null,
+                j("{\"exists\":true,\"unlocked\":true}"), null);
+    }
+
+    @Test
+    void aConnectionTabHasACrossThatEndsItsSessionAndHomeAndSettingsHaveNone() throws Exception {
+        var asked = new CopyOnWriteArrayList<String>();
+        var r = onFx(() -> {
+            var w = new MainWindow();
+            w.nodeCall = (node, verb) -> {
+                asked.add(node + ":" + verb);
+                return j("{}");
+            };
+            w.refreshAfter = () -> {};
+            w.snap = oneHost();
+            w.outer = "rtest";
+            w.render();
+            var crosses = new ArrayList<Node>();
+            find(w.rail, "tabx", crosses);
+            var onTab = crosses.stream().map(c -> c.getParent()).toList();
+            var tabsWithCross = onTab.stream().filter(p -> texts(p).contains("Sharing")).count();
+            png(w.stage.getScene().getRoot(), "window-tab-cross.png");
+            w.endSession("rtest", true);
+            return new Object[] {crosses.size(), tabsWithCross, texts(w.rail)};
+        });
+        assertEquals(1, r[0], "one cross: on the connection, none on Home, Settings or Approvals: " + r[2]);
+        assertEquals(1L, r[1], "and it sits on the connection tab");
+        for (var i = 0; i < 50 && asked.isEmpty(); i++) Thread.sleep(100);
+        assertEquals(List.of("rtest:end"), asked, "the cross ends that node's session");
+    }
+
+    @Test
+    void theExchangesAreTheChildrenOfAgenticActivityDrawnAsATree() throws Exception {
+        var r = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = oneHost();
+            w.outer = "rtest";
+            w.inner = "act";
+            w.conn = new MainWindow.Conn("rtest", j("[{\"jobId\":\"a1\",\"command\":\"one\",\"origin\":\"cli\",\"state\":\"done\",\"exitCode\":0,\"millis\":3000,\"startedAt\":\"1796550000000\"},"
+                    + "{\"jobId\":\"a2\",\"command\":\"two\",\"origin\":\"cli\",\"state\":\"done\",\"exitCode\":0,\"millis\":200,\"startedAt\":\"1796549000000\"},"
+                    + "{\"jobId\":\"a3\",\"command\":\"three\",\"origin\":\"cli\",\"state\":\"done\",\"exitCode\":0,\"millis\":200,\"startedAt\":\"1796548000000\"}]"), "", null, null);
+            w.render();
+            var root = w.stage.getScene().getRoot();
+            root.applyCss();
+            root.layout();
+            png(root, "window-activity-tree.png");
+            var v = new ArrayList<Node>();
+            var h = new ArrayList<Node>();
+            find(w.centre.getParent(), "treeline-v", v);
+            find(w.centre.getParent(), "treeline-h", h);
+            return new Object[] {v, h};
+        });
+        @SuppressWarnings("unchecked") var v = (List<Node>) r[0];
+        @SuppressWarnings("unchecked") var h = (List<Node>) r[1];
+        assertEquals(3, v.size(), "a line down at each child");
+        assertEquals(3, h.size(), "a branch to each child");
+        var first = ((javafx.scene.shape.Line) v.get(0)).getEndY();
+        var last = ((javafx.scene.shape.Line) v.get(2)).getEndY();
+        assertTrue(last < first || first == 0, "the last child ends the line: " + first + " vs " + last);
+    }
+
+    @Test
+    void anExchangeWrapsLongLinesAndColoursInputOutputAndErrorsApart() throws Exception {
+        var r = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = oneHost();
+            w.outer = "rtest";
+            w.inner = "job:a1";
+            var longLine = "x".repeat(400);
+            w.conn = new MainWindow.Conn("rtest", j("[]"), "", j("{\"jobId\":\"a1\",\"command\":\"build\",\"origin\":\"cli\",\"state\":\"done\",\"exitCode\":1,\"millis\":3000,\"startedAt\":\"1796550000000\","
+                    + "\"stdout\":\"compiled 12 files\\n" + longLine + "\\n\",\"stderr\":\"error: cannot find symbol\\n\"}"), null);
+            w.render();
+            png(w.stage.getScene().getRoot(), "window-exchange-colours.png");
+            var runs = new ArrayList<Node>();
+            find(w.centre, "termrun", runs);
+            var flows = new ArrayList<Node>();
+            find(w.centre, "termflow", flows);
+            var scrolls = new ArrayList<Node>();
+            find(w.centre, "termscroll", scrolls);
+            return new Object[] {runs, flows, scrolls};
+        });
+        @SuppressWarnings("unchecked") var runs = (List<Node>) r[0];
+        assertEquals(3, runs.size());
+        assertTrue(runs.get(0).getStyleClass().contains("term-in") && runs.get(1).getStyleClass().contains("term-out") && runs.get(2).getStyleClass().contains("term-err"),
+                "three colour classes, in this order: input, output, error");
+        @SuppressWarnings("unchecked") var scrolls = (List<Node>) r[2];
+        assertTrue(((javafx.scene.control.ScrollPane) scrolls.get(0)).isFitToWidth(), "fits the width, so a long line wraps");
+        assertTrue(((javafx.scene.text.Text) runs.get(1)).getText().contains("x".repeat(400)));
+    }
+
     static void collectWarn(Node n, List<String> out) {
         if (n instanceof javafx.scene.control.Label l && l.getStyleClass().contains("warn")) out.add(l.getText());
         if (n instanceof Parent p) p.getChildrenUnmodifiable().forEach(c -> collectWarn(c, out));
