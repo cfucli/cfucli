@@ -33,7 +33,7 @@
         <luvjfx.version>1.0</luvjfx.version>
         <!-- the node's local endpoint, process chains, leases and the approval windows (PRP 000W) -->
         <leasegate.version>0.5.1</leasegate.version>
-        <pty4jffm.version>0.1.0-SNAPSHOT</pty4jffm.version>
+        <pty4jffm.version>0.1.0</pty4jffm.version>
         <javafx.version>25.0.4</javafx.version>
         <!-- the tray icon and its JavaFX menu through FFM on Windows, macOS and Linux, no java.awt (PRP 0012) -->
         <fxtray.version>0.1</fxtray.version>
