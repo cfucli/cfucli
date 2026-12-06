@@ -138,6 +138,8 @@ final class NodeKnocks implements AutoCloseable {
 
     final Map<String, Object[]> seen = new ConcurrentHashMap<>();
 
+    static final Duration PEEK_WAIT = Duration.ofSeconds(3);
+
     /** Which contacts are online and what they say about themselves:
      *  {"people": {"Ben": {"online": true, "label": "build-box", "name": "Ben", "picture": "https://..."}}}.
      *  A name is missing when it cannot be told (Upstash carries no presence). Cached for 20 s, so a
@@ -153,7 +155,13 @@ final class NodeKnocks implements AutoCloseable {
                 if (hit == null || System.currentTimeMillis() - (Long) hit[0] > 20_000) {
                     if (t == null) t = service.relay();
                     if (service.relayIsUpstash()) return out;
-                    hit = new Object[] {System.currentTimeMillis(), Knock.peek(t, c.publicKey())};
+                    // A relay that sits on the question must not hold the answer: what was known last
+                    // time is shown, and a person never seen yet is left out until the relay answers.
+                    var relay = t;
+                    var peeked = Bounded.call(PEEK_WAIT, () -> Knock.peek(relay, c.publicKey()));
+                    if (peeked.isPresent()) hit = new Object[] {System.currentTimeMillis(), peeked.get()};
+                    else if (hit == null) continue;
+                    else hit = new Object[] {System.currentTimeMillis() - 15_000, hit[1]};
                     seen.put(c.publicKey(), hit);
                 }
                 @SuppressWarnings("unchecked") var beat = (Map<String, String>) hit[1];

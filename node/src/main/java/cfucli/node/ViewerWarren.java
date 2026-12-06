@@ -81,6 +81,22 @@ final class ViewerWarren implements AutoCloseable {
         }
     }
 
+    /** Whether the session is on the host's warren door now. */
+    boolean onDoor() {
+        return door != null && viewer.transport == door;
+    }
+
+    /** The host went quiet on the warren path: back to the relay at once, not after warren's own wait. */
+    boolean fallBack() {
+        try {
+            viewer.moveTo(relay);
+            return true;
+        } catch (RuntimeException e) {
+            notices.accept("could not move the session to " + relay.name() + ": " + e.getMessage());
+            return false;
+        }
+    }
+
     String waysIn() {
         return WaysIn.describe(end, !viewer.transport.direct(), FirewallCheck.last());
     }

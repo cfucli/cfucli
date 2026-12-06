@@ -291,8 +291,11 @@ public final class NodeService implements AutoCloseable {
             n.putNull("host");
         }
         if (v != null) {
-            var vn = Json.status(v.status());
+            var vn = Json.status(v.statusNow());
             vn.put("sessionId", v.sessionId());
+            vn.put("path", v.path());
+            vn.put("pathAnswering", v.pathAnswering());
+            vn.put("quietSeconds", v.quietSeconds());
             var vt = viewerTransport;
             if (vt != null) {
                 vn.put("transport", vt.description());
@@ -385,6 +388,8 @@ public final class NodeService implements AutoCloseable {
                     + " and not on the shared relay; if the host is on the shared relay, sign in first: cfucli login", e);
             throw e;
         }
+        var joined = viewer;
+        joined.onGiveUp(() -> viewerGaveUp(joined));
         sessionChanged();
         var n = Wire.obj();
         n.put("sessionId", sessionId);
@@ -395,7 +400,7 @@ public final class NodeService implements AutoCloseable {
             choice.notes().forEach(notes::add);
             n.set("transportNotes", notes);
         }
-        n.set("status", Json.status(viewer.status()));
+        n.set("status", Json.status(joined.statusNow()));
         return n;
     }
 
@@ -663,9 +668,13 @@ public final class NodeService implements AutoCloseable {
         var v = viewer;
         var h = host;
         if (v != null) {
-            v.close();
+            // Detached first and closed afterwards, on its own thread: closing a dead path can wait,
+            // and the end must not. Taking the fields here (and not after the close) also means a
+            // close that finishes late cannot clear a viewer that joined in the meantime.
+            var vt = viewerTransport;
             viewer = null;
-            closeViewerTransport();
+            viewerTransport = null;
+            Thread.ofVirtual().name("viewer close").start(() -> closeViewer(v, vt));
             n.put("viewerClosed", true);
         }
         if (h != null) {
@@ -843,6 +852,29 @@ public final class NodeService implements AutoCloseable {
     void closeViewerTransport() {
         var vt = viewerTransport;
         viewerTransport = null;
+        closeViewerTransport(vt);
+    }
+
+    void closeViewer(ViewerSession v, TransportChoice vt) {
+        try {
+            v.close();
+        } catch (RuntimeException e) {
+            System.err.println("[node] closing the viewer failed: " + e);
+        }
+        closeViewerTransport(vt);
+    }
+
+    /** The host stayed silent, and the viewer closed itself: forget it, unless a newer one has taken its place. */
+    synchronized void viewerGaveUp(ViewerSession v) {
+        if (viewer != v) return;
+        var vt = viewerTransport;
+        viewer = null;
+        viewerTransport = null;
+        Thread.ofVirtual().name("viewer close").start(() -> closeViewer(v, vt));
+        sessionChanged();
+    }
+
+    void closeViewerTransport(TransportChoice vt) {
         if (vt == null) return;
         if (transport != null && vt.transport() == transport.transport()) return;
         try {
