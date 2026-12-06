@@ -191,6 +191,30 @@ class MainWindowHeadlessTest {
         assertTrue(t.contains("Change passphrase"), t);
     }
 
+    @Test
+    void relayUsageIsShownAsTheDaysShareNeverAMonth() throws Exception {
+        // the node's answer, built the way the node builds it, so the words come from RelayQuota.statusLine
+        var day = cfucli.relay.RelayQuota.from(j("{\"period\":\"day\",\"month\":\"2026-12-07\",\"usedBytes\":12582912,\"quotaBytes\":35651584,"
+                + "\"leftBytes\":23068672,\"resetAt\":\"2026-12-07T00:00:00.000Z\",\"poolBytes\":7158278826,\"poolUsedBytes\":1000,\"users\":200,"
+                + "\"over\":false,\"busy\":false,\"refused\":null}"));
+        var line = cfucli.relay.RelayQuota.statusLine(day);
+        var r = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = new MainWindow.Snapshot(List.of(), "default", j("{\"signedInAs\":\"asha@example.com\"}"), j(cfucli.relay.RelayQuota.json(day)),
+                    null, null, null, null, null, j("{\"exists\":true,\"unlocked\":true}"), null);
+            w.outer = "set";
+            w.settingsPage = "Relays";
+            w.render();
+            return new String[] {w.usage.getText(), texts(w.centre)};
+        });
+        assertEquals(line, r[0]);
+        assertTrue(r[0].startsWith("Relay today: 12 MiB of your 34 MiB share, resets "), r[0]);
+        assertTrue(r[0].endsWith(" your time"), r[0]);
+        assertTrue(r[1].contains(line), "Settings, Relays shows the same line: " + r[1]);
+        assertTrue(r[1].contains("Today") && !r[1].contains("This month"), r[1]);
+        assertFalse(r[0].toLowerCase().contains("month"));
+    }
+
     static void buttons(Node n, StringBuilder sb) {
         if (n instanceof javafx.scene.control.Button b) sb.append(b.getText()).append(' ');
         if (n instanceof javafx.scene.Parent p) p.getChildrenUnmodifiable().forEach(c -> buttons(c, sb));
