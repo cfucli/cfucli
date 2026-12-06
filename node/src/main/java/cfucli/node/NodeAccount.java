@@ -20,7 +20,10 @@ final class NodeAccount {
         // Forgetting needs no passphrase: losing a sign-in grants nobody anything.
         if ("forget".equals(Wire.str(a, "do", "status"))) AccountStore.delete();
         if ("save".equals(Wire.str(a, "do", "status"))) {
-            vault.changing(a);
+            // Needs the vault open, not the passphrase again: signing in, out or refreshing the picture
+            // is routine. What asks the passphrase again is what changes who is trusted (contacts,
+            // approvals) or the passphrase itself.
+            vault.require();
             var acc = new Account();
             for (var f : Account.FIELDS) {
                 var v = Wire.str(a, f.name(), null);

@@ -17,7 +17,9 @@ final class NodeContacts {
     JsonNode op(JsonNode a) {
         var what = Wire.str(a, "do", "list");
         if (what.equals("list")) return list(vault.require().data());
-        var v = vault.changing(a);
+        // Pinning or forgetting a key decides who is trusted: the passphrase again. Renaming, notes and
+        // the hide-ip choice do not.
+        var v = (what.equals("add") || what.equals("remove")) ? vault.changing(a) : vault.require();
         var d = v.data();
         var name = Wire.str(a, "name", "");
         v.update(switch (what) {

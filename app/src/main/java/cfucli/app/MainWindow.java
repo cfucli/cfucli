@@ -1102,38 +1102,41 @@ public final class MainWindow {
 
     /** Google sign-in: the browser opens, the passphrase (asked first, here) keeps the result in the vault. */
     void signIn() {
-        askPassphrase("Sign in", "Your passphrase keeps the sign-in locked in the vault on this machine. The browser opens for Google next.", p -> {
-            var q = node();
-            message.setText("Finish signing in in the browser…");
-            Thread.ofPlatform().daemon().start(() -> {
-                try {
-                    var client = new NodeClient(q);
-                    if (snap.vaultLocked()) client.call("unlock", Map.of("passphrase", p, "create", false), CALL);
-                    var base = cfucli.relay.Rendezvous.resolve(cfucli.relay.SettingsStore.load()).map(cfucli.relay.RendezvousAddress::url)
-                            .orElseThrow(() -> new IllegalStateException("no cfucli relay is configured or live yet"));
-                    var si = new cfucli.relay.SignIn(base);
-                    var link = si.start(null, computerName());
-                    if (!cfucli.relay.SignIn.openBrowser(link)) Platform.runLater(() -> message.setText("open this link to sign in: " + link));
-                    var account = si.await(java.time.Duration.ofMinutes(10));
-                    var save = new LinkedHashMap<String, Object>(Map.of("do", "save", "passphrase", p));
-                    for (var fld : cfucli.relay.Account.FIELDS) {
-                        var v = account.getPropertyByName(fld.name());
-                        if (v != null) save.put(fld.name(), v.toString());
-                    }
-                    client.call("account", save, java.time.Duration.ofMinutes(1));
-                    cfucli.relay.SettingsStore.update(x -> x.presenceAvailable(true));
-                    Platform.runLater(() -> {
-                        message.setText("signed in as " + account.email());
-                        refresh();
-                    });
-                } catch (RuntimeException e) {
-                    var why = Dialogs.reason(e);
-                    Platform.runLater(() -> {
-                        message.setText(why);
-                        Dialogs.error(stage, "Signing in did not work", why);
-                    });
+        // Nothing is asked here: the vault is open (an open vault keeps the sign-in without the
+        // passphrase again), or the passphrase screen over the window is showing and comes first.
+        if (snap.vault() != null && (!snap.vault().path("exists").asBoolean(true) || snap.vaultLocked())) {
+            message.setText("set up or unlock cfucli first");
+            return;
+        }
+        var q = node();
+        message.setText("Finish signing in in the browser…");
+        Thread.ofPlatform().daemon().start(() -> {
+            try {
+                var client = new NodeClient(q);
+                var base = cfucli.relay.Rendezvous.resolve(cfucli.relay.SettingsStore.load()).map(cfucli.relay.RendezvousAddress::url)
+                        .orElseThrow(() -> new IllegalStateException("no cfucli relay is configured or live yet"));
+                var si = new cfucli.relay.SignIn(base);
+                var link = si.start(null, computerName());
+                if (!cfucli.relay.SignIn.openBrowser(link)) Platform.runLater(() -> message.setText("open this link to sign in: " + link));
+                var account = si.await(java.time.Duration.ofMinutes(10));
+                var save = new LinkedHashMap<String, Object>(Map.of("do", "save"));
+                for (var fld : cfucli.relay.Account.FIELDS) {
+                    var v = account.getPropertyByName(fld.name());
+                    if (v != null) save.put(fld.name(), v.toString());
                 }
-            });
+                client.call("account", save, java.time.Duration.ofMinutes(1));
+                cfucli.relay.SettingsStore.update(x -> x.presenceAvailable(true));
+                Platform.runLater(() -> {
+                    message.setText("signed in as " + account.email());
+                    refresh();
+                });
+            } catch (RuntimeException e) {
+                var why = Dialogs.reason(e);
+                Platform.runLater(() -> {
+                    message.setText(why);
+                    Dialogs.error(stage, "Signing in did not work", why);
+                });
+            }
         });
     }
 

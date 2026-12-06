@@ -47,16 +47,17 @@ public final class LoginCmd implements Callable<Integer> {
         // than failing after the browser step (seen 2026-12-05 on a first sign-in from the window).
         var vault = opts.client().call("vault", Map.of(), Duration.ofSeconds(30));
         var create = !vault.path("exists").asBoolean(false);
-        var pass = create
-                ? Passphrase.askNew("No vault yet: choose a passphrase to keep your sign-in in (6 characters or more; it cannot be recovered): ", stdin)
-                : Passphrase.ask("Passphrase (to keep the sign-in in the vault): ", stdin);
-        if (pass == null) return Exits.USAGE;
+        // An unlocked vault needs no passphrase to keep the sign-in: only a vault to make or to open does.
         if (create || !vault.path("unlocked").asBoolean(false)) {
+            var pass = create
+                    ? Passphrase.askNew("No vault yet: choose a passphrase to keep your sign-in in (6 characters or more; it cannot be recovered): ", stdin)
+                    : Passphrase.ask("Passphrase (to keep the sign-in in the vault): ", stdin);
+            if (pass == null) return Exits.USAGE;
             opts.client().call("unlock", Map.of("passphrase", new String(pass), "create", create), Duration.ofMinutes(1));
+            Arrays.fill(pass, '\0');
             if (create) Out.line("Vault created. A forgotten passphrase cannot be recovered: keep it safe.");
         }
-        var save = new LinkedHashMap<String, Object>(Map.of("do", "save", "passphrase", new String(pass)));
-        Arrays.fill(pass, '\0');
+        var save = new LinkedHashMap<String, Object>(Map.of("do", "save"));
         for (var f : Account.FIELDS) {
             var v = account.getPropertyByName(f.name());
             if (v != null) save.put(f.name(), v.toString());
