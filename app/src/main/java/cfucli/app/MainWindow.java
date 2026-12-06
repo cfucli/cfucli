@@ -591,6 +591,11 @@ public final class MainWindow {
             pass2.setOnAction(e -> submitPassphrase());
             Platform.runLater(pass1::requestFocus);
         }
+        if (g == Gate.UNLOCK) StdinPassphrase.take().ifPresent(p -> {
+            var text = new String(p);
+            Arrays.fill(p, '\0');
+            unlockWith(text, false);
+        });
     }
 
     /** Creates the vault (first run) or unlocks it, in the node, from the window. */
@@ -608,6 +613,10 @@ public final class MainWindow {
                 return;
             }
         }
+        unlockWith(p, create);
+    }
+
+    void unlockWith(String p, boolean create) {
         var node = snap.queryNode();
         passProblem.setText(create ? "Creating…" : "Unlocking…");
         Thread.ofPlatform().daemon().start(() -> {

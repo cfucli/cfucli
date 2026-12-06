@@ -11,7 +11,7 @@ public final class CallFromAnotherProcess {
         try {
             if (args[1].equals("approver")) {
                 var info = NodeInfo.read(args[0]).orElseThrow();
-                try (var io = NodeEndpoint.connect(info.endpoint())) {
+                try (var io = NodeEndpoint.connect(info)) {
                     io.writeFrame(Wire.line(Wire.request("approver", Map.of())));
                     System.out.println("ANSWER " + io.readFrame());
                 }

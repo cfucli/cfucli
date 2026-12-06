@@ -38,6 +38,10 @@ public final class WindowCmd implements Callable<Integer> {
     @Option(names = "--local", description = "with --host: share on this machine only - nothing is announced on the relay")
     boolean local;
 
+    @Option(names = "--passphrase-stdin", description = "the passphrase on stdin, one line: the window unlocks with it"
+            + " (or lets itself in over a node already unlocked) without anyone typing it, for a script that restarts the window")
+    boolean passphraseStdin;
+
     @Option(names = {"-h", "--help"}, usageHelp = true, description = "usage for this verb; see 'cfucli guide' for the manual")
     boolean help;
 
@@ -64,6 +68,7 @@ public final class WindowCmd implements Callable<Integer> {
         if (node != null) a.addAll(List.of("--node", node));
         if (shell != null) a.addAll(List.of("--shell", shell));
         if (local) a.add("--local");
+        if (passphraseStdin) a.add("--passphrase-stdin");
         return a;
     }
 }

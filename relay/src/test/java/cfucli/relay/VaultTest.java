@@ -56,7 +56,7 @@ class VaultTest {
         assertEquals(pub, Vault.open("mango tree 7".toCharArray()).machineKey().publicKeyText());
         assertThrows(SecurityException.class, () -> Vault.open("mango tree 8".toCharArray()));
         // An older vault, written as before 2026-12-05: it opens, and comes back as Argon2id.
-        var old = new Vault(Vault.derive("mango tree 7".toCharArray(), v.salt, Vault.ROUNDS), v.salt, Vault.Kdf.PBKDF2, v.data());
+        var old = new Vault(VaultKdf.PBKDF2.derive("mango tree 7".toCharArray(), v.salt), v.salt, VaultKdf.PBKDF2, v.data());
         old.save();
         assertTrue(Files.readString(Vault.path()).contains("PBKDF2WithHmacSHA256"));
         assertEquals(pub, Vault.open("mango tree 7".toCharArray()).machineKey().publicKeyText());

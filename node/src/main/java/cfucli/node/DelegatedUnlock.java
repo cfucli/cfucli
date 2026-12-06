@@ -20,7 +20,7 @@ public final class DelegatedUnlock {
         }
         for (var info : others) {
             try {
-                var res = NodeCall.exchange(info.node(), info.endpoint(), Wire.request("vaultKey", Map.of("node", self)),
+                var res = NodeCall.exchange(info, Wire.request("vaultKey", Map.of("node", self)),
                         Duration.ofSeconds(20), onWaiting);
                 if (res.path("ok").asBoolean(false)) return Optional.of(res.get("result"));
             } catch (RuntimeException ignored) {

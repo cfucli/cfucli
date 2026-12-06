@@ -445,8 +445,9 @@ public final class NodeService implements AutoCloseable {
         if (target.isBlank()) throw new IllegalArgumentException("request needs --identity <name> - see 'online'");
         var me = requireIdentity();
         var wait = Duration.ofMillis(Wire.l(a, "waitMs", Duration.ofSeconds(60).toMillis()));
-        var requestId = Presence.sendRequest(relay(), target, me, node);
-        var reply = Presence.awaitReply(relay(), me, requestId, wait);
+        var once = KeyExchange.newKeyPair();
+        var requestId = Presence.sendRequest(relay(), target, me, node, once.getPublic());
+        var reply = Presence.awaitReply(relay(), me, requestId, once.getPrivate(), wait);
         if (reply == null) throw new IllegalStateException(target + " did not answer within " + wait.toSeconds()
                 + "s - they may be offline, or not available for requests right now");
         if (!reply.accepted()) throw new IllegalStateException(target + " declined"
@@ -474,6 +475,10 @@ public final class NodeService implements AutoCloseable {
      *  neither side ever has to read either one aloud. */
     JsonNode approve(JsonNode a) {
         var found = findPending(a);
+        if (Presence.replyKey(relay(), found.requesterIdentity(), found.requestId()).isEmpty()) {
+            Presence.reply(relay(), found.requesterIdentity(), found.requestId(), new Presence.Reply(false, Presence.OLDER, null, null));
+            throw new IllegalStateException("declined " + found.requesterIdentity() + ": " + Presence.OLDER);
+        }
         var hostArgs = Wire.obj();
         var shell = Wire.str(a, "shell", null);
         if (shell != null) hostArgs.put("shell", shell);

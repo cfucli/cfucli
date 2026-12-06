@@ -66,13 +66,13 @@ public final class NodeClient {
         var lease = req.putObject("lease");
         if (force) lease.put("force", true);
         if (window) lease.put("window", true);
-        var res = NodeCall.exchange(node, info.endpoint(), req, timeout, onWaiting);
+        var res = NodeCall.exchange(info, req, timeout, onWaiting);
         if ("passphrase".equals(res.path("code").asText()) && passphrases != null) {
             var p = passphrases.ask(res.path("error").asText());
             if (p != null) {
                 lease.put("passphrase", new String(p));
                 Arrays.fill(p, '\0');
-                res = NodeCall.exchange(node, info.endpoint(), req, timeout, onWaiting);
+                res = NodeCall.exchange(info, req, timeout, onWaiting);
                 lease.remove("passphrase");
             }
         }

@@ -27,7 +27,8 @@ public final class PresenceRoundTrip {
             if (seenByB.stream().noneMatch(e -> e.identity().equals(a)))
                 throw new IllegalStateException("B did not see A in the roster");
 
-            var requestId = Presence.sendRequest(relayB.transport(), a, b, "machine-b");
+            var once = KeyExchange.newKeyPair();
+            var requestId = Presence.sendRequest(relayB.transport(), a, b, "machine-b", once.getPublic());
             System.out.println("B requested A, requestId=" + requestId);
 
             var pending = Presence.pollRequests(relayA.transport(), a);
@@ -38,7 +39,7 @@ public final class PresenceRoundTrip {
             Presence.reply(relayA.transport(), b, requestId, new Presence.Reply(true, null, "123456789", "s3cr3t"));
             System.out.println("A replied accepted");
 
-            var reply = Presence.awaitReply(relayB.transport(), b, requestId, Duration.ofSeconds(10));
+            var reply = Presence.awaitReply(relayB.transport(), b, requestId, once.getPrivate(), Duration.ofSeconds(10));
             System.out.println("B received: " + reply);
             if (reply == null || !reply.accepted() || !"123456789".equals(reply.sessionId())
                 || !"s3cr3t".equals(reply.password()))
@@ -46,7 +47,7 @@ public final class PresenceRoundTrip {
 
             // A second wait for the same request must not hang or double-answer - the reply key
             // was deleted on first receipt.
-            var second = Presence.awaitReply(relayB.transport(), b, requestId, Duration.ofSeconds(2));
+            var second = Presence.awaitReply(relayB.transport(), b, requestId, once.getPrivate(), Duration.ofSeconds(2));
             System.out.println("second wait (expect null, already consumed): " + second);
 
             System.out.println("OK");

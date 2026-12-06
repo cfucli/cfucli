@@ -36,19 +36,26 @@ public final class Secrets {
     public static void put(String name, Map<String, String> value) {
         var v = vault;
         if (v == null) throw new IllegalStateException("cfucli is locked: run cfucli unlock");
-        v.update(v.data().withSecret(name, value));
+        v.change(d -> d.withSecret(name, value));
         STAMP.incrementAndGet();
     }
 
     public static void remove(String name) {
         var v = vault;
-        if (v != null && v.data().secrets().containsKey(name)) v.update(v.data().withSecret(name, null));
+        if (v != null && v.data().secrets().containsKey(name)) v.change(d -> d.withSecret(name, null));
         STAMP.incrementAndGet();
     }
 
-    /** Changes whenever a credential is stored, removed, or the vault opens or closes. */
+    /** Changes whenever a credential is stored, removed, or the vault opens or closes, here or in
+     *  another cfucli process holding the same vault. */
     public static long stamp() {
+        var v = vault;
+        if (v != null) v.data();
         return STAMP.get();
+    }
+
+    static void changed() {
+        STAMP.incrementAndGet();
     }
 
     static void importLegacy(String name, String file) {

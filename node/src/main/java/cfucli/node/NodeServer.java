@@ -42,7 +42,7 @@ public final class NodeServer implements AutoCloseable {
     public static NodeServer start(String node, NodeService service) {
         var endpoint = NodeEndpoint.of(node);
         var server = new NodeServer(node, service, endpoint, NodeEndpoint.serve(endpoint), LegacyPort.open());
-        new NodeInfo(node, server.legacy.port(), ProcessHandle.current().pid(), System.currentTimeMillis(), endpoint).write();
+        new NodeInfo(node, server.legacy.port(), ProcessHandle.current().pid(), System.currentTimeMillis(), endpoint, NodeInfo.ownStart()).write();
         service.onShutdown(server::close);
         Thread.ofPlatform().name("node-accept").daemon().start(server::accept);
         return server;
@@ -170,7 +170,7 @@ public final class NodeServer implements AutoCloseable {
      *  connect to it later and wait forever for an answer that no thread will give. */
     void wakeAccept() {
         for (var i = 0; i < 2; i++) {
-            try (var io = NodeEndpoint.connect(endpoint)) {
+            try (var io = NodeEndpoint.connectUnchecked(endpoint)) {
                 io.writeFrame("{}");
             } catch (RuntimeException ignored) {
             }

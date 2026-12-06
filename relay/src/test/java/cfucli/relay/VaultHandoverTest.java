@@ -28,12 +28,12 @@ class VaultHandoverTest {
         var first = Vault.create("correct horse".toCharArray());
         var second = Vault.openWithKey(first.handoverKey());
         assertEquals(first.machineKey().publicKeyText(), second.machineKey().publicKeyText());
-        second.update(second.data());
+        second.change(d -> d);
         var wrong = first.handoverKey();
         wrong[0] ^= 1;
         assertThrows(SecurityException.class, () -> Vault.openWithKey(wrong));
         first.changePassphrase("correct horse".toCharArray(), "new staple".toCharArray());
-        var e = assertThrows(IllegalStateException.class, () -> second.update(second.data()));
+        var e = assertThrows(IllegalStateException.class, () -> second.change(d -> d));
         assertTrue(e.getMessage().contains("changed by another cfucli"), e.getMessage());
         assertEquals(first.machineKey().publicKeyText(), Vault.open("new staple".toCharArray()).machineKey().publicKeyText());
     }

@@ -7,8 +7,9 @@ import cfucli.relay.Home;
 /** Where a running node listens. Same shape as proj's daemon: a small file the client reads, so
  *  the cli needs no configuration and no discovery protocol. {@code endpoint} is the user-only
  *  pipe or socket every call goes through; {@code port} only answers older clients with a refusal.
- *  A file with no endpoint was written by an older node. */
-public record NodeInfo(String node, int port, long pid, long startedAt, String endpoint) {
+ *  A file with no endpoint was written by an older node. {@code processStart} (epoch ms, as the OS
+ *  reports it) lets a client tell the node from a later process that got its pid (NodePeer). */
+public record NodeInfo(String node, int port, long pid, long startedAt, String endpoint, long processStart) {
 
     static final ObjectMapper JSON = new ObjectMapper();
 
@@ -24,7 +25,7 @@ public record NodeInfo(String node, int port, long pid, long startedAt, String e
         var tmp = target.resolveSibling(target.getFileName() + ".tmp");
         try {
             JSON.writeValue(tmp.toFile(), Map.of(
-                    "node", node, "port", port, "pid", pid, "startedAt", startedAt, "endpoint", endpoint));
+                    "node", node, "port", port, "pid", pid, "startedAt", startedAt, "endpoint", endpoint, "processStart", processStart));
             try {
                 Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException e) {
@@ -44,7 +45,7 @@ public record NodeInfo(String node, int port, long pid, long startedAt, String e
             // null - so an unguarded dereference here is an NPE, not a caught IOException.
             if (m == null || !m.hasNonNull("pid")) return Optional.empty();
             return Optional.of(new NodeInfo(node, m.path("port").asInt(0), m.get("pid").asLong(),
-                    m.path("startedAt").asLong(0L), m.hasNonNull("endpoint") ? m.get("endpoint").asText() : null));
+                    m.path("startedAt").asLong(0L), m.hasNonNull("endpoint") ? m.get("endpoint").asText() : null, m.path("processStart").asLong(0L)));
         } catch (IOException e) {
             return Optional.empty();
         }
@@ -55,6 +56,10 @@ public record NodeInfo(String node, int port, long pid, long startedAt, String e
             Files.deleteIfExists(path(node));
         } catch (IOException ignored) {
         }
+    }
+
+    static long ownStart() {
+        return ProcessHandle.current().info().startInstant().map(Instant::toEpochMilli).orElse(0L);
     }
 
     public boolean processAlive() {
