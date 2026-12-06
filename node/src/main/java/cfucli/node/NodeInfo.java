@@ -4,9 +4,11 @@ import module java.base;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import cfucli.relay.Home;
 
-/** Where a running node put its loopback port. Same shape as proj's daemon: a small file the
- *  client reads, so the cli needs no configuration and no discovery protocol. */
-public record NodeInfo(String node, int port, long pid, long startedAt) {
+/** Where a running node listens. Same shape as proj's daemon: a small file the client reads, so
+ *  the cli needs no configuration and no discovery protocol. {@code endpoint} is the user-only
+ *  pipe or socket every call goes through; {@code port} only answers older clients with a refusal.
+ *  A file with no endpoint was written by an older node. */
+public record NodeInfo(String node, int port, long pid, long startedAt, String endpoint) {
 
     static final ObjectMapper JSON = new ObjectMapper();
 
@@ -22,7 +24,7 @@ public record NodeInfo(String node, int port, long pid, long startedAt) {
         var tmp = target.resolveSibling(target.getFileName() + ".tmp");
         try {
             JSON.writeValue(tmp.toFile(), Map.of(
-                    "node", node, "port", port, "pid", pid, "startedAt", startedAt));
+                    "node", node, "port", port, "pid", pid, "startedAt", startedAt, "endpoint", endpoint));
             try {
                 Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException e) {
@@ -40,9 +42,9 @@ public record NodeInfo(String node, int port, long pid, long startedAt) {
             var m = JSON.readTree(p.toFile());
             // An empty file parses to a MissingNode rather than throwing, and get() on that returns
             // null - so an unguarded dereference here is an NPE, not a caught IOException.
-            if (m == null || !m.hasNonNull("port") || !m.hasNonNull("pid")) return Optional.empty();
-            return Optional.of(new NodeInfo(node, m.get("port").asInt(), m.get("pid").asLong(),
-                    m.hasNonNull("startedAt") ? m.get("startedAt").asLong() : 0L));
+            if (m == null || !m.hasNonNull("pid")) return Optional.empty();
+            return Optional.of(new NodeInfo(node, m.path("port").asInt(0), m.get("pid").asLong(),
+                    m.path("startedAt").asLong(0L), m.hasNonNull("endpoint") ? m.get("endpoint").asText() : null));
         } catch (IOException e) {
             return Optional.empty();
         }
@@ -57,5 +59,10 @@ public record NodeInfo(String node, int port, long pid, long startedAt) {
 
     public boolean processAlive() {
         return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
+    }
+
+    /** Written by a node from before the user-only endpoint (cfucli 0.6 and earlier). */
+    public boolean older() {
+        return endpoint == null;
     }
 }

@@ -12,7 +12,7 @@ public final class Node {
         var name = arg(args, "--node", RecordDb.DEFAULT_NODE);
         var existing = NodeInfo.read(name).filter(NodeInfo::processAlive);
         if (existing.isPresent()) {
-            System.err.println("[node] " + name + " already running on port " + existing.get().port()
+            System.err.println("[node] " + name + " already running at " + existing.get().endpoint()
                                + " (pid " + existing.get().pid() + ")");
             System.exit(3);
         }
@@ -20,7 +20,7 @@ public final class Node {
         var service = new NodeService(name, settings);
         var server = NodeServer.start(name, service);
         Runtime.getRuntime().addShutdownHook(new Thread(server::close, "node-shutdown"));
-        System.out.println("[node] " + name + " listening on 127.0.0.1:" + server.port()
+        System.out.println("[node] " + name + " listening at " + server.endpoint()
                            + "  store " + RecordDb.open(name).location());
         server.awaitShutdown();
         System.out.println("[node] " + name + " stopped");

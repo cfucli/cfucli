@@ -19,17 +19,20 @@ public final class ContactCmd implements Callable<Integer> {
         return l.call();
     }
 
-    /** One change: asks the passphrase, sends it with the change, prints the list that results. */
-    static int change(CommonOpts opts, boolean stdin, Map<String, Object> args, String done) {
-        return change(opts, stdin, "contact", args, done);
+    /** One change, and the list that results. Only a change of who is trusted (pinning or forgetting
+     *  a key, an approval) asks the passphrase; renaming, notes and hide-ip need only the open vault. */
+    static int change(CommonOpts opts, Map<String, Object> args, String done) {
+        return change(opts, "contact", args, done);
     }
 
-    static int change(CommonOpts opts, boolean stdin, String op, Map<String, Object> args, String done) {
-        var pass = Passphrase.ask("Passphrase: ", stdin);
-        if (pass == null) return Exits.USAGE;
+    static int change(CommonOpts opts, String op, Map<String, Object> args, String done) {
         var a = new LinkedHashMap<String, Object>(args);
-        a.put("passphrase", new String(pass));
-        Arrays.fill(pass, '\0');
+        if (op.equals("approvals") || Set.of("add", "remove").contains(String.valueOf(args.get("do")))) {
+            var pass = Passphrase.ask("Passphrase: ", opts.stdin);
+            if (pass == null) return Exits.USAGE;
+            a.put("passphrase", new String(pass));
+            Arrays.fill(pass, '\0');
+        }
         var r = opts.client().call(op, a, Duration.ofMinutes(1));
         if (opts.json) Out.json(r);
         else Out.line(done);
@@ -81,11 +84,10 @@ final class ContactAddCmd implements Callable<Integer> {
     @Parameters(index = "0", description = "the name you give the contact") String name;
     @Option(names = "--key", required = true, description = "their machine key, as cfucli vault key printed it") String key;
     @Option(names = "--notes", description = "anything you want to remember") String notes;
-    @Option(names = "--passphrase-stdin", description = "read the passphrase from stdin") boolean stdin;
 
     @Override
     public Integer call() {
-        return ContactCmd.change(opts, stdin, Map.of("do", "add", "name", name, "key", key, "notes", notes == null ? "" : notes),
+        return ContactCmd.change(opts, Map.of("do", "add", "name", name, "key", key, "notes", notes == null ? "" : notes),
                 "Pinned " + name + ". Check its fingerprint with them: cfucli contact list");
     }
 }
@@ -96,11 +98,10 @@ final class ContactRenameCmd implements Callable<Integer> {
     @Mixin CommonOpts opts;
     @Parameters(index = "0") String name;
     @Parameters(index = "1") String to;
-    @Option(names = "--passphrase-stdin", description = "read the passphrase from stdin") boolean stdin;
 
     @Override
     public Integer call() {
-        return ContactCmd.change(opts, stdin, Map.of("do", "rename", "name", name, "to", to), "Renamed " + name + " to " + to + ".");
+        return ContactCmd.change(opts, Map.of("do", "rename", "name", name, "to", to), "Renamed " + name + " to " + to + ".");
     }
 }
 
@@ -109,11 +110,10 @@ final class ContactRemoveCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
     @Parameters(index = "0") String name;
-    @Option(names = "--passphrase-stdin", description = "read the passphrase from stdin") boolean stdin;
 
     @Override
     public Integer call() {
-        return ContactCmd.change(opts, stdin, Map.of("do", "remove", "name", name), "Removed " + name + ".");
+        return ContactCmd.change(opts, Map.of("do", "remove", "name", name), "Removed " + name + ".");
     }
 }
 
@@ -123,11 +123,10 @@ final class ContactNoteCmd implements Callable<Integer> {
     @Mixin CommonOpts opts;
     @Parameters(index = "0") String name;
     @Parameters(index = "1", arity = "0..1") String notes;
-    @Option(names = "--passphrase-stdin", description = "read the passphrase from stdin") boolean stdin;
 
     @Override
     public Integer call() {
-        return ContactCmd.change(opts, stdin, Map.of("do", "note", "name", name, "notes", notes == null ? "" : notes), "Notes saved.");
+        return ContactCmd.change(opts, Map.of("do", "note", "name", name, "notes", notes == null ? "" : notes), "Notes saved.");
     }
 }
 
@@ -138,7 +137,6 @@ final class ContactSetCmd implements Callable<Integer> {
     @Parameters(index = "0") String name;
     @Parameters(index = "1", description = "hide-ip") String setting;
     @Parameters(index = "2", description = "on | off | default") String value;
-    @Option(names = "--passphrase-stdin", description = "read the passphrase from stdin") boolean stdin;
 
     @Override
     public Integer call() {
@@ -148,6 +146,6 @@ final class ContactSetCmd implements Callable<Integer> {
         }
         var a = new LinkedHashMap<String, Object>(Map.of("do", "hideIp", "name", name));
         if (!value.equals("default")) a.put("hideIp", value.equals("on"));
-        return ContactCmd.change(opts, stdin, a, "hide-ip for " + name + ": " + value + ".");
+        return ContactCmd.change(opts, a, "hide-ip for " + name + ": " + value + ".");
     }
 }

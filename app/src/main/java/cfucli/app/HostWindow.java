@@ -150,7 +150,7 @@ public final class HostWindow {
     void details() {
         SessionDetails.show(stage, session.sessionId(), session.password(),
                 host.service().dispatch("status", null).path("transport").asText("unknown"),
-                host.node(), host.port(), Icons.HOST_ACCENT);
+                host.node(), host.endpoint(), Icons.HOST_ACCENT);
     }
 
     void refresh() {

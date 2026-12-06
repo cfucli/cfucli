@@ -23,8 +23,6 @@ public final class LoginCmd implements Callable<Integer> {
     @Option(names = "--no-browser", description = "only print the link (for a machine with no browser, or to open it on a phone)")
     boolean noBrowser;
 
-    @Option(names = "--passphrase-stdin", description = "read the vault passphrase from stdin")
-    boolean stdin;
 
     @Option(names = "--minutes", description = "how long to wait for the browser sign-in (default: ${DEFAULT-VALUE})")
     int minutes = 10;
@@ -50,8 +48,8 @@ public final class LoginCmd implements Callable<Integer> {
         // An unlocked vault needs no passphrase to keep the sign-in: only a vault to make or to open does.
         if (create || !vault.path("unlocked").asBoolean(false)) {
             var pass = create
-                    ? Passphrase.askNew("No vault yet: choose a passphrase to keep your sign-in in (6 characters or more; it cannot be recovered): ", stdin)
-                    : Passphrase.ask("Passphrase (to keep the sign-in in the vault): ", stdin);
+                    ? Passphrase.askNew("No vault yet: choose a passphrase to keep your sign-in in (6 characters or more; it cannot be recovered): ", opts.stdin)
+                    : Passphrase.ask("Passphrase (to keep the sign-in in the vault): ", opts.stdin);
             if (pass == null) return Exits.USAGE;
             opts.client().call("unlock", Map.of("passphrase", new String(pass), "create", create), Duration.ofMinutes(1));
             Arrays.fill(pass, '\0');

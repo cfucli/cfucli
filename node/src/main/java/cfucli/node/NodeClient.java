@@ -2,17 +2,47 @@ package cfucli.node;
 
 import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /** How everything else reaches a node. Starts one if none is running, because an agent should not
- *  have to know that a daemon exists. */
+ *  have to know that a daemon exists. A call the node will not take without a lease comes back
+ *  with code "passphrase" when no window can approve it; with a passphrase source set, the
+ *  passphrase is asked once and the call made again with it. */
 public final class NodeClient {
 
     public static final Duration START_TIMEOUT = Duration.ofSeconds(45);
+    /** How long a call may wait once the node says a human is being asked in the window. */
+    public static final Duration APPROVAL_WAIT = Duration.ofMinutes(15);
 
     final String node;
+    Passphrases passphrases;
+    boolean force, window;
+    Consumer<String> onWaiting = w -> {};
 
     public NodeClient(String node) {
         this.node = node == null || node.isBlank() ? "default" : node;
+    }
+
+    public NodeClient passphrases(Passphrases p) {
+        passphrases = p;
+        return this;
+    }
+
+    /** Skip the window and ask the passphrase here: for a window that hangs or misbehaves. */
+    public NodeClient forcePassphrase(boolean f) {
+        force = f;
+        return this;
+    }
+
+    /** This caller is a cfucli window: a passphrase it proves trusts its own process for its life. */
+    public NodeClient asWindow() {
+        window = true;
+        return this;
+    }
+
+    public NodeClient onWaiting(Consumer<String> c) {
+        onWaiting = c;
+        return this;
     }
 
     public String node() {
@@ -30,37 +60,44 @@ public final class NodeClient {
     public JsonNode call(String verb, Map<String, Object> args, Duration timeout) {
         var info = NodeInfo.read(node).filter(NodeInfo::processAlive)
                 .orElseThrow(() -> new IllegalStateException("no node '" + node + "' is running"));
-        try (var s = new Socket()) {
-            s.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), info.port()), 5000);
-            s.setSoTimeout((int) Math.min(Integer.MAX_VALUE, timeout.toMillis()));
-            var out = new BufferedWriter(new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
-            out.write(Wire.line(Wire.request(verb, args)));
-            out.write('\n');
-            out.flush();
-            var in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
-            var line = in.readLine();
-            if (line == null) throw new IllegalStateException("node '" + node + "' closed the connection without answering");
-            var res = Wire.parse(line);
-            if (!res.path("ok").asBoolean(false)) {
-                throw new NodeException(res.path("error").asText("the node refused the request"));
+        if (info.older()) throw new NodeException("node '" + node + "' (pid " + info.pid() + ") runs an older cfucli that this one"
+                + " cannot talk to: end that process, or close the older window, and run this again");
+        var req = Wire.request(verb, args);
+        var lease = req.putObject("lease");
+        if (force) lease.put("force", true);
+        if (window) lease.put("window", true);
+        var res = NodeCall.exchange(node, info.endpoint(), req, timeout, onWaiting);
+        if ("passphrase".equals(res.path("code").asText()) && passphrases != null) {
+            var p = passphrases.ask(res.path("error").asText());
+            if (p != null) {
+                lease.put("passphrase", new String(p));
+                Arrays.fill(p, '\0');
+                res = NodeCall.exchange(node, info.endpoint(), req, timeout, onWaiting);
+                lease.remove("passphrase");
             }
-            return res.get("result");
-        } catch (SocketTimeoutException e) {
-            throw new IllegalStateException("node '" + node + "' did not answer '" + verb + "' in time", e);
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot reach node '" + node + "'", e);
         }
+        if (!res.path("ok").asBoolean(false)) throw refusal(res);
+        return res.get("result");
     }
 
-    /** Launches a node in the background and waits for its port file. */
+    static NodeException refusal(JsonNode res) {
+        var error = res.path("error").asText("the node refused the request");
+        var code = res.path("code").asText("");
+        return new NodeException(code.equals("passphrase")
+                ? "cfucli needs your approval: " + error + ". Run it in a terminal to type the passphrase,"
+                  + " or open the cfucli window to approve it there."
+                : error, code.isEmpty() ? null : code);
+    }
+
+    /** Launches a node in the background and waits for its file. */
     public NodeClient ensureRunning(Path javaHome, Path jar) {
         if (running()) return this;
         var java = (javaHome == null ? Paths.get(System.getProperty("java.home")) : javaHome)
                 .resolve("bin").resolve(cfucli.relay.Platform.javaExecutable(false));
         // user.home goes along, so a node started from a test copy with its own home stays in it
         // instead of opening the real one (seen 2026-12-05).
-        var cmd = new ArrayList<String>(List.of(java.toString(), "-Duser.home=" + System.getProperty("user.home"), "-cp", jar.toString(),
-                "cfucli.node.Node", "--node", node));
+        var cmd = new ArrayList<String>(List.of(java.toString(), "-Duser.home=" + System.getProperty("user.home"),
+                "--enable-native-access=ALL-UNNAMED", "-cp", jar.toString(), "cfucli.node.Node", "--node", node));
         try {
             var log = cfucli.relay.Home.subdir("run").resolve("node-" + node + ".log").toFile();
             new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log).start();
@@ -77,7 +114,7 @@ public final class NodeClient {
                 break;
             }
         }
-        throw new IllegalStateException("started a node but it never opened its port - see "
+        throw new IllegalStateException("started a node but it never opened its endpoint - see "
                 + cfucli.relay.Home.subdir("run").resolve("node-" + node + ".log"));
     }
 }

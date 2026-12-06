@@ -12,7 +12,7 @@ public final class NodeBusy extends RuntimeException {
     public final NodeInfo held;
 
     public NodeBusy(NodeInfo held) {
-        super("a node called '" + held.node() + "' is already running on port " + held.port()
+        super("a node called '" + held.node() + "' is already running at " + held.endpoint()
               + " (pid " + held.pid() + ")");
         this.held = held;
     }
