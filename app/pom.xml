@@ -199,6 +199,11 @@
             <groupId>io.github.cfucli</groupId>
             <artifactId>cfucli-node</artifactId>
         </dependency>
+        <!-- the approval and trust windows (PRP 000W); JavaFX comes from this pom, not from leasegate -->
+        <dependency>
+            <groupId>io.github.leasegate</groupId>
+            <artifactId>leasegate-ui</artifactId>
+        </dependency>
         <dependency>
             <groupId>io.github.luvml</groupId>
             <artifactId>luvjfx</artifactId>
