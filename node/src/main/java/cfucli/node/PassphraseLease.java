@@ -24,11 +24,22 @@ final class PassphraseLease {
             return;
         }
         var hop = AnchorSuggestion.suggest(chain, tree);
-        if (hop < 1 || chain.get(hop).startInstant().isEmpty()) return;
+        if (hop < 1 || chain.get(hop).startInstant().isEmpty() || !mine(chain.get(hop))) return;
         var n = chain.get(hop);
         var cap = DurationCaps.compute(CategoryClassifier.classify(n, hop, chain.size(), tree), Hops.effective(chain, hop),
                 n.descendantCount(), scope, rules).minutes();
         if (cap > 0) engine.grant(peer.imagePath(), n, Math.min(cap, AGENT_MINUTES), scope);
+    }
+
+    /** Only a process of this user, whose program can be read, may hold an automatic lease. Measured
+     *  2026-12-06 in WSL: leasegate suggested pid 2, the root-owned /init above every command any
+     *  wsl.exe starts, which would have let every java started that way in for half an hour.
+     *  leasegate's list of session roots names no Linux ones yet (leasegate PRP 0014). */
+    static boolean mine(AncestryNode n) {
+        if (n.imagePath().equals("(unknown)")) return false;
+        var me = ProcessHandle.current().info().user();
+        var owner = ProcessHandle.of(n.pid()).flatMap(h -> h.info().user());
+        return me.isPresent() && owner.isPresent() && me.get().equalsIgnoreCase(owner.get());
     }
 
     /** The nearest AI agent above the caller whose start time is known, or -1. */
