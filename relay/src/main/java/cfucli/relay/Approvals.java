@@ -6,14 +6,36 @@ import module java.base;
  *  granting again replaces it. An expired lease is simply not covering; {@link #prune} drops it. */
 public final class Approvals {
 
-    public static Optional<Approval> covering(VaultData d, String publicKey, Instant now) {
-        return d.approvals().stream().filter(a -> a.publicKey().equals(publicKey))
-                .filter(a -> a.until() == null || Instant.parse(a.until()).isAfter(now)).findFirst();
+    /** The longest any approval lasts (user, 2026-12-05: "infinite leases are not a good idea"). */
+    public static final Duration MAX = Duration.ofDays(365);
+
+    /** From this share of its time gone, a lease is marked and the person is nudged to extend it. */
+    public static final double NUDGE_AT = 0.9;
+
+    /** When an approval ends. One stored before the cap, with no end date, ends 365 days after it was given. */
+    public static Instant ends(Approval a) {
+        if (a.until() != null) return Instant.parse(a.until());
+        return Instant.parse(a.granted()).plus(MAX);
     }
 
-    /** {@code lease} null: standing until revoked. */
+    /** Whether the approval is past {@link #NUDGE_AT} of its time (and has not yet ended). */
+    public static boolean nudge(Approval a, Instant now) {
+        var end = ends(a);
+        if (!end.isAfter(now)) return false;
+        var start = Instant.parse(a.granted());
+        var total = Duration.between(start, end).toMillis();
+        return total > 0 && Duration.between(start, now).toMillis() >= NUDGE_AT * total;
+    }
+
+    public static Optional<Approval> covering(VaultData d, String publicKey, Instant now) {
+        return d.approvals().stream().filter(a -> a.publicKey().equals(publicKey))
+                .filter(a -> ends(a).isAfter(now)).findFirst();
+    }
+
+    /** {@code lease} null, or longer than {@link #MAX}: {@link #MAX}. Nothing lasts for ever. */
     public static VaultData grant(VaultData d, String publicKey, Duration lease) {
-        var a = new Approval(publicKey, lease == null ? null : Instant.now().plus(lease).toString(), Instant.now().toString());
+        var len = lease == null || lease.compareTo(MAX) > 0 ? MAX : lease;
+        var a = new Approval(publicKey, Instant.now().plus(len).toString(), Instant.now().toString());
         return d.withApprovals(Stream.concat(d.approvals().stream().filter(x -> !x.publicKey().equals(publicKey)), Stream.of(a)).toList());
     }
 
@@ -22,7 +44,7 @@ public final class Approvals {
     }
 
     public static VaultData prune(VaultData d, Instant now) {
-        return d.withApprovals(d.approvals().stream().filter(a -> a.until() == null || Instant.parse(a.until()).isAfter(now)).toList());
+        return d.withApprovals(d.approvals().stream().filter(a -> ends(a).isAfter(now)).toList());
     }
 
     /** "8h", "30m", "7d", "2w". */

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import javafx.application.Platform;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Label;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.*;
@@ -222,6 +223,38 @@ class MainWindowHeadlessTest {
     static void buttons(Node n, StringBuilder sb) {
         if (n instanceof javafx.scene.control.Button b) sb.append(b.getText()).append(' ');
         if (n instanceof javafx.scene.Parent p) p.getChildrenUnmodifiable().forEach(c -> buttons(c, sb));
+    }
+
+    @Test
+    void aLeasePastNinetyPercentIsMarkedAndRemindedAboutAndCanBeExtended() throws Exception {
+        var now = Instant.now();
+        var late = "{\"approvals\":[{\"name\":\"Carla\",\"granted\":\"" + now.minus(Duration.ofDays(95)) + "\",\"until\":\"" + now.plus(Duration.ofDays(5)) + "\",\"expired\":false,\"nudge\":true},"
+                + "{\"name\":\"Ben\",\"granted\":\"" + now.minus(Duration.ofDays(1)) + "\",\"until\":\"" + now.plus(Duration.ofDays(99)) + "\",\"expired\":false,\"nudge\":false}]}";
+        var r = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = new MainWindow.Snapshot(List.of(), "default", j("{\"signedInAs\":\"asha@example.com\"}"), null, null, null, j(late), null, null,
+                    j("{\"exists\":true,\"unlocked\":true}"), null);
+            w.outer = "appr";
+            w.render();
+            var sb = new StringBuilder(texts(w.centre));
+            buttons(w.centre, sb);
+            var page = sb.toString();
+            var warned = new ArrayList<String>();
+            collectWarn(w.centre, warned);
+            return new Object[] {page, w.leaseNote.getText(), warned};
+        });
+        var page = (String) r[0];
+        assertTrue(page.contains("4 days left") || page.contains("5 days left"), page);
+        assertTrue(page.contains("F4 Extend"), "the nudged lease has the F4 action: " + page);
+        assertTrue(((String) r[1]).contains("Carla"), "the status bar reminds: " + r[1]);
+        @SuppressWarnings("unchecked") var warned = (List<String>) r[2];
+        assertTrue(warned.stream().anyMatch(s -> s.contains("left")), "marked");
+        assertEquals(1, warned.size(), "only the late one is marked: " + warned);
+    }
+
+    static void collectWarn(Node n, List<String> out) {
+        if (n instanceof javafx.scene.control.Label l && l.getStyleClass().contains("warn")) out.add(l.getText());
+        if (n instanceof Parent p) p.getChildrenUnmodifiable().forEach(c -> collectWarn(c, out));
     }
 
     @Test

@@ -40,6 +40,8 @@ public final class MainWindow {
     final Label usage = new Label("");
     final Label version = new Label("cfucli " + version());
     final Label message = new Label("");
+    /** One short reminder while any lease is past 90% of its time. */
+    final Label leaseNote = new Label("");
     HBox statusBar;
 
     /** "home", "set", "appr" or a node name. */
@@ -129,11 +131,12 @@ public final class MainWindow {
         check.getStyleClass().add("link");
         check.setOnMouseClicked(e -> checkUpdates());
         message.getStyleClass().add("warn");
-        for (var l : List.of(usage, version, check)) l.setMinWidth(Region.USE_PREF_SIZE);
+        leaseNote.getStyleClass().add("warn");
+        for (var l : List.of(usage, version, check, leaseNote)) l.setMinWidth(Region.USE_PREF_SIZE);
         keys.setMinWidth(0);
         keys.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(keys, Priority.ALWAYS);
-        bar.getChildren().addAll(keys, message, usage, version, check);
+        bar.getChildren().addAll(keys, message, leaseNote, usage, version, check);
         bar.widthProperty().addListener((o, was, is) -> fitKeys());
         message.widthProperty().addListener((o, was, is) -> fitKeys());
         usage.widthProperty().addListener((o, was, is) -> fitKeys());
@@ -219,6 +222,7 @@ public final class MainWindow {
                 } else if (isConn() && e.getCode() == KeyCode.F6) showSessionWindow();
                 else if (isConn() && e.getCode() == KeyCode.F8) endSession();
                 else if ("home".equals(outer) && e.getCode() == KeyCode.F3) addContact();
+                else if ("appr".equals(outer) && e.getCode() == KeyCode.F4 && !nudgedLeases().isEmpty()) extend(text(nudgedLeases().get(0), "name"));
                 else if ("set".equals(outer) && e.getCode() == KeyCode.F7) { if (snap.signedInAs() == null) signIn(); else signOut(); }
                 else return;
                 e.consume();
@@ -375,6 +379,10 @@ public final class MainWindow {
         renderGate();
         var u = snap.usage();
         usage.setText(u != null && text(u, "status") != null ? text(u, "status") : "");
+        var nudged = nudgedLeases();
+        leaseNote.setText(nudged.isEmpty() ? "" : nudged.size() == 1
+                ? "a lease for " + text(nudged.get(0), "name") + " is nearly over: extend it in Approvals and leases"
+                : nudged.size() + " leases are nearly over: extend them in Approvals and leases");
         renderKeys();
     }
 
@@ -446,7 +454,8 @@ public final class MainWindow {
         var pairs = switch (outer) {
             case "home" -> List.of("Enter", "connect", "F9", "share this machine", "F10", "connect by id", "Ctrl+Down", "next tab");
             case "set" -> List.of("F7", snap.signedInAs() == null ? "sign in" : "sign out", "F5", "check updates", "Ctrl+Down", "next tab");
-            case "appr" -> List.of("F12", "refresh", "Ctrl+Down", "next tab");
+            case "appr" -> nudgedLeases().isEmpty() ? List.of("F12", "refresh", "Ctrl+Down", "next tab")
+                    : List.of("F4", "extend the lease nearly over", "F12", "refresh", "Ctrl+Down", "next tab");
             default -> List.of("Up/Down", "inner tabs", "F6", "open its window", "F8", "end session", "Ctrl+Down", "next tab");
         };
         for (var i = 0; i + 1 < pairs.size(); i += 2) {
@@ -463,7 +472,7 @@ public final class MainWindow {
     void fitKeys() {
         if (statusBar == null) return;
         var room = statusBar.getWidth() - statusBar.getPadding().getLeft() - statusBar.getPadding().getRight()
-                - message.getWidth() - usage.getWidth() - version.getWidth() - 230 - 5 * 18;
+                - message.getWidth() - leaseNote.getWidth() - usage.getWidth() - version.getWidth() - 230 - 5 * 18;
         var used = 0.0;
         for (var n : keys.getChildren()) {
             n.setVisible(true);
@@ -879,14 +888,18 @@ public final class MainWindow {
             box.getChildren().add(note(snap.queryNode() == null ? "No node is running." : "Nobody has a lease or a standing approval here."));
         } else {
             var grid = form();
-            grid.addRow(0, dim("Who"), dim("Given"), dim("Ends"), new Label(""));
+            grid.addRow(0, dim("Who"), dim("Given"), dim("Ends"), dim("Time left"), new Label(""));
             var r = 1;
             for (var a : snap.approvals().path("approvals")) {
                 var name = text(a, "name");
                 var until = text(a, "until");
-                var ends = until == null ? "standing" : stamp(until) + (a.path("expired").asBoolean(false) ? " (ended)" : "");
-                grid.addRow(r++, new Label(name), new Label(stamp(text(a, "granted"))), new Label(ends),
-                        button("Withdraw", false, () -> revoke(name)).also("d"));
+                var ended = a.path("expired").asBoolean(false);
+                var ends = stamp(until) + (ended ? " (ended)" : "");
+                var left = new Label(ended ? "ended" : timeLeft(until));
+                if (a.path("nudge").asBoolean(false) || ended) left.getStyleClass().add("warn");
+                var extendBtn = button(a.path("nudge").asBoolean(false) && nudgedLeases().get(0) == a ? "F4 Extend" : "Extend", false, () -> extend(name));
+                grid.addRow(r++, new Label(name), new Label(stamp(text(a, "granted"))), new Label(ends), left,
+                        row(8, extendBtn, button("Withdraw", false, () -> revoke(name)).also("d")));
             }
             box.getChildren().add(grid);
         }
@@ -1433,6 +1446,35 @@ public final class MainWindow {
             old.requestFocus();
         });
         dlg.show();
+    }
+
+    /** The leases past 90% of their time, the nearest to ending first. */
+    List<JsonNode> nudgedLeases() {
+        var out = new ArrayList<JsonNode>();
+        if (snap.approvals() != null) snap.approvals().path("approvals").forEach(a -> {
+            if (a.path("nudge").asBoolean(false)) out.add(a);
+        });
+        out.sort(Comparator.comparing(a -> text(a, "until")));
+        return out;
+    }
+
+    static String timeLeft(String until) {
+        try {
+            var d = java.time.Duration.between(Instant.now(), Instant.parse(until));
+            if (d.isNegative()) return "ended";
+            return d.toDays() >= 2 ? d.toDays() + " days left" : d.toHours() >= 1 ? d.toHours() + " hours left" : Math.max(1, d.toMinutes()) + " minutes left";
+        } catch (DateTimeParseException e) {
+            return "";
+        }
+    }
+
+    /** A new 365 days (at most), which asks the passphrase again like every approval. */
+    void extend(String who) {
+        askPassphrase("Extend " + who, "A new 365 days for " + who + ", counted from now. This asks your passphrase.", p ->
+                act("Extending " + who, () -> {
+                    new NodeClient(node()).asWindow().call("approvals", Map.of("do", "extend", "name", who, "passphrase", p), CALL);
+                    return "extended " + who + " for 365 days";
+                }));
     }
 
     void revoke(String who) {

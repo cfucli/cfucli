@@ -98,6 +98,22 @@ class ContactPromptHeadlessTest {
         var g = p.answer.get(5, TimeUnit.SECONDS);
         assertTrue(g.allowed() && g.standing());
         assertArrayEquals("correct horse".toCharArray(), g.passphrase());
+        assertEquals(Duration.ofDays(365), g.lease(), "a year is the default and the longest");
+    }
+
+    @Test
+    void f4OffersThirtyNinetyOr365DaysAndNeverForever() throws Exception {
+        var p = open(Duration.ofSeconds(60));
+        settle();
+        press(p, KeyCode.F4);
+        press(p, KeyCode.UP);
+        onFx(() -> {
+            p.pass.setText("correct horse");
+            p.pass.fireEvent(new javafx.event.ActionEvent());
+            return null;
+        });
+        assertEquals(Duration.ofDays(90), p.answer.get(5, TimeUnit.SECONDS).lease());
+        assertTrue(ContactPrompt.LEASES.stream().allMatch(d -> d.compareTo(Duration.ofDays(365)) <= 0));
     }
 
     @Test

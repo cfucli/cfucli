@@ -13,7 +13,8 @@ import javafx.stage.*;
 import cfucli.node.Grant;
 
 /** A contact knocking, as screen 13 draws it: approve once (F2), approve for a time (F3, the time chosen
- *  with Up and Down), keep it with the passphrase until revoked (F4), or refuse (Esc). Keys are ignored for
+ *  with Up and Down), a lease of 30, 90 or 365 days kept with the passphrase (F4), or refuse (Esc). Nothing
+ *  lasts longer than a year. Keys are ignored for
  *  the first two seconds, so typing that was already under way cannot answer it. Silence means no, as in
  *  {@link FxConsentGate}. */
 final class ContactPrompt {
@@ -22,12 +23,15 @@ final class ContactPrompt {
     static final List<Duration> TIMES = List.of(Duration.ofHours(1), Duration.ofHours(8), Duration.ofHours(24),
             Duration.ofDays(7), Duration.ofDays(30));
     static final int FIRST = 1;
+    /** The leases F4 offers, kept with the passphrase; the longest is the one chosen when it opens. */
+    static final List<Duration> LEASES = List.of(Duration.ofDays(30), Duration.ofDays(90), Duration.ofDays(365));
     static final Duration DEAF = Duration.ofSeconds(2);
 
     final CompletableFuture<Grant> answer = new CompletableFuture<>();
     final Stage stage = new Stage();
     final long opened = System.nanoTime();
     final ComboBox<String> times = new ComboBox<>();
+    final ComboBox<String> leases = new ComboBox<>();
     final PasswordField pass = new PasswordField();
     final Label hint = text("Type your passphrase, then Enter. Esc goes back.", "note");
 
@@ -42,8 +46,13 @@ final class ContactPrompt {
         times.getSelectionModel().select(FIRST);
         times.setFocusTraversable(false);
 
+        for (var d : LEASES) leases.getItems().add(name(d));
+        leases.getSelectionModel().select(LEASES.size() - 1);
+        leases.setFocusTraversable(false);
+
         pass.setPromptText("your cfucli passphrase");
-        pass.setOnAction(e -> decide(Grant.standing(pass.getText().toCharArray())));
+        pass.setOnAction(e -> decide(Grant.standing(LEASES.get(Math.max(0, leases.getSelectionModel().getSelectedIndex())),
+                pass.getText().toCharArray())));
         for (var n : List.of(pass, hint)) {
             n.setVisible(false);
             n.setManaged(false);
@@ -55,8 +64,10 @@ final class ContactPrompt {
         var timeNote = text("reconnects within that time need no approval; withdraw any time in Approvals and leases", "note");
         timeNote.setWrapText(true);
         var time = opt("F3", new VBox(forTime, timeNote), true, () -> decide(Grant.lease(chosen())));
-        var standing = opt("F4", new VBox(text("Lease with a password…", "bold"),
-                text("until revoked; confirm with your own passphrase", "note")), false, this::standing);
+        var forLease = new HBox(8, text("Lease with a password for", "bold"), leases);
+        forLease.setAlignment(Pos.CENTER_LEFT);
+        var standing = opt("F4", new VBox(forLease,
+                text("at most 365 days; Up and Down choose; confirm with your own passphrase", "note")), false, this::standing);
         var refuse = opt("Esc", text("Refuse", "bold"), false, () -> decide(Grant.DENY));
 
         var close = new HBox(countdown);
@@ -76,6 +87,10 @@ final class ContactPrompt {
                     hint.setVisible(false);
                     hint.setManaged(false);
                     box.requestFocus();
+                } else if (Keys.plain(e, KeyCode.DOWN) || Keys.plain(e, KeyCode.UP)) {
+                    e.consume();
+                    leases.getSelectionModel().select(Math.floorMod(leases.getSelectionModel().getSelectedIndex()
+                            + (e.getCode() == KeyCode.DOWN ? 1 : -1), LEASES.size()));
                 }
                 return;
             }
