@@ -138,6 +138,8 @@ final class NodeKnocks implements AutoCloseable {
 
     final Map<String, Object[]> seen = new ConcurrentHashMap<>();
 
+    static final Duration PEEK_WAIT = Duration.ofSeconds(3);
+
     /** Which contacts are online and what they say about themselves:
      *  {"people": {"Ben": {"online": true, "label": "build-box", "name": "Ben", "picture": "https://..."}}}.
      *  A name is missing when it cannot be told (Upstash carries no presence). Cached for 20 s, so a
@@ -156,13 +158,16 @@ final class NodeKnocks implements AutoCloseable {
                 if (hit != null && now - (Long) hit[0] <= 20_000) continue;
                 if (t == null) t = service.relay();
                 var tt = t;
-                // One look per contact at the same time, each on its own: a contact whose relay session
-                // is slow to open (or throws) must not hold up, or hide, the others. Their answers land in
-                // the cache even when this call has already given up waiting.
+                var before = hit;
+                // One look per contact at the same time, each on its own and each bounded: a relay that sits
+                // on the question must not hold up, or hide, the others. What was known last time is shown
+                // when a look fails, and a person never seen yet is left out until the relay answers. The
+                // answers land in the cache even when this call has already given up waiting.
                 looks.put(c, CompletableFuture.supplyAsync(() -> {
-                    var beat = Knock.peek(tt, c.publicKey());
-                    seen.put(c.publicKey(), new Object[] {System.currentTimeMillis(), beat});
-                    return beat;
+                    var peeked = Bounded.call(PEEK_WAIT, () -> Knock.peek(tt, c.publicKey()));
+                    if (peeked.isPresent()) seen.put(c.publicKey(), new Object[] {System.currentTimeMillis(), peeked.get()});
+                    else if (before != null) seen.put(c.publicKey(), new Object[] {System.currentTimeMillis() - 15_000, before[1]});
+                    return peeked.orElse(Map.of());
                 }, Executors.newVirtualThreadPerTaskExecutor()));
             }
         } catch (RuntimeException e) {
@@ -191,6 +196,7 @@ final class NodeKnocks implements AutoCloseable {
 
     /** How long a presence call waits for the slowest contact; shorter than the window's own wait. */
     static final Duration LOOK_WAIT = Duration.ofSeconds(4);
+
     /** The visitor's side: the contact's own hide-ip setting applies unless this call says otherwise. */
     JsonNode connect(JsonNode a) {
         var v = service.vault.require();

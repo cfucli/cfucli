@@ -29,6 +29,8 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
     final List<Runnable> watchers = new CopyOnWriteArrayList<>();
 
     volatile boolean closed;
+    volatile ViewerHeartbeat heartbeat;
+    volatile SessionStatus lastStatus;
     volatile RemoteState remote = RemoteState.unknown();
     volatile java.util.function.Supplier<String> snapshot;
 
@@ -56,6 +58,7 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
         recorder.control("joined session " + Ids.prettySessionId(sessionId)
                          + " on " + (status.hostName() == null ? "the host" : status.hostName()));
         if (warren) s.warren = ViewerWarren.start(s, transport, keys);
+        s.heartbeat = ViewerHeartbeat.start(s, ViewerHeartbeat.defaultEvery(transport.direct()));
         return s;
     }
 
@@ -310,6 +313,8 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
     }
 
     void onFrame(Frame f) {
+        var hb = heartbeat;
+        if (hb != null) hb.heard();
         switch (f.type()) {
             case OUTPUT -> {
                 recorder.output("host", f.asText());
@@ -381,7 +386,50 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
     }
 
     public SessionStatus status() {
-        return Sessions.status(transport, sessionId);
+        var s = Sessions.status(transport, sessionId);
+        lastStatus = s;
+        return s;
+    }
+
+    static final Duration STATUS_WAIT = Duration.ofSeconds(2), BYE_WAIT = Duration.ofSeconds(2);
+
+    /** Status that never waits on a dead path: when the host has been marked as not answering, or the
+     *  path does not answer within {@link #STATUS_WAIT}, it answers from what this node last knew,
+     *  with the state HOST_SILENT and the detail saying why. */
+    public SessionStatus statusNow() {
+        var hb = heartbeat;
+        if (hb == null || !hb.notAnswering()) {
+            var t = transport;
+            var fresh = Bounded.call(STATUS_WAIT, () -> Sessions.status(t, sessionId));
+            if (fresh.isPresent()) {
+                lastStatus = fresh.get();
+                return lastStatus;
+            }
+        }
+        var was = lastStatus;
+        var quiet = quietSeconds();
+        var detail = "the host's path (" + path() + ") is not answering" + (quiet > 0 ? ": nothing heard for " + quiet + " s" : "");
+        return new SessionStatus(sessionId, SessionState.HOST_SILENT,
+                was == null ? null : was.startedAt(), was == null ? null : was.lastBeat(),
+                was == null ? null : was.hostName(), was == null ? null : was.shell(),
+                was != null && was.locked(), was != null && was.viewOnly(), detail);
+    }
+
+    /** False while the host's path has gone quiet. */
+    public boolean pathAnswering() {
+        var hb = heartbeat;
+        return hb == null || !hb.notAnswering();
+    }
+
+    public long quietSeconds() {
+        var hb = heartbeat;
+        return hb == null ? 0 : hb.quietMillis() / 1000;
+    }
+
+    /** Told when the host stayed silent so long that this end closed the session by itself. */
+    void onGiveUp(Runnable r) {
+        var hb = heartbeat;
+        if (hb != null) hb.onGiveUp = r;
     }
 
     @Override
@@ -392,11 +440,12 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
             files.close();
         } catch (RuntimeException ignored) {
         }
-        try {
-            link.send(FrameType.BYE, new byte[0]);
-        } catch (RuntimeException ignored) {
-        }
-        link.close();
+        // A dead path makes a send wait for ever: the goodbye gets a moment and then the close goes on.
+        var l = link;
+        Bounded.call(BYE_WAIT, () -> l.send(FrameType.BYE, new byte[0]));
+        l.close();
+        var hb = heartbeat;
+        if (hb != null) hb.close();
         var w = warren;
         if (w != null) w.close();
         recorder.end("viewer left");
