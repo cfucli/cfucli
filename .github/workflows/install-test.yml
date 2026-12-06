@@ -1,0 +1,32 @@
+# Does `install` of a release work on a clean Windows machine, alone and over the previous release?
+name: install-test
+on:
+  push:
+    branches: ['prp/0010']
+    paths: ['.github/workflows/install-test.yml']
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: install 0.6.0, then 0.7.0 over it
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $base = 'https://github.com/cfucli/cfucli/releases/download'
+          $installed = "$env:LOCALAPPDATA\Programs\cfucli\cfucli.exe"
+          foreach ($v in '0.6.0', '0.7.0') {
+            New-Item -ItemType Directory $v | Out-Null
+            curl.exe -fLo "$v\cfucli.exe" "$base/v$v/cfucli.exe"
+            if ($LASTEXITCODE) { exit 1 }
+            & ".\$v\cfucli.exe" install
+            if ($LASTEXITCODE) { exit 1 }
+            if ((Get-FileHash $installed).Hash -ne (Get-FileHash "$v\cfucli.exe").Hash) { Write-Output "installed exe is not $v"; exit 1 }
+            $ver = & $installed -V
+            Write-Output $ver
+            if (-not ($ver -match [regex]::Escape($v))) { exit 1 }
+          }
+          $path = [Environment]::GetEnvironmentVariable('Path', 'User')
+          Write-Output $path
+          if (@($path -split ';' | Where-Object { $_ -like '*Programs\cfucli*' }).Count -ne 1) { exit 1 }
+          Get-ChildItem ([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('Programs')) -Filter 'cfucli*.lnk' -Recurse
+          exit 0
