@@ -32,6 +32,24 @@ public final class Knock {
         return Channels.NS + ":x:" + mailbox + ":" + KNOCKS;
     }
 
+    /** How long a heartbeat counts: the door beats every 20 s or so. */
+    public static final Duration PRESENCE_TTL = Duration.ofSeconds(75);
+
+    static String presenceKey(String mailbox) {
+        return Channels.NS + ":x:" + mailbox + ":presence";
+    }
+
+    /** The door says "here": a small record that expires by itself, so a machine that stops, sleeps or
+     *  loses its network is no longer shown online after a minute. */
+    public static void beat(RelayTransport t, String mailbox) {
+        t.putMeta(presenceKey(mailbox), Map.of("at", Long.toString(System.currentTimeMillis())), PRESENCE_TTL);
+    }
+
+    /** Whether that machine's door has beaten lately. */
+    public static boolean online(RelayTransport t, String hostPublicKey) {
+        return !t.getMeta(presenceKey(mailbox(hostPublicKey))).isEmpty();
+    }
+
     static String replies(String mailbox, String id) {
         return Channels.NS + ":x:" + mailbox + ":r" + id;
     }

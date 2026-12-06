@@ -40,12 +40,15 @@ public final class MainWindow {
     final Label usage = new Label("");
     final Label version = new Label("cfucli " + version());
     final Label message = new Label("");
+    HBox statusBar;
 
     /** "home", "set", "appr" or a node name. */
     String outer = "home";
     /** "act", "term", "scr", "chat" or "job:<id>". */
     String inner = "act";
     String settingsPage = "Account";
+    /** Whether the exchanges under Agentic activity show; the group folds like a group of tabs. */
+    boolean activityOpen = true;
 
     volatile Snapshot snap = Snapshot.EMPTY;
     volatile Conn conn = Conn.EMPTY;
@@ -58,8 +61,8 @@ public final class MainWindow {
     boolean gateWaived;
 
     record Snapshot(List<NodeCard> nodes, String queryNode, JsonNode status, JsonNode usage, JsonNode contacts,
-                    String contactsError, JsonNode approvals, String approvalsError, JsonNode online, JsonNode vault) {
-        static final Snapshot EMPTY = new Snapshot(List.of(), null, null, null, null, null, null, null, null, null);
+                    String contactsError, JsonNode approvals, String approvalsError, JsonNode online, JsonNode vault, JsonNode presence) {
+        static final Snapshot EMPTY = new Snapshot(List.of(), null, null, null, null, null, null, null, null, null, null);
 
         boolean vaultLocked() {
             return vault != null && vault.path("exists").asBoolean(false) && !vault.path("unlocked").asBoolean(false);
@@ -71,7 +74,7 @@ public final class MainWindow {
                     String.valueOf(n.connected()), String.valueOf(n.locked()), String.valueOf(n.viewOnly()),
                     String.valueOf(n.transport()), String.valueOf(n.detail()))).toList();
             return cards + "#" + queryNode + "#" + status + "#" + usage + "#" + contacts + "#" + contactsError
-                    + "#" + approvals + "#" + approvalsError + "#" + vault + "#" + (online == null ? "" : online.findValuesAsText("identity"));
+                    + "#" + approvals + "#" + approvalsError + "#" + vault + "#" + (online == null ? "" : online.findValuesAsText("identity")) + "#" + presence;
         }
 
         String signedInAs() {
@@ -116,7 +119,15 @@ public final class MainWindow {
         check.getStyleClass().add("link");
         check.setOnMouseClicked(e -> checkUpdates());
         message.getStyleClass().add("warn");
-        bar.getChildren().addAll(keys, message, grow(new Region()), usage, version, check);
+        for (var l : List.of(usage, version, check)) l.setMinWidth(Region.USE_PREF_SIZE);
+        keys.setMinWidth(0);
+        keys.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(keys, Priority.ALWAYS);
+        bar.getChildren().addAll(keys, message, usage, version, check);
+        bar.widthProperty().addListener((o, was, is) -> fitKeys());
+        message.widthProperty().addListener((o, was, is) -> fitKeys());
+        usage.widthProperty().addListener((o, was, is) -> fitKeys());
+        this.statusBar = bar;
 
         var body = new HBox(rail, centre);
         HBox.setHgrow(centre, Priority.ALWAYS);
@@ -167,6 +178,12 @@ public final class MainWindow {
     }
 
     void key(KeyEvent e) {
+        if (isConn() && e.getCode() == KeyCode.SPACE && inner.equals("act") && !(e.getTarget() instanceof TextInputControl)) {
+            activityOpen = !activityOpen;
+            render();
+            e.consume();
+            return;
+        }
         if (gate.isVisible()) {
             gateKey(e);
             if (e.isConsumed()) return;
@@ -225,8 +242,8 @@ public final class MainWindow {
     }
 
     void moveInner(int by) {
-        var order = new ArrayList<>(List.of("act", "term", "scr", "chat"));
-        if (conn.jobs() != null) conn.jobs().forEach(j -> order.add("job:" + text(j, "jobId")));
+        var order = new ArrayList<>(List.of("term", "scr", "chat", "act"));
+        if (conn.jobs() != null && activityOpen) conn.jobs().forEach(j -> order.add("job:" + text(j, "jobId")));
         var i = Math.max(0, order.indexOf(inner));
         selectInner(order.get(Math.max(0, Math.min(order.size() - 1, i + by))));
     }
@@ -273,7 +290,7 @@ public final class MainWindow {
                     System.err.println("[cfucli-app] could not start a node: " + e.getMessage());
                 }
             }
-            return new Snapshot(nodes, null, null, null, null, null, null, null, null, null);
+            return new Snapshot(nodes, null, null, null, null, null, null, null, null, null, null);
         }
         var c = new NodeClient(q);
         var status = quiet(() -> c.call("status", Map.of(), CALL));
@@ -292,7 +309,8 @@ public final class MainWindow {
         }
         if (status != null && text(status, "signedInAs") != null) online = quiet(() -> c.call("online", Map.of(), CALL));
         var vault = quiet(() -> c.call("vault", Map.of("do", "status"), CALL));
-        return new Snapshot(nodes, q, status, usage, contacts, contactsError, approvals, approvalsError, online, vault);
+        var presence = contacts == null ? null : quiet(() -> c.call("presence", Map.of(), CALL));
+        return new Snapshot(nodes, q, status, usage, contacts, contactsError, approvals, approvalsError, online, vault, presence);
     }
 
     void refreshConn() {
@@ -423,7 +441,30 @@ public final class MainWindow {
         for (var i = 0; i + 1 < pairs.size(); i += 2) {
             var k = new Label(pairs.get(i));
             k.getStyleClass().add("kbd");
-            keys.getChildren().add(row(5, k, new Label(pairs.get(i + 1))));
+            var entry = row(5, k, new Label(pairs.get(i + 1)));
+            for (var n : entry.getChildren()) ((Label) n).setMinWidth(Region.USE_PREF_SIZE);
+            keys.getChildren().add(entry);
+        }
+        Platform.runLater(this::fitKeys);
+    }
+
+    /** Shows as many keys, from the left, as the status bar has room for; the rest are left out whole. */
+    void fitKeys() {
+        if (statusBar == null) return;
+        var room = statusBar.getWidth() - statusBar.getPadding().getLeft() - statusBar.getPadding().getRight()
+                - message.getWidth() - usage.getWidth() - version.getWidth() - 230 - 5 * 18;
+        var used = 0.0;
+        for (var n : keys.getChildren()) {
+            n.setVisible(true);
+            n.setManaged(true);
+        }
+        for (var n : keys.getChildren()) {
+            var w = ((HBox) n).prefWidth(-1) + 14;
+            used += w;
+            if (used > room) {
+                n.setVisible(false);
+                n.setManaged(false);
+            }
         }
     }
 
@@ -619,7 +660,10 @@ public final class MainWindow {
             for (var c : snap.contacts().path("contacts")) {
                 var name = text(c, "name");
                 var sub = Objects.toString(text(c, "notes"), "");
-                people.add(card(name, sub.isBlank() ? "fingerprint " + text(c, "fingerprint") : sub, "on", () -> connect(name)));
+                var seen = snap.presence() == null ? null : snap.presence().path("online").get(name);
+                var dot = seen == null ? "off" : seen.asBoolean() ? "on" : "off";
+                var state = seen == null ? "presence unknown" : seen.asBoolean() ? "online" : "offline";
+                people.add(card(name, state + " · " + (sub.isBlank() ? "fingerprint " + text(c, "fingerprint") : sub), dot, () -> connect(name)));
             }
         }
         for (var o : online.values()) {
@@ -815,9 +859,6 @@ public final class MainWindow {
         var card = snap.node(outer).orElse(null);
         var tabs = new VBox();
         tabs.getStyleClass().add("rail2");
-        var ai = new Label("✳");
-        ai.getStyleClass().add("aiq");
-        tabs.getChildren().add(innerTab("act", ai, "Agentic activity", "the summary, always first"));
         var ti = new Label("C:\\>");
         ti.getStyleClass().add("tico");
         tabs.getChildren().add(innerTab("term", ti, "Human-visible terminal", card == null || card.shell() == null ? null : card.shell()));
@@ -825,9 +866,23 @@ public final class MainWindow {
         tabs.getChildren().add(innerTab("chat", icon("💬"), "Chat and call", "coming"));
         var jobs = conn.jobs();
         var count = jobs == null ? 0 : jobs.size();
-        tabs.getChildren().add(group("AGENTIC TRAFFIC · NEWEST FIRST\nshowing " + count + " (all kept)"));
+        // Agentic activity: one row that is a tab (the summary) and the heading of the group of every
+        // exchange below it, newest first, which folds and unfolds like a group of tabs in Tabs.
+        var ai = new Label("✳");
+        ai.getStyleClass().add("aiq");
+        var chevron = new Label(activityOpen ? "▾" : "▸");
+        chevron.getStyleClass().add("chev");
+        chevron.setOnMouseClicked(e -> {
+            activityOpen = !activityOpen;
+            e.consume();
+            render();
+        });
+        var head = innerTab("act", ai, "Agentic activity", "newest first · " + count + " shown (all kept)");
+        head.getChildren().add(grow(new Region()));
+        head.getChildren().add(chevron);
+        tabs.getChildren().add(head);
         var list = new VBox();
-        if (jobs != null) {
+        if (jobs != null && activityOpen) {
             for (var j : jobs) {
                 var id = "job:" + text(j, "jobId");
                 var item = new VBox(new Label(ellipsis(text(j, "command"), 34)), small(stamp(text(j, "startedAt")) + " · " + jobState(j)));

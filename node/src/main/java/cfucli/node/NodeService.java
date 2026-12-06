@@ -139,6 +139,7 @@ public final class NodeService implements AutoCloseable {
             case "contact" -> contacts.op(a);
             case "approvals" -> approvals.op(a);
             case "connect" -> knocks.connect(a);
+            case "presence" -> knocks.presence();
             case "account" -> account.account(a);
             case "relayUsage" -> checked(account::relayUsage);
             case "drive" -> checked(() -> account.drive(a));

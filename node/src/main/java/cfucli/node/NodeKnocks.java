@@ -40,6 +40,9 @@ final class NodeKnocks implements AutoCloseable {
                 var key = v.machineKey();
                 var box = Knock.mailbox(key.publicKeyText());
                 var t = service.relay();
+                // Presence for the contacts who look: a beat per loop, except on Upstash, where every
+                // command is counted against a small daily allowance.
+                if (!t.name().toLowerCase().contains("upstash")) Knock.beat(t, box);
                 for (var rec : t.read(Knock.knocks(box), from, 20, BLOCK)) {
                     from = rec.id();
                     var k = Knock.open(key, rec.payload());
@@ -108,6 +111,33 @@ final class NodeKnocks implements AutoCloseable {
         } finally {
             if (g.passphrase() != null) Arrays.fill(g.passphrase(), '\0');
         }
+    }
+
+    final Map<String, Object[]> seen = new ConcurrentHashMap<>();
+
+    /** Which contacts are online: {"online": {"Ben": true, "Carla": false}}, a name missing when it cannot
+     *  be told (Upstash does not carry presence). Cached for 20 s, so a window asking every few seconds
+     *  costs the relay almost nothing. */
+    JsonNode presence() {
+        var v = service.vault.require();
+        var out = LocalWire.obj();
+        var online = out.putObject("online");
+        var t = (RelayTransport) null;
+        try {
+            for (var c : v.data().contacts()) {
+                var hit = seen.get(c.publicKey());
+                if (hit == null || System.currentTimeMillis() - (Long) hit[0] > 20_000) {
+                    if (t == null) t = service.relay();
+                    if (t.name().toLowerCase().contains("upstash")) return out;
+                    hit = new Object[] {System.currentTimeMillis(), Knock.online(t, c.publicKey())};
+                    seen.put(c.publicKey(), hit);
+                }
+                online.put(c.name(), (Boolean) hit[1]);
+            }
+        } catch (RuntimeException e) {
+            // a relay that does not answer: nothing can be told, the window shows them as unknown
+        }
+        return out;
     }
 
     /** The visitor's side: the contact's own hide-ip setting applies unless this call says otherwise. */

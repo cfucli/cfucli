@@ -63,7 +63,7 @@ class MainWindowHeadlessTest {
     }
 
     static MainWindow.Snapshot state(String status, String vault) {
-        return new MainWindow.Snapshot(List.of(), "default", j(status), null, null, null, null, null, null, j(vault));
+        return new MainWindow.Snapshot(List.of(), "default", j(status), null, null, null, null, null, null, j(vault), null);
     }
 
     static String texts(Node n) {
@@ -74,6 +74,7 @@ class MainWindowHeadlessTest {
 
     static void collect(Node n, StringBuilder sb) {
         if (n instanceof Label l) sb.append(l.getText()).append('\n');
+        if (n instanceof javafx.scene.control.ScrollPane sp && sp.getContent() != null) collect(sp.getContent(), sb);
         if (n instanceof javafx.scene.Parent p) p.getChildrenUnmodifiable().forEach(c -> collect(c, sb));
     }
 
@@ -193,5 +194,41 @@ class MainWindowHeadlessTest {
     static void buttons(Node n, StringBuilder sb) {
         if (n instanceof javafx.scene.control.Button b) sb.append(b.getText()).append(' ');
         if (n instanceof javafx.scene.Parent p) p.getChildrenUnmodifiable().forEach(c -> buttons(c, sb));
+    }
+
+    @Test
+    void agenticActivityIsTheLastTabAndAFoldableGroupOfItsExchanges() throws Exception {
+        var out = Paths.get("target", "window-connection.png");
+        var r = onFx(() -> {
+            var w = new MainWindow();
+            var card = new NodeCard().node("rtest").role("host").connected(true).prettyId("307 432 925").shell("cmd.exe").transport("LAN direct");
+            w.snap = new MainWindow.Snapshot(List.of(card), "rtest", j("{\"signedInAs\":\"asha@example.com\"}"), null, null, null, null, null, null,
+                    j("{\"exists\":true,\"unlocked\":true}"), null);
+            w.outer = "rtest";
+            w.inner = "act";
+            w.conn = new MainWindow.Conn("rtest", j("[{\"jobId\":\"a1\",\"command\":\"mvn -q test\",\"origin\":\"cli\",\"state\":\"done\",\"exitCode\":0,\"millis\":3000,\"startedAt\":\"1796550000000\"},"
+                    + "{\"jobId\":\"a2\",\"command\":\"git status\",\"origin\":\"cli\",\"state\":\"done\",\"exitCode\":0,\"millis\":200,\"startedAt\":\"1796549000000\"}]"), "", null, null);
+            w.render();
+            var open = texts(w.centre);
+            w.activityOpen = false;
+            w.render();
+            var folded = texts(w.centre);
+            w.activityOpen = true;
+            w.render();
+            var img = w.stage.getScene().getRoot().snapshot(null, null);
+            try {
+                var buf = new java.awt.image.BufferedImage((int) img.getWidth(), (int) img.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                for (var y = 0; y < buf.getHeight(); y++) for (var x = 0; x < buf.getWidth(); x++) buf.setRGB(x, y, img.getPixelReader().getArgb(x, y));
+                ImageIO.write(buf, "png", out.toFile());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            return new String[] {open, folded};
+        });
+        var open = r[0];
+        assertTrue(open.indexOf("Chat and call") < open.indexOf("Agentic activity"), "activity comes last: " + open);
+        assertTrue(open.contains("mvn -q test"), open);
+        // the summary on the right lists them too; folded, the list under the tab is gone: one mention fewer
+        assertEquals(open.split("mvn -q test", -1).length - 1, r[1].split("mvn -q test", -1).length, "folded: the exchanges under the tab are hidden");
     }
 }

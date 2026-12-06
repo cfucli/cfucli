@@ -136,3 +136,5 @@
 .text-field, .password-field, .text-area { -fx-background-color: #15181c; -fx-background-radius: 0; -fx-border-color: #4a525d; -fx-border-radius: 0; -fx-text-fill: #e6e8eb; -fx-prompt-text-fill: #7d8590; -fx-highlight-fill: #1f6feb; }
 .text-area .content { -fx-background-color: #15181c; -fx-background-radius: 0; }
 .text-field:focused, .password-field:focused, .text-area:focused { -fx-border-color: #4ea1ff; -fx-background-insets: 0; }
+.chev { -fx-text-fill: -c-dim; -fx-font-size: 14px; -fx-padding: 0 4 0 8; }
+.chev:hover { -fx-text-fill: -c-acc; }
