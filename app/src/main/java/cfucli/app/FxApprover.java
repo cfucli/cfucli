@@ -1,0 +1,49 @@
+package cfucli.app;
+
+import module java.base;
+import cfucli.node.*;
+import leasegate.core.access.*;
+import leasegate.frame.Brand;
+import leasegate.frame.GateIcons;
+import leasegate.ui.FxApproval;
+import leasegate.ui.FxTrust;
+
+/** leasegate's own approval window (the anchor in the process chain, the duration, keys ignored at
+ *  first, F2 approves, Esc refuses) and its trust window for an AI agent (hours, with the
+ *  passphrase), in cfucli's colours. Used by a window that hosts its node in-process, and by the
+ *  main window for the node it approves for. {@code passphrase} checks a typed passphrase
+ *  against the node's vault. */
+public final class FxApprover implements Approver {
+
+    public static final Brand BRAND = new Brand("cfucli", "#B72A22", new GateIcons(FxApprover.class, "cfucli-gate"));
+
+    final FxApproval<CfuScope> approval;
+    final FxTrust<CfuScope> trust;
+
+    public FxApprover(Predicate<String> passphrase) {
+        var rules = new CfuRules();
+        var gate = PassphraseGate.external(passphrase);
+        approval = new FxApproval<>(gate, rules, BRAND);
+        trust = new FxTrust<>(gate, rules, BRAND);
+    }
+
+    @Override public Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r) {
+        return approval.decide(r);
+    }
+
+    @Override public Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r) {
+        return trust.decide(r);
+    }
+
+    /** For a node in this same process: the passphrase checked against its open vault. */
+    public static FxApprover inProcess(NodeService service) {
+        return new FxApprover(p -> {
+            try {
+                service.dispatch("vault", Wire.request("vault", Map.of("do", "verify", "passphrase", p)).get("args"));
+                return true;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        });
+    }
+}

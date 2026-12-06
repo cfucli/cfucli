@@ -119,6 +119,10 @@ final class NodeVault {
         return switch (Wire.str(a, "do", "status")) {
             case "reset" -> reset(a);
             case "passphrase" -> passphrase(a);
+            case "verify" -> {
+                changing(a);
+                yield status();
+            }
             default -> status();
         };
     }

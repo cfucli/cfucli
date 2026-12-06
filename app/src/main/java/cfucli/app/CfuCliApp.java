@@ -42,6 +42,7 @@ public final class CfuCliApp extends Application {
         var host = claim(args);
         if (host == null) return;
         var service = host.service();
+        service.gate().localApprover(FxApprover.inProcess(service));
         service.consent(new FxConsentGate(() -> stage.isShowing() ? stage : null));
         UnlockDialog.showIfLocked(null, service);
         service.window(new StageControl(stage));

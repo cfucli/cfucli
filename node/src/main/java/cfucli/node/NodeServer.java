@@ -71,6 +71,10 @@ public final class NodeServer implements AutoCloseable {
         try (var io = a.io()) {
             var frame = io.readFrame();
             if (frame == null) return;
+            if (frame.contains("\"approver\"") && "approver".equals(Wire.parse(frame).path("verb").asText())) {
+                approver(a, io);
+                return;
+            }
             io.writeFrame(Wire.line(handle(a, frame, io)));
         } catch (Throwable t) {
             // A connection dropped with no answer at all is the "looked healthy and silently did
@@ -99,6 +103,24 @@ public final class NodeServer implements AutoCloseable {
             return Wire.ok(result);
         } catch (Throwable e) {
             return Wire.fail(message(e));
+        }
+    }
+
+    /** A window offering to approve for this node: only one this node trusts, and only while its
+     *  connection stays open. */
+    void approver(ConsumerServer.Accepted a, FrameIo io) {
+        if (!service.gate.trustedWindow(a.peer())) {
+            io.writeFrame(Wire.line(Wire.fail("only a cfucli window let in with the passphrase can approve for this node")
+                    .put("code", Verdict.PASSPHRASE)));
+            return;
+        }
+        var remote = new RemoteApprover(io);
+        service.gate.approver(remote);
+        try {
+            io.writeFrame(Wire.line(Wire.ok(Wire.obj().put("approver", true))));
+            remote.run();
+        } finally {
+            service.gate.dropApprover(remote);
         }
     }
 

@@ -26,7 +26,11 @@ class MainWindowHeadlessTest {
         System.setProperty("glass.platform", "Headless");
         System.setProperty("prism.order", "sw");
         var up = new CountDownLatch(1);
-        Platform.startup(up::countDown);
+        try {
+            Platform.startup(up::countDown);
+        } catch (IllegalStateException alreadyRunning) {
+            up.countDown();
+        }
         // Closing the last shown window must not end the toolkit under the next test.
         Platform.setImplicitExit(false);
         assertTrue(up.await(30, TimeUnit.SECONDS));

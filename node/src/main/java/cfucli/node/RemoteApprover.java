@@ -1,0 +1,80 @@
+package cfucli.node;
+
+import module java.base;
+import com.fasterxml.jackson.databind.JsonNode;
+import leasegate.core.access.*;
+import leasegate.transport.FrameIo;
+
+/** The main window, approving for this node over the connection it keeps open. The node sends each
+ *  request, the window shows leasegate's window and answers. The answer is checked here before
+ *  anything is granted: the anchor must be in the caller's chain, belong to this user and be
+ *  selectable, and the minutes are cut to the node's own cap, so a window that misbehaves can never
+ *  grant more than the human could have chosen. */
+final class RemoteApprover implements Approver {
+
+    static final Duration LONGEST = NodeClient.APPROVAL_WAIT.plusMinutes(1);
+
+    final FrameIo io;
+    final CfuRules rules = new CfuRules();
+    final AtomicLong ids = new AtomicLong();
+    final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+
+    RemoteApprover(FrameIo io) {
+        this.io = io;
+    }
+
+    @Override public Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r) {
+        var id = ids.incrementAndGet();
+        return ask(id, ApprovalWire.attest(id, r)).flatMap(a -> {
+            var chain = r.chain();
+            for (var hop = 0; hop < chain.size(); hop++) {
+                var n = chain.get(hop);
+                if (n.pid() != a.path("anchorPid").asLong() || !PassphraseLease.mine(n)) continue;
+                var cap = DurationCaps.compute(CategoryClassifier.classify(n, hop, chain.size(), r.tree()),
+                        Hops.effective(chain, hop), n.descendantCount(), r.requested(), rules).minutes();
+                if (cap <= 0) return Optional.empty();
+                var minutes = Math.clamp(a.path("minutes").asInt(0), 1, cap);
+                return Optional.of(new Approval.Decision<>(n, minutes, cap, r.requested()));
+            }
+            return Optional.empty();
+        });
+    }
+
+    @Override public Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r) {
+        var id = ids.incrementAndGet();
+        if (!PassphraseLease.mine(r.target())) return Optional.empty();
+        return ask(id, ApprovalWire.trust(id, r)).map(a ->
+                new TrustApproval.Decision<>(Math.clamp(a.path("minutes").asInt(0), 1, TrustApproval.MAX_MINUTES), r.requested()));
+    }
+
+    /** The window's answer when it approved; empty when refused, not answered in time, or gone. */
+    Optional<JsonNode> ask(long id, JsonNode request) {
+        var answer = new CompletableFuture<JsonNode>();
+        pending.put(id, answer);
+        try {
+            synchronized (io) {
+                io.writeFrame(Wire.line(request));
+            }
+            var a = answer.get(LONGEST.toMillis(), TimeUnit.MILLISECONDS);
+            return a != null && a.path("ok").asBoolean(false) ? Optional.of(a) : Optional.empty();
+        } catch (Exception e) {
+            return Optional.empty();
+        } finally {
+            pending.remove(id);
+        }
+    }
+
+    /** Reads the window's answers until it goes; every request still open is then refused. */
+    void run() {
+        try {
+            for (var line = io.readFrame(); line != null; line = io.readFrame()) {
+                var a = Wire.parse(line);
+                var waiting = pending.get(a.path("id").asLong());
+                if (waiting != null) waiting.complete(a);
+            }
+        } catch (RuntimeException ignored) {
+        } finally {
+            pending.values().forEach(f -> f.complete(null));
+        }
+    }
+}
