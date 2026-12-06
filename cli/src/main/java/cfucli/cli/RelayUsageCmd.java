@@ -4,8 +4,8 @@ import module java.base;
 import cfucli.relay.*;
 import picocli.CommandLine.*;
 
-/** This month's relay use at the cfucli Worker: used, quota, left, reset date, and why it is refused if it is. */
-@Command(name = "usage", description = "Your relay use this month: used, left, and when it resets.")
+/** Today's relay use at the cfucli Worker: used, share, left, reset time, and why it is refused if it is. */
+@Command(name = "usage", description = "Your relay use today: used, your share, and when the day resets.")
 final class RelayUsageCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
@@ -36,11 +36,21 @@ final class RelayUsageCmd implements Callable<Integer> {
             Out.line(RelayQuota.json(u));
             return 0;
         }
-        Out.line("month      " + u.month());
-        Out.line("used       " + RelayQuota.size(u.usedBytes()) + " of " + RelayQuota.size(u.quotaBytes()));
-        Out.line("left       " + RelayQuota.size(u.leftBytes()));
-        Out.line("resets     " + RelayQuota.resetDay(u));
-        if (u.busy()) Out.line("today      busy: people over their share of today are asked to wait until 00:00 UTC");
+        if (RelayQuota.daily(u)) {
+            Out.line("day        " + u.month() + " (UTC)");
+            Out.line("used       " + RelayQuota.size(u.usedBytes()) + " of your " + RelayQuota.size(u.quotaBytes()) + " share"
+                    + (u.over() ? " (over it, allowed while the relay has room)" : ""));
+            Out.line("left       " + RelayQuota.size(u.leftBytes()) + " of your share");
+            Out.line("the day    " + RelayQuota.size(u.poolUsedBytes()) + " of " + RelayQuota.size(u.poolBytes()) + " used by everyone, shared among " + u.users() + " people");
+            Out.line("resets     " + RelayQuota.resetTime(u, ZoneId.systemDefault()) + " your time (00:00 UTC)");
+            if (u.busy()) Out.line("today      busy: people over their share are asked to wait until the reset");
+        } else {
+            Out.line("month      " + u.month());
+            Out.line("used       " + RelayQuota.size(u.usedBytes()) + " of " + RelayQuota.size(u.quotaBytes()));
+            Out.line("left       " + RelayQuota.size(u.leftBytes()));
+            Out.line("resets     " + RelayQuota.resetDay(u));
+            if (u.busy()) Out.line("today      busy: people over their share of today are asked to wait until 00:00 UTC");
+        }
         if (u.refused() != null) {
             Out.line("");
             Out.line(RelayQuota.refusedMessage(u));

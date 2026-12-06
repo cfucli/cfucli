@@ -818,7 +818,7 @@ public final class MainWindow {
         var def = rcard("2. Default cfucli relay (Cloudflare)", s.ownRelay() == null ? "main" : "fallback");
         var f2 = form();
         f2.addRow(0, dim("Policy"), new Label(Objects.toString(s.relayPolicy(), "AUTO")));
-        f2.addRow(1, dim("This month"), new Label(snap.usage() == null || text(snap.usage(), "status") == null ? "shown once this machine is signed in" : text(snap.usage(), "status")));
+        f2.addRow(1, dim("Today"), new Label(snap.usage() == null || text(snap.usage(), "status") == null ? "shown once this machine is signed in" : text(snap.usage(), "status")));
         f2.addRow(2, dim("File cap"), new Label(Optional.ofNullable(s.relayFileCapMb()).orElse(5) + " MB"));
         def.getChildren().add(f2);
         var up = rcard("3. Upstash relay", s.restUrl() == null ? "not set" : "fallback");
