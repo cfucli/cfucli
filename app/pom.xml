@@ -18,6 +18,8 @@
         <main.class>cfucli.app.Main</main.class>
         <exec.mainClass>${main.class}</exec.mainClass>
         <app.jar>shade/cfucli-app.jar</app.jar>
+        <!-- The headless window tests need JavaFX 26, so they run only in the ui-headless profile. -->
+        <ui.headless.exclude>**/*HeadlessTest.java</ui.headless.exclude>
     </properties>
 
     <!-- JavaFX is platform-specific: its jars carry the native libraries, chosen by classifier.
@@ -41,6 +43,7 @@
             <id>ui-headless</id>
             <properties>
                 <javafx.version>26.0.2</javafx.version>
+                <ui.headless.exclude>none</ui.headless.exclude>
             </properties>
         </profile>
         <profile>
@@ -234,6 +237,11 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>${ui.headless.exclude}</exclude>
+                    </excludes>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
