@@ -2,68 +2,80 @@ package cfucli.app;
 
 import module java.base;
 import javafx.animation.*;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.*;
 import javafx.stage.*;
 import cfucli.node.Grant;
 
-import static luvjfx.Fx.*;
-
-/** A contact knocking: let them in this once (Y), for 8 hours (L), until revoked (S, asks the
- *  passphrase), or refuse (N, Esc). Keys are ignored for the first two seconds, so typing that was
- *  already under way cannot answer it. Silence means no, as in {@link FxConsentGate}. */
+/** A contact knocking, as screen 13 draws it: approve once (F2), approve for a time (F3, the time chosen
+ *  with Up and Down), keep it with the passphrase until revoked (F4), or refuse (Esc). Keys are ignored for
+ *  the first two seconds, so typing that was already under way cannot answer it. Silence means no, as in
+ *  {@link FxConsentGate}. */
 final class ContactPrompt {
 
-    static final Duration LEASE = Duration.ofHours(8), DEAF = Duration.ofSeconds(2);
+    /** The times F3 offers; FIRST is the one chosen when the window opens. */
+    static final List<Duration> TIMES = List.of(Duration.ofHours(1), Duration.ofHours(8), Duration.ofHours(24),
+            Duration.ofDays(7), Duration.ofDays(30));
+    static final int FIRST = 1;
+    static final Duration DEAF = Duration.ofSeconds(2);
 
     final CompletableFuture<Grant> answer = new CompletableFuture<>();
-    final Stage stage = new Stage(StageStyle.UTILITY);
+    final Stage stage = new Stage();
     final long opened = System.nanoTime();
+    final ComboBox<String> times = new ComboBox<>();
+    final PasswordField pass = new PasswordField();
+    final Label hint = text("Type your passphrase, then Enter. Esc goes back.", "note");
 
     ContactPrompt(Window owner, String contact, String detail, Duration limit) {
         var left = new AtomicLong(limit.toSeconds());
-        var countdown = label("").styleClass("subtitle");
-        var pass = passwordField($ -> $.promptText("your cfucli passphrase"));
-        pass.node.setVisible(false);
-        pass.node.setManaged(false);
-        var standingHint = label("Type your passphrase, then Enter. Esc goes back.").styleClass("subtitle");
-        standingHint.node.setVisible(false);
-        standingHint.node.setManaged(false);
-        Runnable standing = () -> {
-            pass.node.setVisible(true);
-            pass.node.setManaged(true);
-            standingHint.node.setVisible(true);
-            standingHint.node.setManaged(true);
-            pass.node.requestFocus();
-            stage.sizeToScene();
-        };
-        pass.node.setOnAction(e -> decide(Grant.standing(pass.node.getText().toCharArray())));
+        var countdown = text("", "note");
+        var warn = text("Only allow people you know. cfucli developers will never ask to connect to you.", "warnline");
+        warn.setWrapText(true);
+        warn.setMaxWidth(Double.MAX_VALUE);
 
-        var root = vbox($ -> $.spacing(12).padding(18)).nodes(
-                label(contact + " wants to connect").styleClass("title"),
-                label(detail).styleClass("subtitle"),
-                FxConsentGate.wrapped("They will see this shell and be able to type into it. You keep typing too, "
-                        + "and F2 locks them out at any moment."),
-                countdown,
-                hbox($ -> $.spacing(10)).nodes(
-                        button("This visit  (Y)").styleClass("primary").onAction(e -> decide(Grant.ONCE)),
-                        button("8 hours  (L)").onAction(e -> decide(Grant.lease(LEASE))),
-                        button("Until revoked  (S)").onAction(e -> standing.run()),
-                        button("Refuse  (N)").styleClass("danger").onAction(e -> decide(Grant.DENY))),
-                standingHint, pass);
+        for (var d : TIMES) times.getItems().add(name(d));
+        times.getSelectionModel().select(FIRST);
+        times.setFocusTraversable(false);
 
-        var scene = scene(root);
-        Ui.dress(scene);
+        pass.setPromptText("your cfucli passphrase");
+        pass.setOnAction(e -> decide(Grant.standing(pass.getText().toCharArray())));
+        for (var n : List.of(pass, hint)) {
+            n.setVisible(false);
+            n.setManaged(false);
+        }
+
+        var once = opt("F2", new VBox(text("Approve once", "bold"), text("a reconnect asks you again", "note")), false, () -> decide(Grant.ONCE));
+        var forTime = new HBox(8, text("Approve for", "bold"), times);
+        forTime.setAlignment(Pos.CENTER_LEFT);
+        var timeNote = text("reconnects within that time need no approval; withdraw any time in Approvals and leases", "note");
+        timeNote.setWrapText(true);
+        var time = opt("F3", new VBox(forTime, timeNote), true, () -> decide(Grant.lease(chosen())));
+        var standing = opt("F4", new VBox(text("Lease with a password…", "bold"),
+                text("until revoked; confirm with your own passphrase", "note")), false, this::standing);
+        var refuse = opt("Esc", text("Refuse", "bold"), false, () -> decide(Grant.DENY));
+
+        var close = new HBox(countdown);
+        close.setAlignment(Pos.CENTER_RIGHT);
+        var box = new VBox(10, text(contact + " wants to connect", "h3"), text(detail, "note"), warn,
+                text("For how long", "bold"), once, time, standing, hint, pass, refuse, close);
+        box.getStyleClass().add("dlgwin");
+        var scene = new Scene(box, 560, 420);
+        scene.getStylesheets().add(ContactPrompt.class.getResource("/cfucli/app/window.css").toExternalForm());
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (pass.node.isVisible()) {
+            if (pass.isVisible()) {
                 if (Keys.plain(e, KeyCode.ESCAPE)) {
                     e.consume();
-                    pass.node.clear();
-                    pass.node.setVisible(false);
-                    pass.node.setManaged(false);
-                    standingHint.node.setVisible(false);
-                    standingHint.node.setManaged(false);
-                    root.node.requestFocus();
+                    pass.clear();
+                    pass.setVisible(false);
+                    pass.setManaged(false);
+                    hint.setVisible(false);
+                    hint.setManaged(false);
+                    box.requestFocus();
                 }
                 return;
             }
@@ -71,10 +83,12 @@ final class ContactPrompt {
                 e.consume();
                 return;
             }
-            if (Keys.plain(e, KeyCode.Y) || Keys.plain(e, KeyCode.ENTER)) decide(Grant.ONCE);
-            else if (Keys.plain(e, KeyCode.L)) decide(Grant.lease(LEASE));
-            else if (Keys.plain(e, KeyCode.S)) standing.run();
-            else if (Keys.plain(e, KeyCode.N) || Keys.plain(e, KeyCode.ESCAPE)) decide(Grant.DENY);
+            if (Keys.plain(e, KeyCode.F2)) decide(Grant.ONCE);
+            else if (Keys.plain(e, KeyCode.F3)) decide(Grant.lease(chosen()));
+            else if (Keys.plain(e, KeyCode.F4)) standing();
+            else if (Keys.plain(e, KeyCode.ESCAPE)) decide(Grant.DENY);
+            else if (Keys.plain(e, KeyCode.DOWN)) step(1);
+            else if (Keys.plain(e, KeyCode.UP)) step(-1);
             else return;
             e.consume();
         });
@@ -89,21 +103,63 @@ final class ContactPrompt {
         stage.setOnCloseRequest(e -> decide(Grant.DENY));
         var ticker = new Timeline(new KeyFrame(javafx.util.Duration.seconds(1), e -> {
             var n = left.decrementAndGet();
-            countdown.text(FxConsentGate.waiting(n));
+            countdown.setText(closing(n));
             if (n <= 0) decide(Grant.DENY);
         }));
         ticker.setCycleCount(Animation.INDEFINITE);
-        countdown.text(FxConsentGate.waiting(left.get()));
+        countdown.setText(closing(left.get()));
         ticker.play();
         stage.setOnHidden(e -> {
             ticker.stop();
             answer.complete(Grant.DENY);
         });
+        stage.setOnShown(e -> DarkTitleBar.apply(stage));
         stage.show();
+    }
+
+    Duration chosen() {
+        return TIMES.get(Math.max(0, times.getSelectionModel().getSelectedIndex()));
+    }
+
+    void step(int by) {
+        times.getSelectionModel().select(Math.floorMod(times.getSelectionModel().getSelectedIndex() + by, TIMES.size()));
+    }
+
+    void standing() {
+        pass.setVisible(true);
+        pass.setManaged(true);
+        hint.setVisible(true);
+        hint.setManaged(true);
+        pass.requestFocus();
+        stage.sizeToScene();
     }
 
     void decide(Grant g) {
         answer.complete(g);
         stage.close();
+    }
+
+    static String closing(long seconds) {
+        var s = Math.max(0, seconds);
+        return "closes in " + s / 60 + ":" + (s % 60 < 10 ? "0" : "") + s % 60 + " and refuses if nobody answers";
+    }
+
+    static String name(Duration d) {
+        return d.toHours() >= 48 ? d.toDays() + " days" : d.toHours() == 1 ? "1 hour" : d.toHours() + " hours";
+    }
+
+    static Label text(String t, String style) {
+        var l = new Label(t);
+        l.getStyleClass().add(style);
+        return l;
+    }
+
+    static Node opt(String key, Node body, boolean selected, Runnable click) {
+        var box = new HBox(10, text(key, "key"), body);
+        box.getStyleClass().add("opt");
+        if (selected) box.getStyleClass().add("sel");
+        box.setAlignment(Pos.CENTER_LEFT);
+        box.setOnMouseClicked(e -> click.run());
+        return box;
     }
 }

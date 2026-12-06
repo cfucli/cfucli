@@ -1,0 +1,113 @@
+package cfucli.app;
+
+import module java.base;
+import javafx.application.Platform;
+import javafx.event.Event;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import cfucli.node.Grant;
+import org.junit.jupiter.api.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** The knock prompt of screen 13 on JavaFX's headless platform: keys in the first moments do nothing,
+ *  F2 lets in once, F3 gives a lease for the chosen time, F4 asks the passphrase and keeps it, Esc and
+ *  silence refuse. */
+class ContactPromptHeadlessTest {
+
+    @BeforeAll
+    static void start() throws Exception {
+        System.setProperty("glass.platform", "Headless");
+        System.setProperty("prism.order", "sw");
+        var up = new CountDownLatch(1);
+        try {
+            Platform.startup(up::countDown);
+        } catch (IllegalStateException alreadyRunning) {
+            up.countDown();
+        }
+        Platform.setImplicitExit(false);
+        assertTrue(up.await(30, TimeUnit.SECONDS));
+    }
+
+    static <T> T onFx(Supplier<T> work) throws Exception {
+        var done = new CompletableFuture<T>();
+        Platform.runLater(() -> {
+            try {
+                done.complete(work.get());
+            } catch (Throwable t) {
+                done.completeExceptionally(t);
+            }
+        });
+        return done.get(30, TimeUnit.SECONDS);
+    }
+
+    static ContactPrompt open(Duration limit) throws Exception {
+        return onFx(() -> new ContactPrompt(null, "Carla", "contact Carla (ab:cd, node carla-pc) wants to connect", limit));
+    }
+
+    static void press(ContactPrompt p, KeyCode k) throws Exception {
+        onFx(() -> {
+            Event.fireEvent(p.stage.getScene(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", k, false, false, false, false));
+            return null;
+        });
+    }
+
+    static void settle() throws Exception {
+        Thread.sleep(ContactPrompt.DEAF.toMillis() + 300);
+    }
+
+    @Test
+    void aKeyInTheFirstMomentsAnswersNothing() throws Exception {
+        var p = open(Duration.ofSeconds(60));
+        press(p, KeyCode.F2);
+        assertFalse(p.answer.isDone());
+        settle();
+        press(p, KeyCode.F2);
+        assertEquals(Grant.ONCE, p.answer.get(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void f3GivesALeaseForTheTimeChosenWithTheArrows() throws Exception {
+        var p = open(Duration.ofSeconds(60));
+        settle();
+        press(p, KeyCode.F3);
+        var g = p.answer.get(5, TimeUnit.SECONDS);
+        assertTrue(g.allowed());
+        assertEquals(Duration.ofHours(8), g.lease());
+
+        var q = open(Duration.ofSeconds(60));
+        settle();
+        press(q, KeyCode.DOWN);
+        press(q, KeyCode.DOWN);
+        press(q, KeyCode.F3);
+        assertEquals(Duration.ofDays(7), q.answer.get(5, TimeUnit.SECONDS).lease());
+    }
+
+    @Test
+    void f4AsksThePassphraseAndKeepsItWithTheGrant() throws Exception {
+        var p = open(Duration.ofSeconds(60));
+        settle();
+        press(p, KeyCode.F4);
+        assertFalse(p.answer.isDone());
+        assertTrue(onFx(() -> p.pass.isVisible()));
+        onFx(() -> {
+            p.pass.setText("correct horse");
+            p.pass.fireEvent(new javafx.event.ActionEvent());
+            return null;
+        });
+        var g = p.answer.get(5, TimeUnit.SECONDS);
+        assertTrue(g.allowed() && g.standing());
+        assertArrayEquals("correct horse".toCharArray(), g.passphrase());
+    }
+
+    @Test
+    void escRefusesAndSilenceRefuses() throws Exception {
+        var p = open(Duration.ofSeconds(60));
+        settle();
+        press(p, KeyCode.ESCAPE);
+        assertEquals(Grant.DENY, p.answer.get(5, TimeUnit.SECONDS));
+
+        var q = open(Duration.ofSeconds(2));
+        assertEquals(Grant.DENY, q.answer.get(10, TimeUnit.SECONDS));
+    }
+}
