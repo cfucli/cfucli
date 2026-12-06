@@ -507,7 +507,8 @@ public final class HostSession implements AutoCloseable, FileEnd {
     }
 
     void onFrame(Frame f) {
-        lastActivity = Instant.now();
+        // A viewer's heartbeat is not use: if it counted, a session would never reach its idle limit.
+        if (f.type() != FrameType.PING) lastActivity = Instant.now();
         switch (f.type()) {
             case INPUT -> onInput(f);
             case RESIZE -> onResize(f);
