@@ -138,3 +138,18 @@
 .text-field:focused, .password-field:focused, .text-area:focused { -fx-border-color: #4ea1ff; -fx-background-insets: 0; }
 .chev { -fx-text-fill: -c-dim; -fx-font-size: 14px; -fx-padding: 0 4 0 8; }
 .chev:hover { -fx-text-fill: -c-acc; }
+
+/* The cross on a connection tab, and the tree under Agentic activity. */
+.tabx { -fx-text-fill: #aab2bd; -fx-font-family: "Segoe UI Symbol"; -fx-font-size: 14px; -fx-padding: 0 2 0 8; }
+.tabx:hover { -fx-text-fill: #ff7b72; }
+.treeline { -fx-stroke: #8b95a3; -fx-stroke-width: 1.5; }
+
+/* The exchange view: input, output and errors in three colours that read on the black view. */
+.termscroll, .termscroll > .viewport { -fx-background-color: #0c0e11; -fx-background: #0c0e11; -fx-background-radius: 6; }
+.termscroll { -fx-padding: 0; -fx-border-color: transparent; }
+.termflow { -fx-background-color: #0c0e11; -fx-padding: 10; }
+.termrun { -fx-font-family: "Consolas"; -fx-font-size: 13px; }
+.term-in { -fx-fill: #79c0ff; }
+.term-out { -fx-fill: #d1d7dd; }
+.term-err { -fx-fill: #ff9492; }
+.term-dim { -fx-fill: #7d8590; }

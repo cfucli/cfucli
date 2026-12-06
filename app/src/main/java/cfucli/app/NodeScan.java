@@ -63,6 +63,8 @@ public final class NodeScan {
                     .locked(viewer.path("locked").asBoolean(false))
                     .viewOnly(viewer.path("viewOnly").asBoolean(false))
                     .shell(viewer.path("shell").asText(null))
+                    .pathAnswering(viewer.path("pathAnswering").asBoolean(true) && !"HOST_SILENT".equals(viewer.path("state").asText()))
+                    .quietSeconds(viewer.path("quietSeconds").asLong(0))
                     .detail("watching " + viewer.path("hostName").asText("a host") + "  ·  "
                             + viewer.path("detail").asText(""));
         }

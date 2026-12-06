@@ -13,6 +13,9 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
 import javafx.scene.shape.Circle;
+import javafx.scene.shape.Line;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
 import cfucli.node.NodeClient;
 
@@ -40,6 +43,10 @@ public final class MainWindow {
     final Label usage = new Label("");
     final Label version = new Label("cfucli " + version());
     final Label message = new Label("");
+    /** What a window action asks of a node: the verb, answered. A seam so the window can be tried without one. */
+    BiFunction<String, String, JsonNode> nodeCall = (node, verb) -> new NodeClient(node).asWindow().call(verb, Map.of(), CALL);
+    /** What the window does once an action has finished: look again. */
+    Runnable refreshAfter = this::refresh;
     /** One short reminder while any lease is past 90% of its time. */
     final Label leaseNote = new Label("");
     HBox statusBar;
@@ -412,6 +419,16 @@ public final class MainWindow {
         for (var c : conns) {
             var live = Boolean.TRUE.equals(c.connected());
             var t = tabWith(c.node(), dot(live ? "on" : "away"), connTitle(c), connSub(c));
+            // The cross ends the session, as the user asked: the basic control is on the tab itself (F8 does the same).
+            var x = new Label("✕");
+            x.getStyleClass().add("tabx");
+            x.setMinWidth(Region.USE_PREF_SIZE);
+            x.setTooltip(new Tooltip("End this session (F8)"));
+            x.setOnMouseClicked(e -> {
+                e.consume();
+                endSession(c.node(), false);
+            });
+            t.getChildren().addAll(grow(new Region()), x);
             rail.getChildren().add(t);
         }
         if (conns.isEmpty()) rail.getChildren().add(pad(small("none yet - F9 shares this machine, F10 connects to one")));
@@ -939,12 +956,16 @@ public final class MainWindow {
         var list = new VBox();
         if (jobs != null && activityOpen) {
             for (var j : jobs) {
+                var last = j == jobs.get(jobs.size() - 1);
                 var id = "job:" + text(j, "jobId");
                 var item = new VBox(new Label(ellipsis(text(j, "command"), 34)), small(stamp(text(j, "startedAt")) + " · " + jobState(j)));
                 item.getStyleClass().add("io-item");
                 if (id.equals(inner)) item.getStyleClass().add("sel");
                 item.setOnMouseClicked(e -> selectInner(id));
-                list.getChildren().add(item);
+                HBox.setHgrow(item, Priority.ALWAYS);
+                // A folder tree: a line down from the parent, and a branch to each child; the last one ends it.
+                var row = new HBox(treeGutter(last), item);
+                list.getChildren().add(row);
             }
         }
         var sp = scroll(list);
@@ -962,6 +983,29 @@ public final class MainWindow {
         return box;
     }
 
+    static Node treeGutter(boolean last) {
+        var g = new Pane();
+        g.setPrefWidth(26);
+        g.setMinWidth(26);
+        var down = new Line();
+        var branch = new Line();
+        down.getStyleClass().addAll("treeline", "treeline-v");
+        branch.getStyleClass().addAll("treeline", "treeline-h");
+        for (var l : List.of(down, branch)) l.setMouseTransparent(true);
+        down.setStartX(14);
+        down.setEndX(14);
+        down.setStartY(0);
+        branch.setStartX(14);
+        branch.setEndX(26);
+        g.heightProperty().addListener((o, was, h) -> {
+            down.setEndY(last ? h.doubleValue() / 2 : h.doubleValue());
+            branch.setStartY(h.doubleValue() / 2);
+            branch.setEndY(h.doubleValue() / 2);
+        });
+        g.getChildren().addAll(down, branch);
+        return g;
+    }
+
     HBox innerTab(String id, Node icon, String title, String sub) {
         var text = new VBox(new Label(title));
         if (sub != null) text.getChildren().add(small(sub));
@@ -972,13 +1016,23 @@ public final class MainWindow {
         return box;
     }
 
+    /** Z: a host whose path has gone quiet is said so, with for how long, rather than left looking connected. */
+    static Label silentLine(NodeCard c) {
+        if (c == null || !"viewer".equals(c.role()) || !Boolean.FALSE.equals(c.pathAnswering())) return null;
+        var n = c.quietSeconds() == null ? 0 : c.quietSeconds();
+        var l = warn(n > 0 ? "not answering for " + n + " s - the hostâ€™s path has gone quiet; this session may end by itself" : "not answering - the hostâ€™s path has gone quiet");
+        l.getStyleClass().add("warnline");
+        return l;
+    }
+
     Node connHeader(NodeCard c) {
         var who = c == null ? outer : connTitle(c);
         var detail = c == null ? "" : Objects.toString(c.detail(), "");
         var head = new HBox(12, avatar(who), new VBox(h1(who), sub(detail)), grow(new Region()),
                 button("F6 Open its window", false, this::showSessionWindow), button("F8 End session", false, this::endSession).also("d"));
         head.setAlignment(Pos.CENTER_LEFT);
-        return head;
+        var silent = silentLine(c);
+        return silent == null ? head : new VBox(8, head, silent);
     }
 
     Node activity(NodeCard c) {
@@ -1019,6 +1073,7 @@ public final class MainWindow {
         head.setAlignment(Pos.CENTER_LEFT);
         var area = new TextArea(conn.terminal());
         area.setEditable(false);
+        area.setWrapText(true);
         area.getStyleClass().add("termtext");
         VBox.setVgrow(area, Priority.ALWAYS);
         Platform.runLater(() -> area.setScrollTop(Double.MAX_VALUE));
@@ -1039,19 +1094,34 @@ public final class MainWindow {
         var head = new HBox(12, tag, new VBox(h1("exec · " + ellipsis(text(j, "command"), 50)),
                 sub("started " + stamp(text(j, "startedAt")) + " · " + jobState(j) + (text(j, "cwd") == null ? "" : " · in " + text(j, "cwd")))));
         head.setAlignment(Pos.CENTER_LEFT);
-        var sb = new StringBuilder();
-        sb.append("→ ").append(text(j, "command")).append("\n\n");
         var out = Objects.toString(text(j, "stdout"), "");
         var err = Objects.toString(text(j, "stderr"), "");
-        if (!out.isEmpty()) sb.append(out);
-        if (!err.isEmpty()) sb.append(out.isEmpty() ? "" : "\n").append("stderr:\n").append(err);
-        if (out.isEmpty() && err.isEmpty()) sb.append("(no output)");
-        var area = new TextArea(sb.toString());
-        area.setEditable(false);
-        area.getStyleClass().add("termtext");
-        VBox.setVgrow(area, Priority.ALWAYS);
-        box.getChildren().addAll(head, area);
+        // Wraps long lines, and tells what was typed, what came out and what went wrong apart by colour.
+        var flow = new TextFlow();
+        flow.getStyleClass().add("termflow");
+        flow.getChildren().add(run("→ " + text(j, "command") + "\n\n", "term-in"));
+        if (!out.isEmpty()) flow.getChildren().add(run(out.endsWith("\n") || err.isEmpty() ? out : out + "\n", "term-out"));
+        if (!err.isEmpty()) flow.getChildren().add(run(err, "term-err"));
+        if (out.isEmpty() && err.isEmpty()) flow.getChildren().add(run("(no output)", "term-dim"));
+        var holder = new ScrollPane(flow);
+        holder.setFitToWidth(true);
+        holder.getStyleClass().add("termscroll");
+        VBox.setVgrow(holder, Priority.ALWAYS);
+        var copy = button("Copy output", false, () -> {
+            var c = new javafx.scene.input.ClipboardContent();
+            c.putString(out + err);
+            javafx.scene.input.Clipboard.getSystemClipboard().setContent(c);
+            message.setText("copied");
+        });
+        head.getChildren().addAll(grow(new Region()), copy);
+        box.getChildren().addAll(head, holder);
         return box;
+    }
+
+    static Text run(String s, String cls) {
+        var t = new Text(s);
+        t.getStyleClass().addAll("termrun", cls);
+        return t;
     }
 
     Node coming(String title, String what) {
@@ -1088,17 +1158,25 @@ public final class MainWindow {
     }
 
     void endSession() {
-        var answer = Dialogs.choose(stage, "End this session?",
-                "Ending the session closes the connection. The shell on the far machine keeps running.",
-                List.of("Keep it", "End the session"), Icons.TRAY_ACCENT);
-        if (answer == 1) call(outer, "end", "session ended");
+        endSession(outer, false);
+    }
+
+    /** Ends the session of that node, after asking unless it was already confirmed. */
+    void endSession(String node, boolean confirmed) {
+        if (!confirmed) {
+            var answer = Dialogs.choose(stage, "End this session?",
+                    "Ending the session closes the connection. The shell on the far machine keeps running.",
+                    List.of("Keep it", "End the session"), Icons.TRAY_ACCENT);
+            if (answer != 1) return;
+        }
+        call(node, "end", "session ended");
     }
 
     void call(String node, String verb, String said) {
         Thread.ofPlatform().daemon().start(() -> {
             String msg;
             try {
-                var r = new NodeClient(node).asWindow().call(verb, Map.of(), CALL);
+                var r = nodeCall.apply(node, verb);
                 msg = r != null && r.path("window").isBoolean() && !r.path("window").asBoolean()
                         ? r.path("detail").asText("that node has no window") : said;
             } catch (RuntimeException e) {
@@ -1107,7 +1185,7 @@ public final class MainWindow {
             var m = msg;
             Platform.runLater(() -> {
                 message.setText(m);
-                refresh();
+                refreshAfter.run();
             });
         });
     }
