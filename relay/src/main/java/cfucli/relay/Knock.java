@@ -41,13 +41,16 @@ public final class Knock {
 
     /** The door says "here": a small record that expires by itself, so a machine that stops, sleeps or
      *  loses its network is no longer shown online after a minute. */
-    public static void beat(RelayTransport t, String mailbox) {
-        t.putMeta(presenceKey(mailbox), Map.of("at", Long.toString(System.currentTimeMillis())), PRESENCE_TTL);
+    public static void beat(RelayTransport t, String mailbox, Map<String, String> profile) {
+        var m = new java.util.LinkedHashMap<String, String>(profile);
+        m.put("at", Long.toString(System.currentTimeMillis()));
+        t.putMeta(presenceKey(mailbox), m, PRESENCE_TTL);
     }
 
-    /** Whether that machine's door has beaten lately. */
-    public static boolean online(RelayTransport t, String hostPublicKey) {
-        return !t.getMeta(presenceKey(mailbox(hostPublicKey))).isEmpty();
+    /** The last heartbeat of that machine's door, with whatever it says about itself (label, name, picture);
+     *  empty when it has not beaten lately, that is, when it is offline. */
+    public static Map<String, String> peek(RelayTransport t, String hostPublicKey) {
+        return t.getMeta(presenceKey(mailbox(hostPublicKey)));
     }
 
     static String replies(String mailbox, String id) {

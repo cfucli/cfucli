@@ -42,7 +42,7 @@ final class NodeKnocks implements AutoCloseable {
                 var t = service.relay();
                 // Presence for the contacts who look: a beat per loop, except on Upstash, where every
                 // command is counted against a small daily allowance.
-                if (!t.name().toLowerCase().contains("upstash")) Knock.beat(t, box);
+                if (!t.name().toLowerCase().contains("upstash")) Knock.beat(t, box, profile());
                 for (var rec : t.read(Knock.knocks(box), from, 20, BLOCK)) {
                     from = rec.id();
                     var k = Knock.open(key, rec.payload());
@@ -114,15 +114,36 @@ final class NodeKnocks implements AutoCloseable {
         }
     }
 
+    /** What this door says about itself to the contacts who look: a label for the machine (a code name is
+     *  fine), and, unless switched off in the settings, the person's name and Google picture. */
+    Map<String, String> profile() {
+        var p = new LinkedHashMap<String, String>();
+        var label = service.settings.machineLabel();
+        p.put("label", label == null || label.isBlank() ? computerName() : label.strip());
+        if (!Boolean.FALSE.equals(service.settings.shareProfile())) {
+            var name = service.settings.identityName();
+            if (name != null && !name.isBlank()) p.put("name", name.strip());
+            var acct = service.directory.account();
+            if (acct != null && acct.picture() != null) p.put("picture", acct.picture());
+        }
+        return p;
+    }
+
+    static String computerName() {
+        var n = System.getenv(System.getProperty("os.name").toLowerCase().contains("win") ? "COMPUTERNAME" : "HOSTNAME");
+        return n == null || n.isBlank() ? "computer" : n.toLowerCase();
+    }
+
     final Map<String, Object[]> seen = new ConcurrentHashMap<>();
 
-    /** Which contacts are online: {"online": {"Ben": true, "Carla": false}}, a name missing when it cannot
-     *  be told (Upstash does not carry presence). Cached for 20 s, so a window asking every few seconds
-     *  costs the relay almost nothing. */
+    /** Which contacts are online and what they say about themselves:
+     *  {"people": {"Ben": {"online": true, "label": "build-box", "name": "Ben", "picture": "https://..."}}}.
+     *  A name is missing when it cannot be told (Upstash carries no presence). Cached for 20 s, so a
+     *  window asking every few seconds costs the relay almost nothing. */
     JsonNode presence() {
         var v = service.vault.require();
         var out = LocalWire.obj();
-        var online = out.putObject("online");
+        var people = out.putObject("people");
         var t = (RelayTransport) null;
         try {
             for (var c : v.data().contacts()) {
@@ -130,10 +151,12 @@ final class NodeKnocks implements AutoCloseable {
                 if (hit == null || System.currentTimeMillis() - (Long) hit[0] > 20_000) {
                     if (t == null) t = service.relay();
                     if (t.name().toLowerCase().contains("upstash")) return out;
-                    hit = new Object[] {System.currentTimeMillis(), Knock.online(t, c.publicKey())};
+                    hit = new Object[] {System.currentTimeMillis(), Knock.peek(t, c.publicKey())};
                     seen.put(c.publicKey(), hit);
                 }
-                online.put(c.name(), (Boolean) hit[1]);
+                @SuppressWarnings("unchecked") var beat = (Map<String, String>) hit[1];
+                var o = people.putObject(c.name()).put("online", !beat.isEmpty());
+                for (var k : List.of("label", "name", "picture")) if (beat.get(k) != null) o.put(k, beat.get(k));
             }
         } catch (RuntimeException e) {
             // a relay that does not answer: nothing can be told, the window shows them as unknown

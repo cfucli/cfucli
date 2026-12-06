@@ -73,7 +73,9 @@ public final class MainWindow {
             var cards = nodes.stream().map(n -> String.join("|", n.node(), String.valueOf(n.role()), String.valueOf(n.sessionId()),
                     String.valueOf(n.connected()), String.valueOf(n.locked()), String.valueOf(n.viewOnly()),
                     String.valueOf(n.transport()), String.valueOf(n.detail()))).toList();
-            return cards + "#" + queryNode + "#" + status + "#" + usage + "#" + contacts + "#" + contactsError
+            // not the whole status: it carries counters that change every call and would redraw the window for nothing
+            var st = status == null ? "" : text(status, "signedInAs") + "|" + text(status, "picture") + "|" + status.path("directoryConnected").asBoolean(false);
+            return cards + "#" + queryNode + "#" + st + "#" + usage + "#" + contacts + "#" + contactsError
                     + "#" + approvals + "#" + approvalsError + "#" + vault + "#" + (online == null ? "" : online.findValuesAsText("identity")) + "#" + presence;
         }
 
@@ -660,16 +662,21 @@ public final class MainWindow {
             for (var c : snap.contacts().path("contacts")) {
                 var name = text(c, "name");
                 var sub = Objects.toString(text(c, "notes"), "");
-                var seen = snap.presence() == null ? null : snap.presence().path("online").get(name);
-                var dot = seen == null ? "off" : seen.asBoolean() ? "on" : "off";
-                var state = seen == null ? "presence unknown" : seen.asBoolean() ? "online" : "offline";
-                people.add(card(name, state + " · " + (sub.isBlank() ? "fingerprint " + text(c, "fingerprint") : sub), dot, () -> connect(name)));
+                var who = snap.presence() == null ? null : snap.presence().path("people").get(name);
+                var on = who != null && who.path("online").asBoolean(false);
+                var dot = who == null ? "off" : on ? "on" : "off";
+                var state = who == null ? "presence unknown" : on ? "online" : "offline";
+                var label = who == null ? null : text(who, "label");
+                var person = who == null ? null : text(who, "name");
+                var detail = (label == null ? "" : label + " · ") + state + (sub.isBlank() ? "" : " · " + sub);
+                people.add(card(person != null && !person.equalsIgnoreCase(name) ? name + " (" + person + ")" : name, detail, dot,
+                        who == null ? null : text(who, "picture"), () -> connect(name)));
             }
         }
         for (var o : online.values()) {
             var id = text(o, "identity");
             if (snap.contacts() != null && contains(snap.contacts().path("contacts"), id)) continue;
-            people.add(card(id, text(o, "node") + " · online", "on", null));
+            people.add(card(id, text(o, "node") + " · online", "on", null, null));
         }
         if (snap.contactsError() != null) {
             box.getChildren().add(note("Contacts are locked: " + snap.contactsError() + ". Unlock with your passphrase to see them."));
@@ -692,8 +699,8 @@ public final class MainWindow {
         return false;
     }
 
-    Node card(String name, String detail, String dot, Runnable open) {
-        var box = new HBox(12, avatar(name), new VBox(bold(name), row(6, dot(dot), sub(detail))));
+    Node card(String name, String detail, String dot, String picture, Runnable open) {
+        var box = new HBox(12, avatar(name, picture), new VBox(bold(name), row(6, dot(dot), sub(detail))));
         box.getStyleClass().add("pc");
         box.setPrefWidth(270);
         box.setFocusTraversable(true);
@@ -757,9 +764,22 @@ public final class MainWindow {
                 sub("from your Google account, at sign-in"), who == null ? new Label("") : button("Refresh picture", false, this::switchUser)));
         form.addRow(2, dim("Passphrase"), row(10, button("Change passphrase…", false, this::changePassphrase),
                 sub("the one that locks your sign-in, contacts and approvals")));
-        form.addRow(3, dim("This machine's node"), mono(snap.queryNode() == null ? "(none running)" : snap.queryNode()));
+        var s = cfucli.relay.SettingsStore.load();
+        var label = new TextField(Objects.toString(s.machineLabel(), ""));
+        label.setPromptText(computerName() + " (the computer name; a code name is fine)");
+        label.setMaxWidth(380);
+        label.setOnAction(e -> {
+            cfucli.relay.SettingsStore.update(x -> x.machineLabel(label.getText().isBlank() ? null : label.getText().strip()));
+            message.setText("machine name saved: contacts see it within a minute");
+        });
+        form.addRow(3, dim("Machine name"), row(10, label, sub("shown to people who pinned this machine; Enter saves")));
+        var share = new CheckBox("show my name and Google picture to my contacts");
+        share.setSelected(!Boolean.FALSE.equals(s.shareProfile()));
+        share.setOnAction(e -> cfucli.relay.SettingsStore.update(x -> x.shareProfile(share.isSelected())));
+        form.addRow(4, dim("Profile"), share);
+        form.addRow(5, dim("This machine's node"), mono(snap.queryNode() == null ? "(none running)" : snap.queryNode()));
         var vault = new VBox(6, new Label("🛡 Bitwarden"), note("Saving these secrets to Bitwarden is coming. Today they stay in this machine's vault, under your passphrase."));
-        form.addRow(4, dim("Secrets vault"), vault);
+        form.addRow(6, dim("Secrets vault"), vault);
         box.getChildren().add(form);
         return box;
     }
@@ -1610,16 +1630,21 @@ public final class MainWindow {
     static final String[] AV = {"#2f81f7", "#bf4b8a", "#3fb950", "#d29922", "#8957e5", "#6e7681"};
 
     /** The Google picture when there is one (loaded in the background; the letter shows until it arrives). */
+    static final Map<String, javafx.scene.image.Image> IMAGES = new ConcurrentHashMap<>();
+
     static StackPane avatar(String name, String pictureUrl) {
         var a = avatar(name);
         if (pictureUrl == null || pictureUrl.isBlank()) return a;
         var circle = (Circle) a.getChildren().get(0);
-        var image = new javafx.scene.image.Image(pictureUrl, 56, 56, true, true, true);
-        image.progressProperty().addListener((o, was, is) -> {
-            if (is.doubleValue() >= 1.0 && !image.isError()) {
-                circle.setFill(new javafx.scene.paint.ImagePattern(image));
-                a.getChildren().remove(a.getChildren().get(1));
-            }
+        // One Image per address for the life of the window: a redraw reuses it, so nothing flickers.
+        var image = IMAGES.computeIfAbsent(pictureUrl, u -> new javafx.scene.image.Image(u, 56, 56, true, true, true));
+        Runnable show = () -> {
+            circle.setFill(new javafx.scene.paint.ImagePattern(image));
+            if (a.getChildren().size() > 1) a.getChildren().remove(1);
+        };
+        if (image.getProgress() >= 1.0 && !image.isError()) show.run();
+        else image.progressProperty().addListener((o, was, is) -> {
+            if (is.doubleValue() >= 1.0 && !image.isError()) show.run();
         });
         return a;
     }
