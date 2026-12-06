@@ -174,4 +174,24 @@ class MainWindowHeadlessTest {
         });
         assertTrue(r.contains("dlgwin") && !r.contains("dlg"), r.toString());
     }
+
+    @Test
+    void settingsAccountHasAChangePassphraseControl() throws Exception {
+        var t = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = state("{\"signedInAs\":\"asha@example.com\"}", "{\"exists\":true,\"unlocked\":true}");
+            w.outer = "set";
+            w.settingsPage = "Account";
+            w.render();
+            var sb = new StringBuilder();
+            buttons(w.centre, sb);
+            return sb.toString();
+        });
+        assertTrue(t.contains("Change passphrase"), t);
+    }
+
+    static void buttons(Node n, StringBuilder sb) {
+        if (n instanceof javafx.scene.control.Button b) sb.append(b.getText()).append(' ');
+        if (n instanceof javafx.scene.Parent p) p.getChildrenUnmodifiable().forEach(c -> buttons(c, sb));
+    }
 }

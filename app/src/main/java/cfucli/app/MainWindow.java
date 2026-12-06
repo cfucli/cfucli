@@ -711,9 +711,11 @@ public final class MainWindow {
                         button("F7 Sign out", false, this::signOut)));
         form.addRow(1, dim("My picture"), row(10, avatar(who == null ? "?" : who, text(snap.status(), "picture")),
                 sub("from your Google account, at sign-in"), who == null ? new Label("") : button("Refresh picture", false, this::switchUser)));
-        form.addRow(2, dim("This machine's node"), mono(snap.queryNode() == null ? "(none running)" : snap.queryNode()));
+        form.addRow(2, dim("Passphrase"), row(10, button("Change passphrase…", false, this::changePassphrase),
+                sub("the one that locks your sign-in, contacts and approvals")));
+        form.addRow(3, dim("This machine's node"), mono(snap.queryNode() == null ? "(none running)" : snap.queryNode()));
         var vault = new VBox(6, new Label("🛡 Bitwarden"), note("Saving these secrets to Bitwarden is coming. Today they stay in this machine's vault, under your passphrase."));
-        form.addRow(3, dim("Secrets vault"), vault);
+        form.addRow(4, dim("Secrets vault"), vault);
         box.getChildren().add(form);
         return box;
     }
@@ -1214,6 +1216,69 @@ public final class MainWindow {
         dlg.setOnShown(e -> {
             DarkTitleBar.apply(dlg);
             name.requestFocus();
+        });
+        dlg.show();
+    }
+
+    /** The passphrase of the vault: the current one, the new one twice, judged by the same rule as a first choice. */
+    void changePassphrase() {
+        var dlg = new Stage();
+        if (stage.isShowing()) {
+            dlg.initOwner(stage);
+            dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
+        }
+        dlg.setTitle("cfucli");
+        var old = new PasswordField();
+        old.setPromptText("current passphrase");
+        var fresh = new PasswordField();
+        fresh.setPromptText("new passphrase, 6 characters or more");
+        var again = new PasswordField();
+        again.setPromptText("the new one again");
+        var problem = new Label("");
+        problem.getStyleClass().add("warn");
+        problem.setWrapText(true);
+        var go = button("Enter  Change", true, () -> {});
+        Runnable submit = () -> {
+            if (old.getText().isEmpty()) {
+                problem.setText("Type your current passphrase.");
+                return;
+            }
+            var weak = littlejlib.weakpass.WeakPass.problem(fresh.getText(), 6, "cfucli");
+            if (weak.isPresent()) {
+                problem.setText(weak.get());
+                return;
+            }
+            if (!fresh.getText().equals(again.getText())) {
+                problem.setText("The two new passphrases differ.");
+                return;
+            }
+            var o = old.getText();
+            var n = fresh.getText();
+            dlg.close();
+            act("Changing the passphrase", () -> {
+                new NodeClient(node()).call("vault", Map.of("do", "passphrase", "passphrase", o, "newPassphrase", n), CALL);
+                return "passphrase changed - keep it safe, it cannot be recovered";
+            });
+        };
+        go.setOnAction(e -> submit.run());
+        old.setOnAction(e -> fresh.requestFocus());
+        fresh.setOnAction(e -> again.requestFocus());
+        again.setOnAction(e -> submit.run());
+        var warn = note("There is no way to recover a forgotten passphrase. Nobody can reset it for you.");
+        var box = new VBox(10, h3("Change your passphrase"), warn, old, fresh, again, problem, row(10, go, button("Esc  Cancel", false, dlg::close)));
+        box.getStyleClass().add("dlgwin");
+        var scene = new Scene(box, 500, 350);
+        scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                e.consume();
+                dlg.close();
+            }
+        });
+        dlg.setScene(scene);
+        dlg.setOnShown(e -> {
+            DarkTitleBar.apply(dlg);
+            old.requestFocus();
         });
         dlg.show();
     }
