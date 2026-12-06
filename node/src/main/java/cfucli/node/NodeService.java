@@ -203,6 +203,7 @@ public final class NodeService implements AutoCloseable {
         var acct = directory.account();
         if (acct != null) {
             n.put("signedInAs", acct.email());
+            if (acct.picture() != null) n.put("picture", acct.picture());
             n.put("directoryConnected", directory.connected());
             if (directory.lastError() != null) n.put("directoryError", directory.lastError());
         }

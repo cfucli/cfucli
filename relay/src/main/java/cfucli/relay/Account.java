@@ -13,4 +13,6 @@ public final class Account extends Account_A {
     String userId;
     String machineId;
     String machine;
+    /** The web address of the person's Google profile picture, as of the last sign-in. */
+    String picture;
 }

@@ -357,7 +357,7 @@ public final class MainWindow {
         var who = snap.signedInAs();
         if (who != null) {
             var connected = snap.status() != null && snap.status().path("directoryConnected").asBoolean(false);
-            me.getChildren().addAll(avatar(who),
+            me.getChildren().addAll(avatar(who, text(snap.status(), "picture")),
                     new VBox(new Label(who), row(5, dot(connected ? "on" : "away"), small(connected ? "default Cloudflare relay" : "relay not reached yet"))));
         } else {
             var off = new Label("Not signed in");
@@ -707,9 +707,10 @@ public final class MainWindow {
         var who = snap.signedInAs();
         form.addRow(0, dim("Signed in as"), who == null
                 ? row(10, warn("not signed in"), button("F7 Sign in with Google", true, this::signIn))
-                : row(10, avatar(who), new Label(who), button("Switch user", false, this::switchUser),
+                : row(10, avatar(who, text(snap.status(), "picture")), new Label(who), button("Switch user", false, this::switchUser),
                         button("F7 Sign out", false, this::signOut)));
-        form.addRow(1, dim("My picture"), row(10, avatar(who == null ? "?" : who), sub("from Google, when signed in")));
+        form.addRow(1, dim("My picture"), row(10, avatar(who == null ? "?" : who, text(snap.status(), "picture")),
+                sub("from your Google account, at sign-in"), who == null ? new Label("") : button("Refresh picture", false, this::switchUser)));
         form.addRow(2, dim("This machine's node"), mono(snap.queryNode() == null ? "(none running)" : snap.queryNode()));
         var vault = new VBox(6, new Label("🛡 Bitwarden"), note("Saving these secrets to Bitwarden is coming. Today they stay in this machine's vault, under your passphrase."));
         form.addRow(3, dim("Secrets vault"), vault);
@@ -1479,6 +1480,21 @@ public final class MainWindow {
     }
 
     static final String[] AV = {"#2f81f7", "#bf4b8a", "#3fb950", "#d29922", "#8957e5", "#6e7681"};
+
+    /** The Google picture when there is one (loaded in the background; the letter shows until it arrives). */
+    static StackPane avatar(String name, String pictureUrl) {
+        var a = avatar(name);
+        if (pictureUrl == null || pictureUrl.isBlank()) return a;
+        var circle = (Circle) a.getChildren().get(0);
+        var image = new javafx.scene.image.Image(pictureUrl, 56, 56, true, true, true);
+        image.progressProperty().addListener((o, was, is) -> {
+            if (is.doubleValue() >= 1.0 && !image.isError()) {
+                circle.setFill(new javafx.scene.paint.ImagePattern(image));
+                a.getChildren().remove(a.getChildren().get(1));
+            }
+        });
+        return a;
+    }
 
     static StackPane avatar(String name) {
         var letter = name == null || name.isBlank() ? "?" : name.substring(0, 1).toUpperCase();

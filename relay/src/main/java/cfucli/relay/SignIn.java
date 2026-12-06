@@ -48,7 +48,8 @@ public final class SignIn {
     Account account(JsonNode n) {
         return new Account().url(base.toString().replaceAll("/$", "")).token(n.path("token").asText())
                 .email(n.path("email").asText()).userId(n.path("userId").asText())
-                .machineId(n.path("machineId").asText()).machine(n.path("machine").asText());
+                .machineId(n.path("machineId").asText()).machine(n.path("machine").asText())
+                .picture(n.path("picture").isNull() || n.path("picture").isMissingNode() ? null : n.path("picture").asText());
     }
 
     HttpResponse<String> post(String path, JsonNode body) {
