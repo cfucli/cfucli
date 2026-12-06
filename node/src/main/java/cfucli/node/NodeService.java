@@ -370,6 +370,7 @@ public final class NodeService implements AutoCloseable {
     }
 
     JsonNode join(JsonNode a, Boolean contactHideIp) {
+        replaceSilentViewer();
         if (viewer != null) throw new IllegalStateException("this node is already viewing session " + viewer.sessionId());
         var sessionId = Ids.normalise(Wire.str(a, "sessionId", ""));
         var password = Ids.normalise(Wire.str(a, "password", ""));
@@ -862,6 +863,17 @@ public final class NodeService implements AutoCloseable {
             System.err.println("[node] closing the viewer failed: " + e);
         }
         closeViewerTransport(vt);
+    }
+
+    /** A viewer whose host has gone quiet is not a session worth protecting: a new join replaces it,
+     *  so nobody has to run end first. */
+    synchronized void replaceSilentViewer() {
+        var v = viewer;
+        if (v == null || v.pathAnswering()) return;
+        var vt = viewerTransport;
+        viewer = null;
+        viewerTransport = null;
+        Thread.ofVirtual().name("viewer close").start(() -> closeViewer(v, vt));
     }
 
     /** The host stayed silent, and the viewer closed itself: forget it, unless a newer one has taken its place. */

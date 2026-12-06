@@ -117,7 +117,7 @@ class SilentHostTest {
         v.onActivity(notes::add);
         t.freeze();
         assertTrue(until(Duration.ofSeconds(10), () -> service.viewer == null), "the node forgot the viewer");
-        assertTrue(v.closed());
+        assertTrue(until(Duration.ofSeconds(5), v::closed));
         assertTrue(notes.stream().anyMatch(n -> n.contains("session is closed")), notes.toString());
         t.thaw();
     }
@@ -133,6 +133,18 @@ class SilentHostTest {
         v.onFrame(Frame.of(FrameType.PONG, 0, new byte[0], Direction.HOST_TO_VIEWER));
         assertTrue(v.pathAnswering());
         service.dispatch("end", Wire.obj());
+    }
+
+    @Test
+    void aNewJoinReplacesAViewerWhoseHostWentQuiet() throws Exception {
+        var t = new Freezable();
+        var v = joined(t, "855416139");
+        t.freeze();
+        assertTrue(until(Duration.ofSeconds(3), () -> !v.pathAnswering()));
+        service.replaceSilentViewer();
+        assertNull(service.viewer, "the quiet viewer is gone without an end");
+        assertTrue(until(Duration.ofSeconds(5), v::closed));
+        t.thaw();
     }
 
     @Test
