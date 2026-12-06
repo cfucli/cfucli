@@ -52,8 +52,8 @@ public final class MainWindow {
 
     volatile Snapshot snap = Snapshot.EMPTY;
     volatile Conn conn = Conn.EMPTY;
-    /** This window approving what other programs ask of the node, once the node trusts it. */
-    final ApproverLink approverLink = new ApproverLink(() -> snap.queryNode() != null ? snap.queryNode() : AppArgs.DEFAULT_NODE);
+    /** This window approving what other programs ask of each node that trusts it. */
+    final ApproverLinks approverLinks = new ApproverLinks();
     Timeline ticker;
     final AtomicBoolean busy = new AtomicBoolean();
     static final AtomicBoolean STARTED_NODE = new AtomicBoolean();
@@ -181,7 +181,7 @@ public final class MainWindow {
     }
 
     public void show() {
-        approverLink.start();
+        approverLinks.start();
         stage.show();
         stage.setIconified(false);
         stage.toFront();

@@ -50,8 +50,17 @@ final class UnlockDialog {
                 label(create ? "Choose a passphrase for cfucli" : "Unlock cfucli").styleClass("title"),
                 FxConsentGate.wrapped(create
                         ? "It locks this machine's key, your contacts and your sign-in. It cannot be recovered: forgotten, all of that is lost."
-                        : "Your contacts, approvals and sign-in open with it. Esc leaves cfucli locked; sessions by code still work."),
+                        : "Your contacts, approvals and sign-in open with it. If cfucli is already unlocked on this machine,"
+                          + " approve this window in the cfucli window (F2) instead. Esc leaves cfucli locked; sessions by code still work."),
                 pass, again, problem);
+        // The passphrase only if nobody approves: an open cfucli on this machine is asked first (PRP 000W).
+        if (!create) Thread.ofPlatform().daemon().name("unlock-delegated").start(() -> {
+            try {
+                var r = service.dispatch("unlock", com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("delegate", true));
+                if (r.path("unlocked").asBoolean()) javafx.application.Platform.runLater(stage::close);
+            } catch (RuntimeException ignored) {
+            }
+        });
         var scene = scene(root);
         Ui.dress(scene);
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
