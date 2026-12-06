@@ -312,6 +312,7 @@ public final class NodeService implements AutoCloseable {
      *  knock), never from a request: a shell reaching the node must not be able to skip consent. */
     JsonNode startHost(JsonNode a, ConsentGate gate, Boolean contactHideIp) {
         if (host != null) throw new IllegalStateException("this node is already hosting session " + host.sessionId());
+        hostContact = null;
         var shell = Wire.str(a, "shell", settings.defaultShell());
         var cwd = Wire.str(a, "cwd", null);
         var localOnly = Wire.bool(a, "local", false);
@@ -646,6 +647,7 @@ public final class NodeService implements AutoCloseable {
         if (h != null) {
             h.close();
             host = null;
+            hostContact = null;
             n.put("hostClosed", true);
         }
         if (n.isEmpty()) throw new IllegalStateException("no session on this node");
@@ -661,6 +663,23 @@ public final class NodeService implements AutoCloseable {
         if (h == null || h.connected()) return false;
         h.close();
         host = null;
+        hostContact = null;
+        sessionChanged();
+        return true;
+    }
+
+    /** The public key of the contact the session this node hosts was opened for, when it was a knock. */
+    volatile String hostContact;
+
+    /** A contact coming back replaces the session this node opened for that same contact, whatever its
+     *  link still says: their earlier viewer is gone (it came back), and a dead link can take hours to
+     *  time out - which locked people out of machines whose session they had left behind. */
+    boolean endHostFor(String contactKey) {
+        var h = host;
+        if (h == null || !Objects.equals(hostContact, contactKey)) return false;
+        h.close();
+        host = null;
+        hostContact = null;
         sessionChanged();
         return true;
     }

@@ -81,8 +81,10 @@ final class NodeKnocks implements AutoCloseable {
                 return;
             }
             System.err.println("[node] " + why + ": let in (" + (covered ? "approval on file" : "approved now") + keep(v, contact, grant) + ")");
-            if (service.endIdleHost()) System.err.println("[node] ended the idle session this node was hosting, for " + contact.name());
+            if (service.endHostFor(k.from())) System.err.println("[node] ended the earlier session opened for " + contact.name() + ": they came back");
+            else if (service.endIdleHost()) System.err.println("[node] ended the idle session this node was hosting, for " + contact.name());
             var started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp());
+            service.hostContact = k.from();
             Knock.reply(t, box, k, reply.put("accepted", true).put("sessionId", started.path("sessionId").asText())
                     .put("password", started.path("password").asText()));
         } catch (RuntimeException e) {
