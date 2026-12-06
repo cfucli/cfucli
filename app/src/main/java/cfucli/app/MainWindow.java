@@ -72,8 +72,13 @@ public final class MainWindow {
     boolean gateWaived;
 
     record Snapshot(List<NodeCard> nodes, String queryNode, JsonNode status, JsonNode usage, JsonNode contacts,
-                    String contactsError, JsonNode approvals, String approvalsError, JsonNode online, JsonNode vault, JsonNode presence) {
-        static final Snapshot EMPTY = new Snapshot(List.of(), null, null, null, null, null, null, null, null, null, null);
+                    String contactsError, JsonNode approvals, String approvalsError, JsonNode online, JsonNode vault, JsonNode presence, JsonNode leases) {
+        Snapshot(List<NodeCard> nodes, String queryNode, JsonNode status, JsonNode usage, JsonNode contacts, String contactsError,
+                 JsonNode approvals, String approvalsError, JsonNode online, JsonNode vault, JsonNode presence) {
+            this(nodes, queryNode, status, usage, contacts, contactsError, approvals, approvalsError, online, vault, presence, null);
+        }
+
+        static final Snapshot EMPTY = new Snapshot(List.of(), null, null, null, null, null, null, null, null, null, null, null);
 
         boolean vaultLocked() {
             return vault != null && vault.path("exists").asBoolean(false) && !vault.path("unlocked").asBoolean(false);
@@ -93,7 +98,7 @@ public final class MainWindow {
             // not the whole status: it carries counters that change every call and would redraw the window for nothing
             var st = status == null ? "" : text(status, "signedInAs") + "|" + text(status, "picture") + "|" + status.path("directoryConnected").asBoolean(false);
             return cards + "#" + queryNode + "#" + st + "#" + usage + "#" + contacts + "#" + contactsError
-                    + "#" + approvals + "#" + approvalsError + "#" + vault + "#" + (online == null ? "" : online.findValuesAsText("identity")) + "#" + presence;
+                    + "#" + approvals + "#" + approvalsError + "#" + vault + "#" + (online == null ? "" : online.findValuesAsText("identity")) + "#" + presence + "#" + leases;
         }
 
         String signedInAs() {
@@ -312,7 +317,7 @@ public final class MainWindow {
                     System.err.println("[cfucli-app] could not start a node: " + e.getMessage());
                 }
             }
-            return new Snapshot(nodes, null, null, null, null, null, null, null, null, null, null);
+            return new Snapshot(nodes, null, null, null, null, null, null, null, null, null, null, null);
         }
         var c = new NodeClient(q).asWindow();
         var status = quiet(() -> c.call("status", Map.of(), CALL));
@@ -332,7 +337,8 @@ public final class MainWindow {
         if (status != null && text(status, "signedInAs") != null) online = quiet(() -> c.call("online", Map.of(), CALL));
         var vault = quiet(() -> c.call("vault", Map.of("do", "status"), CALL));
         var presence = contacts == null ? null : quiet(() -> c.call("presence", Map.of(), CALL));
-        return new Snapshot(nodes, q, status, usage, contacts, contactsError, approvals, approvalsError, online, vault, presence);
+        var leases = quiet(() -> c.call("leases", Map.of("do", "list"), CALL));
+        return new Snapshot(nodes, q, status, usage, contacts, contactsError, approvals, approvalsError, online, vault, presence, leases);
     }
 
     void refreshConn() {
@@ -928,6 +934,18 @@ public final class MainWindow {
                         row(8, extendBtn, button("Withdraw", false, () -> revoke(name)).also("d")));
             }
             box.getChildren().add(grid);
+        }
+        box.getChildren().add(bold("Programs on this machine"));
+        box.getChildren().add(sub("leases the node gave local programs (the cfucli command, scripts); read-only"));
+        var local = snap.leases() == null ? null : snap.leases().path("leases");
+        if (local == null || local.isEmpty()) box.getChildren().add(note("No program holds a lease right now."));
+        else {
+            var g = form();
+            g.addRow(0, dim("Access"), dim("Program"), dim("Ends"), dim("Time left"));
+            var i = 1;
+            for (var l : local) g.addRow(i++, new Label(text(l, "tier") + (text(l, "detail") == null || text(l, "detail").isBlank() ? "" : " " + text(l, "detail"))),
+                    new Label(text(l, "client")), new Label(stamp(text(l, "expiresAt"))), new Label(timeLeft(text(l, "expiresAt"))));
+            box.getChildren().add(g);
         }
         box.getChildren().add(bold("Given to me"));
         box.getChildren().add(note("Leases other machines gave your account, one per machine, are listed here once the relay keeps them (coming)."));

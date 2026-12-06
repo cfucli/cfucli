@@ -253,6 +253,22 @@ class MainWindowHeadlessTest {
     }
 
     @Test
+    void localProgramLeasesAreListedReadOnlyOnTheApprovalsPage() throws Exception {
+        var leases = "{\"leases\":[{\"tier\":\"FULL\",\"detail\":\"\",\"client\":\"C:/tools/cfucli.exe\",\"expiresAt\":\"" + Instant.now().plus(Duration.ofHours(3)) + "\"}]}";
+        var page = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = new MainWindow.Snapshot(List.of(), "default", j("{\"signedInAs\":\"asha@example.com\"}"), null, null, null, null, null, null,
+                    j("{\"exists\":true,\"unlocked\":true}"), null, j(leases));
+            w.outer = "appr";
+            w.render();
+            var sb = new StringBuilder(texts(w.centre));
+            buttons(w.centre, sb);
+            return sb.toString();
+        });
+        assertTrue(page.contains("Programs on this machine") && page.contains("cfucli.exe") && page.contains("FULL"), page);
+    }
+
+    @Test
     void aViewerWhoseHostPathIsQuietSaysNotAnsweringForNSeconds() throws Exception {
         var r = onFx(() -> {
             var w = new MainWindow();

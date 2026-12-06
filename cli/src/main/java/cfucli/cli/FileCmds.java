@@ -23,7 +23,7 @@ final class PutCmd implements Callable<Integer> {
     @Override
     public Integer call() {
         var args = new LinkedHashMap<String, Object>();
-        args.put("local", local);
+        args.put("local", Transfers.here(local));
         if (remote != null) args.put("remote", remote);
         return Transfers.run(opts, how, "put", args, local);
     }
@@ -46,7 +46,7 @@ final class GetCmd implements Callable<Integer> {
     public Integer call() {
         var args = new LinkedHashMap<String, Object>();
         args.put("remote", remote);
-        if (local != null) args.put("local", local);
+        if (local != null) args.put("local", Transfers.here(local));
         return Transfers.run(opts, how, "get", args, remote);
     }
 }
@@ -81,6 +81,11 @@ final class Transfers {
         Out.line(what + " -> " + r.path("path").asText() + "   " + Out.bytes(r.path("bytes").asLong())
                  + " over " + route(r) + " in " + Out.millis(r.path("millis").asLong()));
         return 0;
+    }
+
+    /** The node runs in its own folder, so a relative path is made absolute here, where the caller is. */
+    static String here(String path) {
+        return Path.of(path).toAbsolutePath().normalize().toString();
     }
 
     static String route(JsonNode r) {
