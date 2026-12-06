@@ -15,7 +15,7 @@ import static luvjfx.Fx.*;
 public final class SessionDetails {
 
     public static void show(Window owner, String sessionId, String password, String transport,
-                            String node, int port, javafx.scene.paint.Color accent) {
+                            String node, String endpoint, javafx.scene.paint.Color accent) {
         var stage = new Stage(StageStyle.UTILITY);
         var revealed = new AtomicBoolean(password == null);
         var secret = label(hidden(password)).styleClass("mono");
@@ -38,7 +38,7 @@ public final class SessionDetails {
                 rows,
                 label(" ").styleClass("subtitle"),
                 label("transport  " + transport).styleClass("card-detail"),
-                label("node  " + node + "   ·   cli port  " + port).styleClass("card-detail"),
+                label("node  " + node + "   ·   cli endpoint  " + endpoint).styleClass("card-detail"),
                 FxConsentGate.wrapped("The cli reaches this session with:  cfucli exec \"whoami\" --node " + node),
                 buttons);
 

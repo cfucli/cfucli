@@ -1,0 +1,13 @@
+package cfucli.node;
+
+import module java.base;
+import leasegate.core.access.*;
+
+/** Whoever can put an approval in front of the human: the window hosting this node in the same
+ *  process, or the main window over its own connection. Empty means refused or not answered. */
+public interface Approver {
+
+    Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r);
+
+    Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r);
+}

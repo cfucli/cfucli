@@ -50,14 +50,12 @@ final class VaultPassphraseCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
 
-    @Option(names = "--passphrase-stdin", description = "read both passphrases from stdin, one per line")
-    boolean stdin;
 
     @Override
     public Integer call() {
-        var old = Passphrase.ask("Current passphrase: ", stdin);
+        var old = Passphrase.ask("Current passphrase: ", opts.stdin);
         if (old == null) return Exits.USAGE;
-        var fresh = Passphrase.askNew("New passphrase (6 characters or more; it cannot be recovered): ", stdin);
+        var fresh = Passphrase.askNew("New passphrase (6 characters or more; it cannot be recovered): ", opts.stdin);
         if (fresh == null) return Exits.USAGE;
         opts.client().call("vault", Map.of("do", "passphrase", "passphrase", new String(old), "newPassphrase", new String(fresh)),
                 Duration.ofMinutes(1));
@@ -74,8 +72,6 @@ final class VaultResetCmd implements Callable<Integer> {
     @Option(names = "--yes", description = "really do it")
     boolean yes;
 
-    @Option(names = "--passphrase-stdin", description = "read the passphrase from stdin")
-    boolean stdin;
 
     @Override
     public Integer call() {
@@ -83,7 +79,7 @@ final class VaultResetCmd implements Callable<Integer> {
             Out.err("cfucli: this loses everything in the vault, and every contact must pin the new key. Add --yes.");
             return Exits.USAGE;
         }
-        var pass = Passphrase.ask("Passphrase: ", stdin);
+        var pass = Passphrase.ask("Passphrase: ", opts.stdin);
         if (pass == null) return Exits.USAGE;
         var r = opts.client().call("vault", Map.of("do", "reset", "passphrase", new String(pass)), Duration.ofMinutes(1));
         Out.line("Old vault moved to " + r.path("movedTo").asText() + ". cfucli unlock creates a new one.");

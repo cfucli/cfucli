@@ -36,7 +36,6 @@ final class ApprovalsGrantCmd implements Callable<Integer> {
     @Parameters(index = "0", description = "the contact") String name;
     @Option(names = "--for", description = "a lease: 30m, 8h, 7d, 2w") String lease;
     @Option(names = "--standing", description = "until revoked") boolean standing;
-    @Option(names = "--passphrase-stdin", description = "read the passphrase from stdin") boolean stdin;
 
     @Override
     public Integer call() {
@@ -46,7 +45,7 @@ final class ApprovalsGrantCmd implements Callable<Integer> {
         }
         var a = new LinkedHashMap<String, Object>(Map.of("do", "grant", "name", name, "standing", standing));
         if (lease != null) a.put("lease", lease);
-        return ContactCmd.change(opts, stdin, "approvals", a, name + " may connect without asking " + (standing ? "until revoked." : "for " + lease + "."));
+        return ContactCmd.change(opts, "approvals", a, name + " may connect without asking " + (standing ? "until revoked." : "for " + lease + "."));
     }
 }
 
@@ -55,10 +54,9 @@ final class ApprovalsRevokeCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
     @Parameters(index = "0") String name;
-    @Option(names = "--passphrase-stdin", description = "read the passphrase from stdin") boolean stdin;
 
     @Override
     public Integer call() {
-        return ContactCmd.change(opts, stdin, "approvals", Map.of("do", "revoke", "name", name), "Revoked " + name + ".");
+        return ContactCmd.change(opts, "approvals", Map.of("do", "revoke", "name", name), "Revoked " + name + ".");
     }
 }

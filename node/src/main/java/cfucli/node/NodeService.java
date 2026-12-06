@@ -22,6 +22,9 @@ public final class NodeService implements AutoCloseable {
     final NodeApprovals approvals = new NodeApprovals(vault);
     final NodeKnocks knocks = new NodeKnocks(this);
     final NodeAccount account = new NodeAccount(vault);
+    final NodeGate gate = new NodeGate(Vault::exists, pass -> {
+        if (vault.prove(pass)) unlocked(vault.status());
+    });
 
     volatile TransportChoice transport, viewerTransport;
     volatile HostSession host;
@@ -107,6 +110,10 @@ public final class NodeService implements AutoCloseable {
         return settings;
     }
 
+    public NodeGate gate() {
+        return gate;
+    }
+
     public String nodeName() {
         return node;
     }
@@ -135,6 +142,9 @@ public final class NodeService implements AutoCloseable {
     public JsonNode dispatch(String verb, JsonNode a) {
         return switch (verb) {
             case "status" -> status(a);
+            case "ping" -> Wire.obj().put("node", node);
+            case "leases" -> gate.op(a);
+            case "lease" -> gate.op(null);
             case "unlock" -> unlocked(vault.unlock(a));
             case "vault" -> vault.op(a);
             case "contact" -> contacts.op(a);

@@ -133,7 +133,7 @@ public final class ViewerWindow {
     void details() {
         SessionDetails.show(stage, session.sessionId(), null,
                 host.service().dispatch("status", null).path("transport").asText("unknown"),
-                host.node(), host.port(), Icons.VIEWER_ACCENT);
+                host.node(), host.endpoint(), Icons.VIEWER_ACCENT);
     }
 
     void refresh() {

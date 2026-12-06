@@ -70,8 +70,8 @@ public final class NodeHost implements AutoCloseable {
         return service;
     }
 
-    public int port() {
-        return server.port();
+    public String endpoint() {
+        return server.endpoint();
     }
 
     @Override

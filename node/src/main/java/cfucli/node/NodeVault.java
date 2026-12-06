@@ -19,11 +19,35 @@ final class NodeVault {
                 var create = Wire.bool(a, "create", false);
                 open = create ? Vault.create(pass) : guarded(() -> Vault.open(pass));
                 Secrets.attach(open);
+            } else if (pass.length > 0) {
+                // Already open: a passphrase sent anyway is still checked, because proving it earns
+                // the caller a lease (NodeGate.unlockedBy).
+                var v = open;
+                guarded(() -> {
+                    v.require(pass);
+                    return v;
+                });
             }
             return status();
         } finally {
             Arrays.fill(pass, '\0');
         }
+    }
+
+    /** Proves the passphrase for a lease. A closed vault is opened by it (true), so the first call
+     *  that asks the passphrase also unlocks the node: the passphrase is typed once, not twice. */
+    boolean prove(char[] pass) {
+        if (open == null) {
+            open = guarded(() -> Vault.open(pass));
+            Secrets.attach(open);
+            return true;
+        }
+        var v = open;
+        guarded(() -> {
+            v.require(pass);
+            return v;
+        });
+        return false;
     }
 
     JsonNode status() {

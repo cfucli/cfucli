@@ -10,8 +10,6 @@ public final class UnlockCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
 
-    @Option(names = "--passphrase-stdin", description = "read the passphrase from stdin, one per line (for scripts)")
-    boolean stdin;
 
     @Override
     public Integer call() {
@@ -21,7 +19,7 @@ public final class UnlockCmd implements Callable<Integer> {
             return 0;
         }
         var create = !st.path("exists").asBoolean();
-        var pass = create ? Passphrase.askNew("New passphrase (6 characters or more; it cannot be recovered): ", stdin) : Passphrase.ask("Passphrase: ", stdin);
+        var pass = create ? Passphrase.askNew("New passphrase (6 characters or more; it cannot be recovered): ", opts.stdin) : Passphrase.ask("Passphrase: ", opts.stdin);
         if (pass == null) return Exits.USAGE;
         var r = opts.client().call("unlock", Map.of("passphrase", new String(pass), "create", create), Duration.ofMinutes(1));
         Arrays.fill(pass, '\0');
