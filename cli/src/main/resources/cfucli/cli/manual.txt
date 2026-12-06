@@ -140,6 +140,25 @@ VERBS
     scrub [--session id]                                   blank the text, keep the shape and exit codes
     retain [--days N]                                      drop recordings older than the window
 
+APPROVAL: EVERY CALL NEEDS A LEASE FROM THE UNLOCKED NODE
+
+  The node answers only on a pipe (or socket) of this user, and the system tells it which program
+  is calling. Apart from status, unlock and vault, a call goes through only under a lease:
+    - With a cfucli window open, the window asks the person: the program, its whole chain of
+      parents, how far up the approval reaches and for how long. Keys are ignored for 2 seconds,
+      then F2 approves and Esc refuses. Meanwhile this command says it is waiting.
+    - An AI agent (claude) above the caller gets one approval for itself and everything it starts,
+      8 hours by default, with the passphrase typed once in that window; it ends when the agent exits.
+    - With no window, the passphrase is asked here in the terminal; with no terminal the call is
+      refused and says why. Scripts pass --passphrase-stdin (one line per passphrase asked).
+    - --ask-passphrase (or CFUCLI_ASK_PASSPHRASE=1) skips the window, for one that hangs or does
+      not appear.
+  lease                                                    get the approval now; scripts run it once first
+  leases [--revoke ID | --clear]                           what is approved, until when, anchored where
+  unlock                                                   opens the vault: an open cfucli on this machine is
+                                                           asked first (F2 in its window), else the passphrase
+  Leases live in the node's memory only: a restarted node asks again.
+
 EXIT CODES
 
   From exec and wait, the command's own exit code, unchanged. That is the point of them.
@@ -191,7 +210,7 @@ FILES
   ~/cfucli/settings.toml   credentials, default shell, timeouts, retention,
                                           largeFileExchangeDir, largeFileThresholdBytes, appJar
   ~/cfucli/db/            one recording store per node
-  ~/cfucli/run/           node ports, local session endpoints, node logs
+  ~/cfucli/run/           node files (pid, endpoint), local session endpoints, node logs
 
   "relay set --from <file>" is the way to change the rendezvous, and it takes a FILE on purpose:
   a token given as a command-line argument is in the shell history and in any agent transcript of

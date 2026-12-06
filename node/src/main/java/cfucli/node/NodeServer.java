@@ -75,6 +75,11 @@ public final class NodeServer implements AutoCloseable {
                 approver(a, io);
                 return;
             }
+            if (frame.contains("\"vaultKey\"") && "vaultKey".equals(Wire.parse(frame).path("verb").asText())) {
+                io.writeFrame(Wire.line(VaultHandover.answer(service, a.peer(), Wire.parse(frame).get("args"),
+                        () -> io.writeFrame(Wire.line(Wire.obj().put("waiting", "approval in the cfucli window"))))));
+                return;
+            }
             io.writeFrame(Wire.line(handle(a, frame, io)));
         } catch (Throwable t) {
             // A connection dropped with no answer at all is the "looked healthy and silently did

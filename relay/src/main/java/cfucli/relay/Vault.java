@@ -97,6 +97,26 @@ public final class Vault {
         }
     }
 
+    /** Opens the vault with the key another cfucli process holds it open with, handed over after the
+     *  human approved that in the window (PRP 000W): this process then needs no passphrase. */
+    public static Vault openWithKey(byte[] key) {
+        try {
+            var n = JSON.readTree(Files.readString(path(), StandardCharsets.UTF_8));
+            var dec = Base64.getDecoder();
+            var plain = cipher(Cipher.DECRYPT_MODE, key, dec.decode(n.path("nonce").asText())).doFinal(dec.decode(n.path("data").asText()));
+            return new Vault(key.clone(), dec.decode(n.path("salt").asText()), Kdf.read(n), JSON.readValue(plain, VaultData.class));
+        } catch (AEADBadTagException e) {
+            throw new SecurityException("the key handed over does not open this vault");
+        } catch (IOException | GeneralSecurityException e) {
+            throw new IllegalStateException("cannot read " + path() + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** The key this vault is open with, to hand to another cfucli process the human approved. */
+    public byte[] handoverKey() {
+        return key.clone();
+    }
+
     /** Moves the old vault aside (never deletes it) and leaves none, so the next unlock creates one. */
     public static Path reset() {
         var aside = path().resolveSibling(FILE + "." + Instant.now().toString().replace(':', '-') + ".old");
@@ -128,7 +148,16 @@ public final class Vault {
         return data;
     }
 
+    /** Refused when the file on disk is no longer under this key (another cfucli process changed the
+     *  passphrase): writing anyway would put the vault back under the old passphrase. */
     public synchronized void update(VaultData d) {
+        try {
+            var onDisk = Base64.getDecoder().decode(JSON.readTree(Files.readString(path(), StandardCharsets.UTF_8)).path("salt").asText());
+            if (!MessageDigest.isEqual(onDisk, salt))
+                throw new IllegalStateException("the passphrase was changed by another cfucli on this machine: unlock this one again");
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot read " + path() + ": " + e.getMessage(), e);
+        }
         data = d;
         save();
     }

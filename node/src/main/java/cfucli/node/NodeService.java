@@ -145,7 +145,7 @@ public final class NodeService implements AutoCloseable {
             case "ping" -> Wire.obj().put("node", node);
             case "leases" -> gate.op(a);
             case "lease" -> gate.op(null);
-            case "unlock" -> unlocked(vault.unlock(a));
+            case "unlock" -> Wire.bool(a, "delegate", false) ? unlockFromAnother() : unlocked(vault.unlock(a));
             case "vault" -> vault.op(a);
             case "contact" -> contacts.op(a);
             case "approvals" -> approvals.op(a);
@@ -313,6 +313,19 @@ public final class NodeService implements AutoCloseable {
     JsonNode unlocked(JsonNode status) {
         knocks.open();
         return status;
+    }
+
+    /** Asks another running node that has the vault open to hand it over; its window asks the human.
+     *  Still locked afterwards (no such node, no window, refused) means: ask the passphrase. The
+     *  windows that node trusts are trusted here too. */
+    JsonNode unlockFromAnother() {
+        if (vault.open != null || !Vault.exists()) return vault.status();
+        DelegatedUnlock.ask(node, w -> {}).ifPresent(r -> {
+            vault.openWith(Base64.getDecoder().decode(r.path("key").asText()));
+            r.path("windows").forEach(w -> gate.windows.vouched(w.path("pid").asLong(), w.path("start").asText()));
+            unlocked(vault.status());
+        });
+        return vault.status().put("delegated", vault.open != null);
     }
 
     JsonNode startHost(JsonNode a) {
