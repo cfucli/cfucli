@@ -42,7 +42,7 @@ final class NodeKnocks implements AutoCloseable {
                 var t = service.relay();
                 // Presence for the contacts who look: a beat per loop, except on Upstash, where every
                 // command is counted against a small daily allowance.
-                if (!t.name().toLowerCase().contains("upstash")) Knock.beat(t, box, profile());
+                if (!service.relayIsUpstash()) Knock.beat(t, box, profile());
                 for (var rec : t.read(Knock.knocks(box), from, 20, BLOCK)) {
                     from = rec.id();
                     var k = Knock.open(key, rec.payload());
@@ -150,7 +150,7 @@ final class NodeKnocks implements AutoCloseable {
                 var hit = seen.get(c.publicKey());
                 if (hit == null || System.currentTimeMillis() - (Long) hit[0] > 20_000) {
                     if (t == null) t = service.relay();
-                    if (t.name().toLowerCase().contains("upstash")) return out;
+                    if (service.relayIsUpstash()) return out;
                     hit = new Object[] {System.currentTimeMillis(), Knock.peek(t, c.publicKey())};
                     seen.put(c.publicKey(), hit);
                 }

@@ -180,13 +180,38 @@ public final class NodeService implements AutoCloseable {
         };
     }
 
+    /** Stamp of the sign-in and vault when {@link #transport} was chosen. */
+    volatile long transportStamp;
+
+    /** The relay this node uses. It is chosen when first needed, and chosen again when the sign-in or
+     *  the vault has changed since and nothing is running on it: a node that first needed a relay
+     *  before the vault was unlocked had picked Upstash, and stayed on it after the sign-in became
+     *  readable, while the people it talks to were on the shared relay (seen 2026-12-06). */
     RelayTransport relay() {
-        if (transport == null) {
+        var stamp = AccountStore.stamp();
+        if (transport == null || (stamp != transportStamp && host == null && viewer == null)) {
             synchronized (this) {
-                if (transport == null) transport = TransportFactory.open(settings);
+                if (transport != null && stamp != transportStamp && host == null && viewer == null) {
+                    var old = transport;
+                    transport = null;
+                    try {
+                        old.transport().close();
+                    } catch (RuntimeException ignored) {
+                    }
+                }
+                if (transport == null) {
+                    transport = TransportFactory.open(settings);
+                    transportStamp = stamp;
+                }
             }
         }
         return transport.transport();
+    }
+
+    /** Whether the relay in use is Upstash, which counts every command against a small daily allowance and carries no presence. */
+    boolean relayIsUpstash() {
+        var c = transport;
+        return c != null && c.description().toLowerCase().contains("upstash");
     }
 
     String transportName() {

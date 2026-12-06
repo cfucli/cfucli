@@ -57,8 +57,17 @@ final class ContactListCmd implements Callable<Integer> {
             Out.line("No contacts yet: cfucli contact add <name> --key <their key>  (they get it from: cfucli vault key)");
             return 0;
         }
+        com.fasterxml.jackson.databind.JsonNode seen = null;
+        try {
+            seen = opts.client().call("presence", Map.of(), Duration.ofSeconds(15)).path("people");
+        } catch (RuntimeException ignored) {
+            // presence is a courtesy: the list is the same without it
+        }
         for (var c : r.path("contacts")) {
-            Out.line(Out.pad(c.path("name").asText(), 24) + c.path("fingerprint").asText() + "  hide-ip " + ContactCmd.hide(c)
+            var who = seen == null ? null : seen.get(c.path("name").asText());
+            var state = who == null ? "presence unknown" : who.path("online").asBoolean(false) ? "online" : "offline";
+            var label = who == null || who.path("label").isMissingNode() ? "" : " " + who.path("label").asText();
+            Out.line(Out.pad(c.path("name").asText(), 24) + c.path("fingerprint").asText() + "  " + state + label + "  hide-ip " + ContactCmd.hide(c)
                     + (c.path("notes").asText().isBlank() ? "" : "  " + c.path("notes").asText()));
         }
         return 0;
