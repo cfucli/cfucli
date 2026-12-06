@@ -1331,8 +1331,9 @@ public final class MainWindow {
         var pass = new PasswordField();
         pass.setPromptText("your passphrase");
         var lease = new ComboBox<String>();
-        lease.getItems().addAll("Ask me each time", "Let them in without asking: 8 hours", "Let them in without asking: 24 hours");
-        lease.getSelectionModel().select(1);
+        lease.getItems().add("Ask me each time");
+        for (var d : ContactPrompt.TIMES) lease.getItems().add("Let them in without asking: " + ContactPrompt.name(d));
+        lease.getSelectionModel().select(1 + ContactPrompt.FIRST);
         lease.setMaxWidth(Double.MAX_VALUE);
         var load = button("Load a contact card…", false, () -> {
             var chooser = new javafx.stage.FileChooser();
@@ -1357,7 +1358,8 @@ public final class MainWindow {
             var n = name.getText().strip();
             var k = key.getText().strip();
             var p = pass.getText();
-            var hours = lease.getSelectionModel().getSelectedIndex() == 1 ? "8h" : lease.getSelectionModel().getSelectedIndex() == 2 ? "24h" : null;
+            var pick = lease.getSelectionModel().getSelectedIndex();
+            var hours = pick < 1 ? null : ContactPrompt.TIMES.get(pick - 1).toHours() + "h";
             act("Adding " + n, () -> {
                 var c = new NodeClient(node()).asWindow();
                 c.call("contact", Map.of("do", "add", "name", n, "key", k, "notes", "", "passphrase", p), CALL);
@@ -1468,12 +1470,12 @@ public final class MainWindow {
         }
     }
 
-    /** A new 365 days (at most), which asks the passphrase again like every approval. */
+    /** The same length again, from now (at most 365 days); asks the passphrase again like every approval. */
     void extend(String who) {
-        askPassphrase("Extend " + who, "A new 365 days for " + who + ", counted from now. This asks your passphrase.", p ->
+        askPassphrase("Extend " + who, "The lease for " + who + " starts over for its own length, counted from now. This asks your passphrase.", p ->
                 act("Extending " + who, () -> {
                     new NodeClient(node()).asWindow().call("approvals", Map.of("do", "extend", "name", who, "passphrase", p), CALL);
-                    return "extended " + who + " for 365 days";
+                    return "extended " + who + " for its own length again";
                 }));
     }
 

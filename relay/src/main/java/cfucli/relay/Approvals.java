@@ -9,6 +9,9 @@ public final class Approvals {
     /** The longest any approval lasts (user, 2026-12-05: "infinite leases are not a good idea"). */
     public static final Duration MAX = Duration.ofDays(365);
 
+    /** What an approval lasts when nobody says (user, 2026-12-06: "default approval cannot be 365"). */
+    public static final Duration DEFAULT = Duration.ofHours(4);
+
     /** From this share of its time gone, a lease is marked and the person is nudged to extend it. */
     public static final double NUDGE_AT = 0.9;
 
@@ -32,11 +35,18 @@ public final class Approvals {
                 .filter(a -> ends(a).isAfter(now)).findFirst();
     }
 
-    /** {@code lease} null, or longer than {@link #MAX}: {@link #MAX}. Nothing lasts for ever. */
+    /** {@code lease} null: {@link #DEFAULT}; longer than {@link #MAX}: {@link #MAX}. Nothing lasts for ever. */
     public static VaultData grant(VaultData d, String publicKey, Duration lease) {
-        var len = lease == null || lease.compareTo(MAX) > 0 ? MAX : lease;
+        var len = lease == null ? DEFAULT : lease.compareTo(MAX) > 0 ? MAX : lease;
         var a = new Approval(publicKey, Instant.now().plus(len).toString(), Instant.now().toString());
         return d.withApprovals(Stream.concat(d.approvals().stream().filter(x -> !x.publicKey().equals(publicKey)), Stream.of(a)).toList());
+    }
+
+    /** The same approval over again, for its own original length (granted to end), at most {@link #MAX}. */
+    public static VaultData extend(VaultData d, String publicKey) {
+        var a = d.approvals().stream().filter(x -> x.publicKey().equals(publicKey)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("nobody with that key has an approval to extend"));
+        return grant(d, publicKey, Duration.between(Instant.parse(a.granted()), ends(a)));
     }
 
     public static VaultData revoke(VaultData d, String publicKey) {

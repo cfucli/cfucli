@@ -73,14 +73,14 @@ class ContactPromptHeadlessTest {
         press(p, KeyCode.F3);
         var g = p.answer.get(5, TimeUnit.SECONDS);
         assertTrue(g.allowed());
-        assertEquals(Duration.ofHours(8), g.lease());
+        assertEquals(Duration.ofHours(4), g.lease(), "4 hours unless chosen otherwise");
 
         var q = open(Duration.ofSeconds(60));
         settle();
         press(q, KeyCode.DOWN);
         press(q, KeyCode.DOWN);
         press(q, KeyCode.F3);
-        assertEquals(Duration.ofDays(7), q.answer.get(5, TimeUnit.SECONDS).lease());
+        assertEquals(Duration.ofDays(1), q.answer.get(5, TimeUnit.SECONDS).lease());
     }
 
     @Test
@@ -98,21 +98,24 @@ class ContactPromptHeadlessTest {
         var g = p.answer.get(5, TimeUnit.SECONDS);
         assertTrue(g.allowed() && g.standing());
         assertArrayEquals("correct horse".toCharArray(), g.passphrase());
-        assertEquals(Duration.ofDays(365), g.lease(), "a year is the default and the longest");
+        assertEquals(Duration.ofHours(4), g.lease(), "4 hours is the default here too, a year is optional");
     }
 
     @Test
-    void f4OffersThirtyNinetyOr365DaysAndNeverForever() throws Exception {
+    void f4OffersTheSameTimesAndThen90And365DaysButNeverForever() throws Exception {
         var p = open(Duration.ofSeconds(60));
         settle();
         press(p, KeyCode.F4);
+        press(p, KeyCode.UP);
         press(p, KeyCode.UP);
         onFx(() -> {
             p.pass.setText("correct horse");
             p.pass.fireEvent(new javafx.event.ActionEvent());
             return null;
         });
-        assertEquals(Duration.ofDays(90), p.answer.get(5, TimeUnit.SECONDS).lease());
+        assertEquals(Duration.ofDays(365), p.answer.get(5, TimeUnit.SECONDS).lease(), "up from 4h: 1h, then round to 365d");
+        assertEquals(List.of(1L, 4L, 8L, 24L, 48L, 168L, 720L), ContactPrompt.TIMES.stream().map(Duration::toHours).toList());
+        assertEquals(List.of(Duration.ofDays(90), Duration.ofDays(365)), ContactPrompt.LEASES.subList(7, 9));
         assertTrue(ContactPrompt.LEASES.stream().allMatch(d -> d.compareTo(Duration.ofDays(365)) <= 0));
     }
 

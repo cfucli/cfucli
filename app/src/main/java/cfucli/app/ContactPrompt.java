@@ -13,18 +13,18 @@ import javafx.stage.*;
 import cfucli.node.Grant;
 
 /** A contact knocking, as screen 13 draws it: approve once (F2), approve for a time (F3, the time chosen
- *  with Up and Down), a lease of 30, 90 or 365 days kept with the passphrase (F4), or refuse (Esc). Nothing
+ *  with Up and Down), a lease kept with the passphrase, up to 365 days (F4), or refuse (Esc). Nothing
  *  lasts longer than a year. Keys are ignored for
  *  the first two seconds, so typing that was already under way cannot answer it. Silence means no, as in
  *  {@link FxConsentGate}. */
 final class ContactPrompt {
 
-    /** The times F3 offers; FIRST is the one chosen when the window opens. */
-    static final List<Duration> TIMES = List.of(Duration.ofHours(1), Duration.ofHours(8), Duration.ofHours(24),
-            Duration.ofDays(7), Duration.ofDays(30));
+    /** The times F3 offers; FIRST (4 hours) is the one chosen when the window opens. */
+    static final List<Duration> TIMES = List.of(Duration.ofHours(1), Duration.ofHours(4), Duration.ofHours(8),
+            Duration.ofDays(1), Duration.ofDays(2), Duration.ofDays(7), Duration.ofDays(30));
     static final int FIRST = 1;
-    /** The leases F4 offers, kept with the passphrase; the longest is the one chosen when it opens. */
-    static final List<Duration> LEASES = List.of(Duration.ofDays(30), Duration.ofDays(90), Duration.ofDays(365));
+    /** The leases F4 offers, kept with the passphrase: the same times, and 90 and 365 days after them. */
+    static final List<Duration> LEASES = Stream.concat(TIMES.stream(), Stream.of(Duration.ofDays(90), Duration.ofDays(365))).toList();
     static final Duration DEAF = Duration.ofSeconds(2);
 
     final CompletableFuture<Grant> answer = new CompletableFuture<>();
@@ -47,7 +47,7 @@ final class ContactPrompt {
         times.setFocusTraversable(false);
 
         for (var d : LEASES) leases.getItems().add(name(d));
-        leases.getSelectionModel().select(LEASES.size() - 1);
+        leases.getSelectionModel().select(FIRST);
         leases.setFocusTraversable(false);
 
         pass.setPromptText("your cfucli passphrase");
@@ -160,7 +160,10 @@ final class ContactPrompt {
     }
 
     static String name(Duration d) {
-        return d.toHours() >= 48 ? d.toDays() + " days" : d.toHours() == 1 ? "1 hour" : d.toHours() + " hours";
+        if (d.toDays() == 7) return "1 week";
+        if (d.toDays() == 1) return "1 day";
+        if (d.toDays() >= 2) return d.toDays() + " days";
+        return d.toHours() == 1 ? "1 hour" : d.toHours() + " hours";
     }
 
     static Label text(String t, String style) {

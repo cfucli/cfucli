@@ -17,15 +17,30 @@ class ApprovalsTest {
     }
 
     @Test
-    void standingAndTooLongLeasesAreCappedAtAYear() {
+    void noTimeGivenIsFourHoursAndTooLongLeasesAreCappedAtAYear() {
         var d = Approvals.grant(VaultData.fresh(), KEY, null);
         var end = Approvals.ends(d.approvals().get(0));
-        assertTrue(Duration.between(Instant.now(), end).toDays() >= 364);
-        assertFalse(end.isAfter(Instant.now().plus(Approvals.MAX).plusSeconds(5)));
+        assertTrue(Duration.between(Instant.now(), end).toMinutes() >= 239);
+        assertFalse(end.isAfter(Instant.now().plus(Duration.ofHours(4)).plusSeconds(5)));
+        var year = Approvals.grant(VaultData.fresh(), KEY, Approvals.MAX);
+        assertTrue(Duration.between(Instant.now(), Approvals.ends(year.approvals().get(0))).toDays() >= 364);
         var long5 = Approvals.grant(VaultData.fresh(), KEY, Duration.ofDays(2000));
         assertFalse(Approvals.ends(long5.approvals().get(0)).isAfter(Instant.now().plus(Approvals.MAX).plusSeconds(5)));
         var short8 = Approvals.grant(VaultData.fresh(), KEY, Duration.ofHours(8));
         assertTrue(Approvals.ends(short8.approvals().get(0)).isBefore(Instant.now().plus(Duration.ofHours(9))));
+    }
+
+    @Test
+    void extendRenewsALeaseForItsOwnLength() {
+        var start = Instant.now().minus(Duration.ofHours(7));
+        var d = with(new Approval(KEY, start.plus(Duration.ofHours(8)).toString(), start.toString()));
+        var e = Approvals.ends(Approvals.extend(d, KEY).approvals().get(0));
+        assertTrue(Duration.between(Instant.now(), e).toMinutes() >= 479 && Duration.between(Instant.now(), e).toMinutes() <= 481, "8 hours again: " + e);
+        var old = with(new Approval(KEY, null, Instant.now().minus(Duration.ofDays(350)).toString()));
+        var r = Approvals.ends(Approvals.extend(old, KEY).approvals().get(0));
+        assertTrue(Duration.between(Instant.now(), r).toDays() >= 364, "an old standing one is a year again");
+        assertFalse(r.isAfter(Instant.now().plus(Approvals.MAX).plusSeconds(5)));
+        assertThrows(IllegalArgumentException.class, () -> Approvals.extend(VaultData.fresh(), KEY));
     }
 
     @Test
