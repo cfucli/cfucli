@@ -30,7 +30,7 @@
 # $env:GH names the GitHub CLI to use (default: gh), for machines that pick an identity through a
 # wrapper. Requires a clean, pushed working tree: a release must match a public commit.
 
-param([switch]$DryRun, [string]$Changes)
+param([switch]$DryRun, [string]$Changes, [switch]$Hold)  # -Hold: publish without becoming releases/latest, until tested
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -137,7 +137,7 @@ $assets = (Get-ChildItem $out -File | Where-Object Name -ne 'cfucli.update.json'
 # on stderr, and with $ErrorActionPreference = 'Stop' Windows PowerShell turns any stderr line of a native program
 # into a terminating error, so the script died before gh did anything. Run gh with 'Continue' and judge it by its
 # exit code alone.
-$latest = if ($pre) { @('--prerelease', '--latest=false') } else { @('--latest=true') }
+$latest = if ($pre) { @('--prerelease', '--latest=false') } elseif ($Hold) { @('--latest=false') } else { @('--latest=true') }
 $ErrorActionPreference = 'Continue'
 & $gh release create $tag $assets --repo cfucli/cfucli --target (Sha HEAD) --title "cfucli $version" --notes-file $notesFile @latest 2>&1 |
     ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^ACCOUNT\(' }

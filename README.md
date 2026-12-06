@@ -4,8 +4,6 @@ RustDesk for the terminal. One real shell that two people on different machines 
 
 When both ends are on the same machine it skips the relay entirely and talks over a loopback socket instead, which makes it usable as an everyday local console: a shell in a window a person can watch, driven from the command line, with the whole session recorded and queryable.
 
-> **Beta.** The `0.7.0-beta.2` pre-release is on the beta channel only: the new two-layer window, passphrase gate with leases, and a daily relay budget. The install lines below give the stable release; a beta is installed by downloading its own `cfucli.exe` from the release page. Stable copies are never offered the beta.
-
 ## Install
 
 Windows, in a Command Prompt or PowerShell (curl.exe ships with Windows 10 and 11):
