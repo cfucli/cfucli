@@ -17,6 +17,8 @@ final class DarkTitleBar {
 
     static void apply(Stage stage) {
         if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return;
+        // No native window to colour when JavaFX runs headless (tests).
+        if ("Headless".equals(System.getProperty("glass.platform"))) return;
         var title = stage.getTitle();
         var marker = "cfucli-" + UUID.randomUUID();
         try (var arena = Arena.ofConfined()) {

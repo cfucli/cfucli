@@ -632,7 +632,7 @@ public final class MainWindow {
             box.getChildren().add(row(10, button("Unlock…", false, this::unlockDialog)));
         }
         if (people.isEmpty() && snap.contactsError() == null)
-            box.getChildren().add(note("No contacts yet. Add one with its key (F3 opens a console for \"cfucli contact add\")."));
+            box.getChildren().add(note("No contacts yet. Add one with its key (F3)."));
         cards.getChildren().addAll(people);
         box.getChildren().add(sub(people.size() + " people and machines · double-click or Enter to connect"));
         box.getChildren().add(scroll(cards));
@@ -1016,10 +1016,12 @@ public final class MainWindow {
     // window itself (user, 2026-12-05): no console, no terminal, nothing to type elsewhere.
 
     /** Asks the passphrase in a small window of its own, then hands it over. */
-    void askPassphrase(String title, String why, Consumer<String> ok) {
+    Stage askPassphrase(String title, String why, Consumer<String> ok) {
         var dlg = new Stage();
-        dlg.initOwner(stage);
-        dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
+        if (stage.isShowing()) {
+            dlg.initOwner(stage);
+            dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
+        }
         dlg.setTitle("cfucli");
         var field = new PasswordField();
         field.setPromptText("passphrase");
@@ -1034,7 +1036,7 @@ public final class MainWindow {
         go.setOnAction(e -> submit.run());
         field.setOnAction(e -> submit.run());
         var box = new VBox(10, h3(title), note(why), field, row(10, go, cancel));
-        box.getStyleClass().addAll("dlg", "window");
+        box.getStyleClass().add("dlgwin");
         var scene = new Scene(box, 460, 210);
         scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
@@ -1049,6 +1051,7 @@ public final class MainWindow {
             field.requestFocus();
         });
         dlg.show();
+        return dlg;
     }
 
     /** Runs a node call off the screen thread and says how it went. */
@@ -1171,8 +1174,10 @@ public final class MainWindow {
     /** A contact: a name and the other machine's key, pinned under the passphrase. */
     void addContact() {
         var dlg = new Stage();
-        dlg.initOwner(stage);
-        dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
+        if (stage.isShowing()) {
+            dlg.initOwner(stage);
+            dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
+        }
         dlg.setTitle("cfucli");
         var name = new TextField();
         name.setPromptText("name, for example Ben");
@@ -1196,7 +1201,7 @@ public final class MainWindow {
         });
         var box = new VBox(10, h3("Add a person"), note("Pin the machine key of someone you know. Compare the fingerprint with them afterwards."),
                 name, key, pass, row(10, go, button("Esc  Cancel", false, dlg::close)));
-        box.getStyleClass().addAll("dlg", "window");
+        box.getStyleClass().add("dlgwin");
         var scene = new Scene(box, 520, 360);
         scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {

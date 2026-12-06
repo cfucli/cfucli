@@ -1,0 +1,177 @@
+package cfucli.app;
+
+import module java.base;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** The main window without a screen: JavaFX's headless platform draws it in software, so what the
+ *  window shows for a given state can be asserted and written to a PNG on any machine, with nobody
+ *  watching. Runs in a scratch home, because the window reads the settings. */
+class MainWindowHeadlessTest {
+
+    static final ObjectMapper JSON = new ObjectMapper();
+    static String home;
+
+    @BeforeAll
+    static void start() throws Exception {
+        home = System.getProperty("user.home");
+        System.setProperty("user.home", Files.createTempDirectory("window-test").toString());
+        System.setProperty("glass.platform", "Headless");
+        System.setProperty("prism.order", "sw");
+        var up = new CountDownLatch(1);
+        Platform.startup(up::countDown);
+        // Closing the last shown window must not end the toolkit under the next test.
+        Platform.setImplicitExit(false);
+        assertTrue(up.await(30, TimeUnit.SECONDS));
+    }
+
+    @BeforeEach
+    void noRelaySettings() {
+        cfucli.relay.SettingsStore.update(x -> x.restUrl(null).restToken(null).ownRelay(null));
+    }
+
+    @AfterAll
+    static void restore() {
+        System.setProperty("user.home", home);
+    }
+
+    static JsonNode j(String s) {
+        try {
+            return JSON.readTree(s);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    static <T> T onFx(Supplier<T> work) throws Exception {
+        var done = new CompletableFuture<T>();
+        Platform.runLater(() -> {
+            try {
+                done.complete(work.get());
+            } catch (Throwable t) {
+                done.completeExceptionally(t);
+            }
+        });
+        return done.get(30, TimeUnit.SECONDS);
+    }
+
+    static MainWindow.Snapshot state(String status, String vault) {
+        return new MainWindow.Snapshot(List.of(), "default", j(status), null, null, null, null, null, null, j(vault));
+    }
+
+    static String texts(Node n) {
+        var sb = new StringBuilder();
+        collect(n, sb);
+        return sb.toString();
+    }
+
+    static void collect(Node n, StringBuilder sb) {
+        if (n instanceof Label l) sb.append(l.getText()).append('\n');
+        if (n instanceof javafx.scene.Parent p) p.getChildrenUnmodifiable().forEach(c -> collect(c, sb));
+    }
+
+    @Test
+    void noVaultAsksForThePassphraseFirstWithTheWarning() throws Exception {
+        var shown = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = state("{}", "{\"exists\":false,\"unlocked\":false}");
+            w.render();
+            return new Object[] {w.gate.isVisible(), texts(w.gate)};
+        });
+        assertEquals(true, shown[0]);
+        var t = (String) shown[1];
+        assertTrue(t.contains("Choose your cfucli passphrase"), t);
+        assertTrue(t.contains("no way to recover"), t);
+        assertTrue(t.contains("6 characters or more"), t);
+    }
+
+    @Test
+    void lockedVaultAsksToUnlock() throws Exception {
+        var t = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = state("{}", "{\"exists\":true,\"unlocked\":false}");
+            w.render();
+            return texts(w.gate);
+        });
+        assertTrue(t.contains("Unlock cfucli"), t);
+    }
+
+    @Test
+    void noRelayAtAllForcesSignIn() throws Exception {
+        var t = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = state("{}", "{\"exists\":true,\"unlocked\":true}");
+            w.render();
+            return texts(w.gate);
+        });
+        assertTrue(t.contains("Sign in to use cfucli"), t);
+        assertFalse(t.contains("Go on with Upstash only"), "no way past it without a relay");
+    }
+
+    @Test
+    void upstashOnlyStronglySuggestsSignInAndCanBeWaived() throws Exception {
+        var r = onFx(() -> {
+            cfucli.relay.SettingsStore.update(s -> s.restUrl("https://example.upstash.io").restToken("tok"));
+            var w = new MainWindow();
+            w.snap = state("{}", "{\"exists\":true,\"unlocked\":true}");
+            w.render();
+            var before = texts(w.gate);
+            w.gateAct(w.gateNow(), javafx.scene.input.KeyCode.ESCAPE);
+            return new Object[] {before, w.gate.isVisible()};
+        });
+        assertTrue(((String) r[0]).contains("Go on with Upstash only"), (String) r[0]);
+        assertEquals(false, r[1], "Esc goes on");
+    }
+
+    @Test
+    void signedInShowsTheAccountAndNoGateAndWritesAPicture() throws Exception {
+        var out = Paths.get("target", "window-signed-in.png");
+        var t = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = state("{\"signedInAs\":\"asha@example.com\",\"directoryConnected\":true}", "{\"exists\":true,\"unlocked\":true}");
+            w.render();
+            assertFalse(w.gate.isVisible());
+            var scene = w.stage.getScene();
+            var img = scene.getRoot().snapshot(null, null);
+            try {
+                Files.createDirectories(out.getParent());
+                var buf = new java.awt.image.BufferedImage((int) img.getWidth(), (int) img.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                for (var y = 0; y < buf.getHeight(); y++) for (var x = 0; x < buf.getWidth(); x++) buf.setRGB(x, y, img.getPixelReader().getArgb(x, y));
+                ImageIO.write(buf, "png", out.toFile());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            return texts(w.rail);
+        });
+        assertTrue(t.contains("asha@example.com"), t);
+        assertTrue(Files.size(out) > 5_000, "a picture of the window was drawn");
+    }
+
+    @Test
+    void thePassphraseDialogIsASquareWindowNotACardInAFrame() throws Exception {
+        var out = Paths.get("target", "dialog-passphrase.png");
+        var r = onFx(() -> {
+            var w = new MainWindow();
+            var dlg = w.askPassphrase("Withdraw Ben", "Taking an approval back asks your passphrase.", p -> {});
+            var root = dlg.getScene().getRoot();
+            var img = root.snapshot(null, null);
+            try {
+                var buf = new java.awt.image.BufferedImage((int) img.getWidth(), (int) img.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                for (var y = 0; y < buf.getHeight(); y++) for (var x = 0; x < buf.getWidth(); x++) buf.setRGB(x, y, img.getPixelReader().getArgb(x, y));
+                ImageIO.write(buf, "png", out.toFile());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            dlg.close();
+            return root.getStyleClass();
+        });
+        assertTrue(r.contains("dlgwin") && !r.contains("dlg"), r.toString());
+    }
+}

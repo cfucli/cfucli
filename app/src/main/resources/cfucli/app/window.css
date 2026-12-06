@@ -123,3 +123,16 @@
 .note { -fx-text-fill: -c-dim; -fx-font-size: 13px; }
 .text-area.termtext, .text-area.termtext .content { -fx-background-color: #0c0e11; -fx-control-inner-background: #0c0e11; -fx-text-fill: #c9d1d9; -fx-font-family: "Consolas"; -fx-font-size: 13px; -fx-background-radius: 6; }
 .text-area.termtext { -fx-border-color: transparent; -fx-focus-color: transparent; -fx-faint-focus-color: transparent; }
+
+/* A dialog that is a window of its own (passphrase, add person): the window is the dialog, so it is
+   square and plain, not a rounded card inside a square frame (user, 2026-12-06). */
+.dlgwin { -fx-background-color: #2a2f37; -fx-padding: 20 24 20 24; -fx-spacing: 10; -c-fg: #e6e8eb; -c-dim: #949ba5; -c-acc: #4ea1ff; -c-line: #4a525d; }
+.dlgwin .label { -fx-text-fill: -c-fg; }
+.dlgwin .h3 { -fx-font-size: 18px; -fx-font-weight: bold; }
+.dlgwin .note { -fx-text-fill: -c-dim; }
+.dlgwin .btn { -fx-background-radius: 0; -fx-border-radius: 0; }
+
+/* Entry fields: dark and square everywhere, as the rest of the window. */
+.text-field, .password-field, .text-area { -fx-background-color: #15181c; -fx-background-radius: 0; -fx-border-color: #4a525d; -fx-border-radius: 0; -fx-text-fill: #e6e8eb; -fx-prompt-text-fill: #7d8590; -fx-highlight-fill: #1f6feb; }
+.text-area .content { -fx-background-color: #15181c; -fx-background-radius: 0; }
+.text-field:focused, .password-field:focused, .text-area:focused { -fx-border-color: #4ea1ff; -fx-background-insets: 0; }

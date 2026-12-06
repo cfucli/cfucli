@@ -35,6 +35,14 @@
          classifier dependency: nothing may reach openjfx's own platform detection in a
          cross-build, or the build machine's natives leak in beside the target's. -->
     <profiles>
+        <!-- UI tests without a screen: JavaFX's headless platform exists from 26 on, while the app ships on 25
+             (our JavaFX standard). Run: mvn -Pui-headless,host-platform -pl app test (host-platform is active by default, and naming another profile switches that off). Not for packaging. -->
+        <profile>
+            <id>ui-headless</id>
+            <properties>
+                <javafx.version>26.0.2</javafx.version>
+            </properties>
+        </profile>
         <profile>
             <id>host-platform</id>
             <activation>
