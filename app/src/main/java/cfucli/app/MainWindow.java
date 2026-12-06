@@ -972,13 +972,23 @@ public final class MainWindow {
         return box;
     }
 
+    /** Z: a host whose path has gone quiet is said so, with for how long, rather than left looking connected. */
+    static Label silentLine(NodeCard c) {
+        if (c == null || !"viewer".equals(c.role()) || !Boolean.FALSE.equals(c.pathAnswering())) return null;
+        var n = c.quietSeconds() == null ? 0 : c.quietSeconds();
+        var l = warn(n > 0 ? "not answering for " + n + " s - the hostâ€™s path has gone quiet; this session may end by itself" : "not answering - the hostâ€™s path has gone quiet");
+        l.getStyleClass().add("warnline");
+        return l;
+    }
+
     Node connHeader(NodeCard c) {
         var who = c == null ? outer : connTitle(c);
         var detail = c == null ? "" : Objects.toString(c.detail(), "");
         var head = new HBox(12, avatar(who), new VBox(h1(who), sub(detail)), grow(new Region()),
                 button("F6 Open its window", false, this::showSessionWindow), button("F8 End session", false, this::endSession).also("d"));
         head.setAlignment(Pos.CENTER_LEFT);
-        return head;
+        var silent = silentLine(c);
+        return silent == null ? head : new VBox(8, head, silent);
     }
 
     Node activity(NodeCard c) {

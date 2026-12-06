@@ -23,4 +23,7 @@ public final class NodeCard extends NodeCard_A {
     String shell;
     String transport;
     String detail;
+    /** A viewer whose host path has gone quiet: false, and for how many seconds nothing was heard. */
+    Boolean pathAnswering;
+    Long quietSeconds;
 }

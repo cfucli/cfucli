@@ -252,6 +252,25 @@ class MainWindowHeadlessTest {
         assertEquals(1, warned.size(), "only the late one is marked: " + warned);
     }
 
+    @Test
+    void aViewerWhoseHostPathIsQuietSaysNotAnsweringForNSeconds() throws Exception {
+        var r = onFx(() -> {
+            var w = new MainWindow();
+            var quiet = new NodeCard().node("rtest").role("viewer").connected(false).prettyId("307 432 925").pathAnswering(false).quietSeconds(42L).detail("watching a host");
+            var fine = new NodeCard().node("rtest").role("viewer").connected(true).pathAnswering(true).quietSeconds(0L);
+            w.snap = new MainWindow.Snapshot(List.of(quiet), "rtest", j("{\"signedInAs\":\"asha@example.com\"}"), null, null, null, null, null, null,
+                    j("{\"exists\":true,\"unlocked\":true}"), null);
+            w.outer = "rtest";
+            w.inner = "act";
+            w.render();
+            var shown = texts(w.centre);
+            var line = MainWindow.silentLine(fine);
+            return new Object[] {shown, line};
+        });
+        assertTrue(((String) r[0]).contains("not answering for 42 s"), (String) r[0]);
+        assertNull(r[1], "an answering host says nothing");
+    }
+
     static void collectWarn(Node n, List<String> out) {
         if (n instanceof javafx.scene.control.Label l && l.getStyleClass().contains("warn")) out.add(l.getText());
         if (n instanceof Parent p) p.getChildrenUnmodifiable().forEach(c -> collectWarn(c, out));
