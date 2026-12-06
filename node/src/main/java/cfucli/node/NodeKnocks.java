@@ -101,11 +101,11 @@ final class NodeKnocks implements AutoCloseable {
         try {
             if (g.standing()) {
                 v.require(g.passphrase());
-                v.update(Approvals.grant(v.data(), contact.publicKey(), g.lease()));
+                v.change(d -> Approvals.grant(d, contact.publicKey(), g.lease()));
                 return ", for " + g.lease().toDays() + " days";
             }
             if (g.lease() != null) {
-                v.update(Approvals.grant(v.data(), contact.publicKey(), g.lease()));
+                v.change(d -> Approvals.grant(d, contact.publicKey(), g.lease()));
                 return ", for " + g.lease().toHours() + "h";
             }
             return "";

@@ -20,9 +20,8 @@ final class NodeContacts {
         // Pinning or forgetting a key decides who is trusted: the passphrase again. Renaming, notes and
         // the hide-ip choice do not.
         var v = (what.equals("add") || what.equals("remove")) ? vault.changing(a) : vault.require();
-        var d = v.data();
         var name = Wire.str(a, "name", "");
-        v.update(switch (what) {
+        v.change(d -> switch (what) {
             case "add" -> Contacts.add(d, name, Wire.str(a, "key", ""), Wire.str(a, "notes", ""));
             case "remove" -> Contacts.remove(d, name);
             case "rename" -> Contacts.rename(d, name, Wire.str(a, "to", ""));

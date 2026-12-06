@@ -19,12 +19,12 @@ final class NodeApprovals {
         if (what.equals("list")) return list(vault.require().data());
         var v = vault.changing(a);
         var c = Contacts.get(v.data(), Wire.str(a, "name", ""));
-        v.update(switch (what) {
-            case "grant" -> Approvals.grant(v.data(), c.publicKey(), Wire.bool(a, "standing", false) ? Approvals.MAX
+        v.change(d -> switch (what) {
+            case "grant" -> Approvals.grant(d, c.publicKey(), Wire.bool(a, "standing", false) ? Approvals.MAX
                     : Wire.str(a, "lease", "").isBlank() ? null : Approvals.parse(Wire.str(a, "lease", "")));
-            case "extend" -> Wire.str(a, "lease", "").isBlank() ? Approvals.extend(v.data(), c.publicKey())
-                    : Approvals.grant(v.data(), c.publicKey(), Approvals.parse(Wire.str(a, "lease", "")));
-            case "revoke" -> Approvals.revoke(v.data(), c.publicKey());
+            case "extend" -> Wire.str(a, "lease", "").isBlank() ? Approvals.extend(d, c.publicKey())
+                    : Approvals.grant(d, c.publicKey(), Approvals.parse(Wire.str(a, "lease", "")));
+            case "revoke" -> Approvals.revoke(d, c.publicKey());
             default -> throw new IllegalArgumentException("unknown approvals verb " + what);
         });
         return list(v.data());

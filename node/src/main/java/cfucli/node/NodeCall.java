@@ -16,10 +16,11 @@ final class NodeCall {
         return t;
     });
 
-    static JsonNode exchange(String node, String endpoint, JsonNode req, Duration timeout, Consumer<String> onWaiting) {
+    static JsonNode exchange(NodeInfo info, JsonNode req, Duration timeout, Consumer<String> onWaiting) {
+        var node = info.node();
         FrameIo io;
         try {
-            io = NodeEndpoint.connect(endpoint);
+            io = NodeEndpoint.connect(info);
         } catch (LeaseDeniedException e) {
             throw new IllegalStateException("cannot reach node '" + node + "': " + e.getMessage(), e);
         }

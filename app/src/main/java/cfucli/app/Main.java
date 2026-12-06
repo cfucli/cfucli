@@ -6,7 +6,7 @@ package cfucli.app;
 public final class Main {
 
     public static void main(String[] args) {
-        CfuCliApp.main(args);
+        CfuCliApp.main(StdinPassphrase.strip(args));
     }
 
     private Main() {}

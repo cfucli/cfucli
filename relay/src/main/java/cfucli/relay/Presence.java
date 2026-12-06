@@ -59,14 +59,24 @@ public final class Presence {
         return out;
     }
 
-    /** @return a request id the requester can wait on with {@link #awaitReply} */
-    public static String sendRequest(RelayTransport t, String targetIdentity, String fromIdentity, String fromNode) {
+    /** {@code replyTo}, a one-time key whose private half only the requester holds, is put in the
+     *  reply's hash first: the answer is sealed to it ({@link PresenceSeal}). Not in the request's own
+     *  packed value, which an older cfucli would then fail to parse and never show.
+     *  @return a request id the requester can wait on with {@link #awaitReply} */
+    public static String sendRequest(RelayTransport t, String targetIdentity, String fromIdentity, String fromNode, PublicKey replyTo) {
         requireIdentity(targetIdentity);
         requireIdentity(fromIdentity);
         var requestId = newId();
+        t.putMeta(Channels.reply(fromIdentity, requestId), Map.of("pub", PresenceSeal.publicText(replyTo)), REPLY_TTL);
         t.putMeta(Channels.request(targetIdentity), Map.of(fromIdentity, requestId + "|" + fromNode + "|"
                 + Instant.now().toEpochMilli()), REQUEST_TTL);
         return requestId;
+    }
+
+    /** The key the requester asked the answer to be sealed to; empty from an older cfucli, which
+     *  would read the session id and password in the clear, and so does everyone else on the relay. */
+    public static Optional<String> replyKey(RelayTransport t, String requesterIdentity, String requestId) {
+        return Optional.ofNullable(t.getMeta(Channels.reply(requesterIdentity, requestId)).get("pub"));
     }
 
     /** Every request aimed at {@code myIdentity} that is not stale. The caller is responsible for
@@ -85,20 +95,26 @@ public final class Presence {
         return out;
     }
 
+    /** An acceptance is sealed to the requester's key, never written in the clear: a request without
+     *  one is refused here, so nothing is written (see {@link #replyKey}). */
     public static void reply(RelayTransport t, String requesterIdentity, String requestId, Reply r) {
         var fields = new LinkedHashMap<String, String>();
         fields.put("accepted", r.accepted() ? "1" : "0");
         if (r.reason() != null) fields.put("reason", r.reason());
         if (r.accepted()) {
-            fields.put("sessionId", r.sessionId());
-            fields.put("password", r.password());
+            var to = replyKey(t, requesterIdentity, requestId).orElseThrow(() -> new IllegalStateException(OLDER));
+            fields.putAll(PresenceSeal.seal(to, requestId, r.sessionId(), r.password()));
         }
         t.putMeta(Channels.reply(requesterIdentity, requestId), fields, REPLY_TTL);
     }
 
+    public static final String OLDER = "the request came from an older cfucli, which would get the session id and password"
+            + " readable by everyone on this relay; it needs a newer cfucli, or both sides signed in";
+
     /** Blocks until the target answers or {@code timeout} runs out (null, meaning "nobody
-     *  answered - they may be offline, or the request expired unseen"). */
-    public static Reply awaitReply(RelayTransport t, String requesterIdentity, String requestId, Duration timeout) {
+     *  answered - they may be offline, or the request expired unseen"). {@code own} opens the sealed
+     *  answer; an older cfucli on the other side answers in the clear, which is still read. */
+    public static Reply awaitReply(RelayTransport t, String requesterIdentity, String requestId, PrivateKey own, Duration timeout) {
         var deadline = Instant.now().plus(timeout);
         var key = Channels.reply(requesterIdentity, requestId);
         for (;;) {
@@ -106,9 +122,9 @@ public final class Presence {
             var accepted = meta.get("accepted");
             if (accepted != null) {
                 t.delete(key);
-                return "1".equals(accepted)
-                        ? new Reply(true, null, meta.get("sessionId"), meta.get("password"))
-                        : new Reply(false, meta.getOrDefault("reason", "declined"), null, null);
+                if (!"1".equals(accepted)) return new Reply(false, meta.getOrDefault("reason", "declined"), null, null);
+                return meta.containsKey("box") ? PresenceSeal.open(own, requestId, meta)
+                        : new Reply(true, null, meta.get("sessionId"), meta.get("password"));
             }
             if (!Instant.now().isBefore(deadline)) return null;
             RestTransport.sleep(POLL);

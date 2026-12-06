@@ -40,7 +40,13 @@ public final class NodeEndpoint {
         return LINUX ? new LinuxSocketServer(Path.of(endpoint)) : new UnixSocketServer(Path.of(endpoint));
     }
 
-    public static Links.Duplex connect(String endpoint) {
+    /** The node the node file names, checked to be that process before anything is sent (NodePeer). */
+    public static Links.Duplex connect(NodeInfo info) {
+        return NodePeer.connect(info);
+    }
+
+    /** Unchecked: only for a node waking its own accept thread, which sends nothing but "{}". */
+    static Links.Duplex connectUnchecked(String endpoint) {
         return LeasePlatform.WINDOWS ? PipeClient.open(CfuRules.PRODUCT, endpoint)
                 : SocketClient.open(CfuRules.PRODUCT, Path.of(endpoint));
     }
