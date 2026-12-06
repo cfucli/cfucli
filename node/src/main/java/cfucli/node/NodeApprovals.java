@@ -20,7 +20,10 @@ final class NodeApprovals {
         var v = vault.changing(a);
         var c = Contacts.get(v.data(), Wire.str(a, "name", ""));
         v.update(switch (what) {
-            case "grant" -> Approvals.grant(v.data(), c.publicKey(), Wire.bool(a, "standing", false) ? null : Approvals.parse(Wire.str(a, "lease", "")));
+            case "grant" -> Approvals.grant(v.data(), c.publicKey(), Wire.bool(a, "standing", false) ? Approvals.MAX
+                    : Wire.str(a, "lease", "").isBlank() ? null : Approvals.parse(Wire.str(a, "lease", "")));
+            case "extend" -> Wire.str(a, "lease", "").isBlank() ? Approvals.extend(v.data(), c.publicKey())
+                    : Approvals.grant(v.data(), c.publicKey(), Approvals.parse(Wire.str(a, "lease", "")));
             case "revoke" -> Approvals.revoke(v.data(), c.publicKey());
             default -> throw new IllegalArgumentException("unknown approvals verb " + what);
         });
@@ -34,8 +37,8 @@ final class NodeApprovals {
         for (var ap : d.approvals()) {
             var name = Contacts.byKey(d, ap.publicKey()).map(Contact::name).orElse("(removed contact)");
             var o = arr.addObject().put("name", name).put("granted", ap.granted())
-                    .put("expired", ap.until() != null && !Instant.parse(ap.until()).isAfter(now));
-            if (ap.until() == null) o.putNull("until"); else o.put("until", ap.until());
+                    .put("expired", !Approvals.ends(ap).isAfter(now)).put("nudge", Approvals.nudge(ap, now));
+            o.put("until", Approvals.ends(ap).toString());
         }
         return n;
     }

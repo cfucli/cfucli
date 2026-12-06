@@ -101,8 +101,8 @@ final class NodeKnocks implements AutoCloseable {
         try {
             if (g.standing()) {
                 v.require(g.passphrase());
-                v.update(Approvals.grant(v.data(), contact.publicKey(), null));
-                return ", standing until revoked";
+                v.update(Approvals.grant(v.data(), contact.publicKey(), g.lease()));
+                return ", for " + g.lease().toDays() + " days";
             }
             if (g.lease() != null) {
                 v.update(Approvals.grant(v.data(), contact.publicKey(), g.lease()));
@@ -148,31 +148,54 @@ final class NodeKnocks implements AutoCloseable {
         var v = service.vault.require();
         var out = LocalWire.obj();
         var people = out.putObject("people");
-        var t = (RelayTransport) null;
+        if (service.relayIsUpstash()) return out;
+        var now = System.currentTimeMillis();
+        var looks = new LinkedHashMap<Contact, CompletableFuture<Map<String, String>>>();
+        RelayTransport t = null;
         try {
             for (var c : v.data().contacts()) {
                 var hit = seen.get(c.publicKey());
-                if (hit == null || System.currentTimeMillis() - (Long) hit[0] > 20_000) {
-                    if (t == null) t = service.relay();
-                    if (service.relayIsUpstash()) return out;
-                    // A relay that sits on the question must not hold the answer: what was known last
-                    // time is shown, and a person never seen yet is left out until the relay answers.
-                    var relay = t;
-                    var peeked = Bounded.call(PEEK_WAIT, () -> Knock.peek(relay, c.publicKey()));
-                    if (peeked.isPresent()) hit = new Object[] {System.currentTimeMillis(), peeked.get()};
-                    else if (hit == null) continue;
-                    else hit = new Object[] {System.currentTimeMillis() - 15_000, hit[1]};
-                    seen.put(c.publicKey(), hit);
-                }
-                @SuppressWarnings("unchecked") var beat = (Map<String, String>) hit[1];
-                var o = people.putObject(c.name()).put("online", !beat.isEmpty());
-                for (var k : List.of("label", "name", "picture")) if (beat.get(k) != null) o.put(k, beat.get(k));
+                if (hit != null && now - (Long) hit[0] <= 20_000) continue;
+                if (t == null) t = service.relay();
+                var tt = t;
+                var before = hit;
+                // One look per contact at the same time, each on its own and each bounded: a relay that sits
+                // on the question must not hold up, or hide, the others. What was known last time is shown
+                // when a look fails, and a person never seen yet is left out until the relay answers. The
+                // answers land in the cache even when this call has already given up waiting.
+                looks.put(c, CompletableFuture.supplyAsync(() -> {
+                    var peeked = Bounded.call(PEEK_WAIT, () -> Knock.peek(tt, c.publicKey()));
+                    if (peeked.isPresent()) seen.put(c.publicKey(), new Object[] {System.currentTimeMillis(), peeked.get()});
+                    else if (before != null) seen.put(c.publicKey(), new Object[] {System.currentTimeMillis() - 15_000, before[1]});
+                    return peeked.orElse(Map.of());
+                }, Executors.newVirtualThreadPerTaskExecutor()));
             }
         } catch (RuntimeException e) {
-            // a relay that does not answer: nothing can be told, the window shows them as unknown
+            // no relay: nothing can be told, the window shows them as unknown
+        }
+        var deadline = System.nanoTime() + LOOK_WAIT.toNanos();
+        for (var f : looks.values()) {
+            try {
+                f.get(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            } catch (ExecutionException | TimeoutException e) {
+                // this one stays unknown for now
+            }
+        }
+        for (var c : v.data().contacts()) {
+            var hit = seen.get(c.publicKey());
+            if (hit == null) continue;
+            @SuppressWarnings("unchecked") var beat = (Map<String, String>) hit[1];
+            var o = people.putObject(c.name()).put("online", !beat.isEmpty());
+            for (var k : List.of("label", "name", "picture")) if (beat.get(k) != null) o.put(k, beat.get(k));
         }
         return out;
     }
+
+    /** How long a presence call waits for the slowest contact; shorter than the window's own wait. */
+    static final Duration LOOK_WAIT = Duration.ofSeconds(4);
 
     /** The visitor's side: the contact's own hide-ip setting applies unless this call says otherwise. */
     JsonNode connect(JsonNode a) {
