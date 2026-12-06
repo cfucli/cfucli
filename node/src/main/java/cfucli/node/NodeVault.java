@@ -50,7 +50,19 @@ final class NodeVault {
         return false;
     }
 
-    JsonNode status() {
+    /** Opened with the key another cfucli process handed over (VaultHandover); no passphrase. */
+    synchronized void openWith(byte[] key) {
+        try {
+            if (open == null) {
+                open = Vault.openWithKey(key);
+                Secrets.attach(open);
+            }
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
+    }
+
+    com.fasterxml.jackson.databind.node.ObjectNode status() {
         var n = Wire.obj().put("exists", Vault.exists()).put("unlocked", open != null);
         if (open != null) {
             var k = open.machineKey();

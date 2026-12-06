@@ -19,6 +19,16 @@ final class TrustedWindows {
                 ProcInfo.commandLine(p.pid()).orElse("")));
     }
 
+    /** A window the node that handed over the vault trusted: the same process (pid and start time)
+     *  is trusted here too, if it is still running. */
+    void vouched(long pid, String start) {
+        ProcessHandle.of(pid).filter(ProcessHandle::isAlive).ifPresent(h -> {
+            var s = h.info().startInstant();
+            if (s.isPresent() && s.get().toString().equals(start))
+                add(new PeerIdentity(pid, h.info().command().orElse("(unknown)"), s));
+        });
+    }
+
     boolean covers(PeerIdentity p) {
         var e = byPid.get(p.pid());
         if (e == null) return false;
