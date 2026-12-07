@@ -207,6 +207,13 @@
             <groupId>io.github.leasegate</groupId>
             <artifactId>leasegate-ui</artifactId>
         </dependency>
+        <!-- the title bar at the top of the rail (PRP 0013); JavaFX comes from this pom -->
+        <dependency>
+            <groupId>io.github.littlejlib</groupId>
+            <artifactId>littlejlib-vertbar</artifactId>
+            <version>0.1</version>
+            <exclusions><exclusion><groupId>org.openjfx</groupId><artifactId>*</artifactId></exclusion></exclusions>
+        </dependency>
         <dependency>
             <groupId>io.github.luvml</groupId>
             <artifactId>luvjfx</artifactId>
@@ -243,6 +250,8 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <!-- the extended stage is a preview feature in JavaFX 25 and 26 -->
+                    <systemPropertyVariables><javafx.enablePreview>true</javafx.enablePreview></systemPropertyVariables>
                     <excludes>
                         <exclude>${ui.headless.exclude}</exclude>
                     </excludes>

@@ -5,6 +5,7 @@ import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.stage.Stage;
 import cfucli.node.NodeService;
+import littlejlib.vertbar.VertBar;
 
 /** One exe. Host shares this machine's shell, Viewer mirrors one and types into it, Tray manages
  *  whatever is running here. The role comes from the command line when something else starts it,
@@ -125,6 +126,7 @@ public final class CfuCliApp extends Application {
     }
 
     public static void main(String[] args) {
+        VertBar.prepare();
         launch(args);
     }
 }

@@ -18,7 +18,10 @@
 .mono { -fx-font-family: "Consolas"; -fx-font-size: 13px; }
 
 /* outer tab strip */
-.rail { -fx-background-color: -c-side; -fx-border-color: transparent -c-line transparent transparent; -fx-pref-width: 236; -fx-min-width: 236; }
+.rail { -fx-background-color: -c-side; -fx-border-color: transparent -c-line transparent transparent; -fx-pref-width: 236; -fx-min-width: 236; -fx-padding: 44 0 0 0; }
+.vertbar { -vertbar-fg: -c-fg; -fx-background-color: -c-side; }
+.button.exit { -fx-background-color: -c-side; -fx-background-radius: 0; -fx-border-color: -c-line transparent transparent transparent; -fx-text-fill: -c-dim; -fx-alignment: center-left; -fx-padding: 10 14 10 14; }
+.button.exit:hover { -fx-background-color: #2f3640; -fx-text-fill: -c-fg; }
 .rail2 { -fx-background-color: -c-side2; -fx-border-color: transparent -c-line transparent transparent; -fx-pref-width: 262; -fx-min-width: 262; }
 .rail3 { -fx-background-color: -c-side3; -fx-border-color: transparent -c-line transparent transparent; -fx-pref-width: 180; -fx-min-width: 180; }
 .me { -fx-background-color: #20252b; -fx-padding: 12 14 12 14; -fx-spacing: 10; -fx-border-color: transparent transparent -c-line transparent; }

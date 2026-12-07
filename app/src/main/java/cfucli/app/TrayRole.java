@@ -34,6 +34,7 @@ public final class TrayRole {
         started = true;
         Platform.setImplicitExit(false);
         manager = new MainWindow();
+        manager.exit = this::quit;
         if (!SystemTray.isSupported()) {
             // No tray on this desktop, so the manager IS the app. Better than exiting silently.
             manager.show();

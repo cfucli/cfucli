@@ -17,6 +17,7 @@ import javafx.scene.shape.Line;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
 import cfucli.node.NodeClient;
 
 /** The cfucli window (PRP 000V), built to the design approved in PRP 000R (design/, sketch round 5).
@@ -37,6 +38,8 @@ public final class MainWindow {
     static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     final Stage stage = new Stage();
+    /** The tray replaces this so that its icon goes too. */
+    Runnable exit = () -> Shutdown.now(null, null);
     final VBox rail = new VBox();
     final StackPane centre = new StackPane();
     final HBox keys = new HBox(14);
@@ -154,9 +157,8 @@ public final class MainWindow {
         usage.widthProperty().addListener((o, was, is) -> fitKeys());
         this.statusBar = bar;
 
-        var body = new HBox(rail, centre);
+        var body = new HBox(SideColumn.of(rail, () -> exit.run()), centre);
         HBox.setHgrow(centre, Priority.ALWAYS);
-        rail.getStyleClass().add("rail");
         // Neither column may push the status bar off the window, however much they hold.
         rail.setMinHeight(0);
         centre.setMinHeight(0);
@@ -167,7 +169,7 @@ public final class MainWindow {
 
         gate.getStyleClass().add("shade");
         gate.setVisible(false);
-        var root = new BorderPane(new StackPane(body, gate));
+        var root = new BorderPane(new StackPane(body, gate, SideColumn.titleBar(stage)));
         root.setBottom(bar);
         root.getStyleClass().add("window");
         var scene = new Scene(root, 1180, 720);
@@ -175,6 +177,7 @@ public final class MainWindow {
         Keys.noMnemonics(root);
         scene.addEventFilter(KeyEvent.KEY_PRESSED, this::key);
 
+        stage.initStyle(StageStyle.EXTENDED);
         Ui.icons(stage, Icons.TRAY_ACCENT);
         stage.setTitle("cfucli");
         stage.setScene(scene);
