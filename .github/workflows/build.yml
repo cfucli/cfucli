@@ -24,6 +24,12 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - uses: actions/checkout@v5
+        with:
+          repository: cfucli/warren
+          path: warren-src
+      - name: build warren (its snapshot is not on Central)
+        run: mvn -B -ntp -DskipTests -f warren-src/pom.xml install
       - name: build every module
         run: mvn -B -ntp -DskipTests install
       - name: build cfucli.exe (jr-maven-plugin)
@@ -62,6 +68,12 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - uses: actions/checkout@v5
+        with:
+          repository: cfucli/warren
+          path: warren-src
+      - name: build warren (its snapshot is not on Central)
+        run: mvn -B -ntp -DskipTests -f warren-src/pom.xml install
       - name: build every module
         run: mvn -B -ntp -DskipTests install
       - name: build the Mac jars and binaries (jr-maven-plugin)
