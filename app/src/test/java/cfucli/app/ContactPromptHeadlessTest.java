@@ -120,6 +120,24 @@ class ContactPromptHeadlessTest {
     }
 
     @Test
+    void clickingADurationListOnlyChoosesAndAnswersNothing() throws Exception {
+        var p = open(Duration.ofSeconds(60));
+        for (var box : List.of(p.times, p.leases)) {
+            onFx(() -> {
+                Event.fireEvent(box, new javafx.scene.input.MouseEvent(javafx.scene.input.MouseEvent.MOUSE_CLICKED, 5, 5, 5, 5,
+                        javafx.scene.input.MouseButton.PRIMARY, 1, false, false, false, false, false, false, false, false, false, true, null));
+                return null;
+            });
+        }
+        assertFalse(p.answer.isDone(), "a click on the list must not approve");
+        assertFalse(onFx(() -> p.pass.isVisible()), "nor start the lease");
+        onFx(() -> {
+            p.stage.close();
+            return null;
+        });
+    }
+
+    @Test
     void escRefusesAndSilenceRefuses() throws Exception {
         var p = open(Duration.ofSeconds(60));
         settle();

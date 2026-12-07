@@ -40,6 +40,25 @@ public final class ApprovalWire {
         return n;
     }
 
+    public static ObjectNode knock(long id, String contact, String detail) {
+        return Wire.obj().put("ask", "knock").put("id", id).put("contact", contact).put("detail", detail);
+    }
+
+    public static ObjectNode granted(long id, Grant g) {
+        var n = Wire.obj().put("id", id).put("ok", g.allowed()).put("standing", g.standing());
+        if (g.lease() != null) n.put("leaseSeconds", g.lease().toSeconds());
+        if (g.passphrase() != null) n.put("passphrase", new String(g.passphrase()));
+        return n;
+    }
+
+    /** The window's answer to a knock, cut to a year. A standing yes still has its passphrase checked by the node. */
+    static Grant grant(JsonNode a) {
+        var seconds = Math.min(a.path("leaseSeconds").asLong(0), Duration.ofDays(365).toSeconds());
+        if (seconds <= 0) return Grant.ONCE;
+        var lease = Duration.ofSeconds(seconds);
+        return a.path("standing").asBoolean() ? Grant.standing(lease, a.path("passphrase").asText("").toCharArray()) : Grant.lease(lease);
+    }
+
     public static String kind(JsonNode ask) {
         return ask.path("ask").asText();
     }

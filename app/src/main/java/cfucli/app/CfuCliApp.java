@@ -45,12 +45,22 @@ public final class CfuCliApp extends Application {
         var service = host.service();
         service.gate().localApprover(FxApprover.inProcess(service));
         service.consent(new FxConsentGate(() -> stage.isShowing() ? stage : null));
-        UnlockDialog.showIfLocked(null, service);
         service.window(new StageControl(stage));
         // "cfucli node stop" ends the node inside this process. Without this the window stays
         // open over a node that no longer exists, which reads as a live session and is not one.
         service.alsoOnShutdown(() -> Platform.runLater(() -> Shutdown.now(null, null)));
 
+        // a knock is signed with the key in the vault, so only that waits for the unlock; sessions by code do not
+        Runnable start = () -> run(stage, args, host);
+        if (args.role() == AppRole.CONNECT) UnlockDialog.showIfLocked(null, service, start);
+        else {
+            UnlockDialog.showIfLocked(null, service, () -> {});
+            start.run();
+        }
+    }
+
+    void run(Stage stage, AppArgs args, NodeHost host) {
+        var service = host.service();
         var joining = args.role() == AppRole.JOIN || args.role() == AppRole.CONNECT;
         Busy.run(args.role() == AppRole.CONNECT ? "Knocking on " + args.sessionId() : joining ? "Connecting to " + args.sessionId() : "Starting a shared shell",
                 args.role() == AppRole.CONNECT ? "Waiting for them to let you in."

@@ -10,4 +10,9 @@ public interface Approver {
     Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r);
 
     Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r);
+
+    /** A contact knocking on a node that has no window of its own. */
+    default Grant knock(String contact, String detail) {
+        return Grant.DENY;
+    }
 }

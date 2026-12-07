@@ -11,6 +11,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.*;
 import javafx.stage.*;
 import cfucli.node.Grant;
+import leasegate.frame.SecretField;
 
 /** A contact knocking, as screen 13 draws it: approve once (F2), approve for a time (F3, the time chosen
  *  with Up and Down), a lease kept with the passphrase, up to 365 days (F4), or refuse (Esc). Nothing
@@ -32,7 +33,7 @@ final class ContactPrompt {
     final long opened = System.nanoTime();
     final ComboBox<String> times = new ComboBox<>();
     final ComboBox<String> leases = new ComboBox<>();
-    final PasswordField pass = new PasswordField();
+    final SecretField pass = Secrets.field("");
     final Label hint = text("Type your passphrase, then Enter. Esc goes back.", "note");
 
     ContactPrompt(Window owner, String contact, String detail, Duration limit) {
@@ -50,24 +51,30 @@ final class ContactPrompt {
         leases.getSelectionModel().select(FIRST);
         leases.setFocusTraversable(false);
 
+        // each list sits in a clickable row: without this, a click to choose a time also answers
+        for (var c : List.of(times, leases)) c.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED, javafx.event.Event::consume);
+
+        // each list sits in a clickable row: without this, a click to choose a time also answers
+        for (var c : List.of(times, leases)) c.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED, javafx.event.Event::consume);
+
         pass.setPromptText("your cfucli passphrase");
-        pass.setOnAction(e -> decide(Grant.standing(LEASES.get(Math.max(0, leases.getSelectionModel().getSelectedIndex())),
+        Secrets.onEnter(pass, () -> decide(Grant.standing(LEASES.get(Math.max(0, leases.getSelectionModel().getSelectedIndex())),
                 pass.getText().toCharArray())));
         for (var n : List.of(pass, hint)) {
             n.setVisible(false);
             n.setManaged(false);
         }
 
-        var once = opt("F2", new VBox(text("Approve once", "bold"), text("a reconnect asks you again", "note")), false, () -> decide(Grant.ONCE));
+        var once = opt("F2", new VBox(text("Approve once", "bold"), text("a reconnect asks you again", "note")), false, armed(() -> decide(Grant.ONCE)));
         var forTime = new HBox(8, text("Approve for", "bold"), times);
         forTime.setAlignment(Pos.CENTER_LEFT);
         var timeNote = text("reconnects within that time need no approval; withdraw any time in Approvals and leases", "note");
         timeNote.setWrapText(true);
-        var time = opt("F3", new VBox(forTime, timeNote), true, () -> decide(Grant.lease(chosen())));
+        var time = opt("F3", new VBox(forTime, timeNote), true, armed(() -> decide(Grant.lease(chosen()))));
         var forLease = new HBox(8, text("Lease with a password for", "bold"), leases);
         forLease.setAlignment(Pos.CENTER_LEFT);
         var standing = opt("F4", new VBox(forLease,
-                text("at most 365 days; Up and Down choose; confirm with your own passphrase", "note")), false, this::standing);
+                text("at most 365 days; Up and Down choose; confirm with your own passphrase", "note")), false, armed(this::standing));
         var refuse = opt("Esc", text("Refuse", "bold"), false, () -> decide(Grant.DENY));
 
         var close = new HBox(countdown);
@@ -129,7 +136,16 @@ final class ContactPrompt {
             answer.complete(Grant.DENY);
         });
         stage.setOnShown(e -> DarkTitleBar.apply(stage));
+        // with no window to sit on it must not open behind whatever the person is doing
+        if (owner == null) stage.setAlwaysOnTop(true);
         stage.show();
+    }
+
+    /** A click is held off for the first moments just as a key is. */
+    Runnable armed(Runnable r) {
+        return () -> {
+            if (System.nanoTime() - opened >= DEAF.toNanos()) r.run();
+        };
     }
 
     Duration chosen() {

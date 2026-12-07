@@ -73,8 +73,11 @@ final class NodeKnocks implements AutoCloseable {
             var node = k.payload().path("node").asText("?");
             var why = "contact " + contact.name() + " (" + contact.fingerprint() + ", node " + node + ") wants to connect";
             var covered = Approvals.covering(v.data(), k.from(), Instant.now()).isPresent();
-            var interactive = service.consent != ConsentGate.PASSWORD_IS_CONSENT;
-            var grant = covered ? Grant.ONCE : interactive ? service.consent.decide(contact.name(), why) : Grant.DENY;
+            var own = service.consent != ConsentGate.PASSWORD_IS_CONSENT;
+            var window = service.gate.linked();
+            var interactive = own || window != null;
+            var grant = covered ? Grant.ONCE : own ? service.consent.decide(contact.name(), why)
+                    : window != null ? window.knock(contact.name(), why) : Grant.DENY;
             if (!grant.allowed()) {
                 Knock.reply(t, box, k, reply.put("accepted", false).put("reason", interactive
                         ? "declined" : "not approved there; they can grant you a lease: cfucli approvals grant"));

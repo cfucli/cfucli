@@ -47,11 +47,13 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
     public static ViewerSession join(RelayTransport transport, Store db, String sessionId, String password,
                                      String transportName, Settings settings) {
         var warren = ViewerWarren.wanted(transport, sessionId, settings);
+        // taken before joining: a distant host can answer before the first read, and its state would be lost
+        var from = transport.lastId(Channels.stream(sessionId, Direction.HOST_TO_VIEWER));
         var keys = Handshake.join(transport, sessionId, password, warren);
         var status = Sessions.status(transport, sessionId);
         var recorder = Recorder.open(db, sessionId, "viewer", status.hostName(), status.shell(), transportName,
                 settings == null || !Boolean.FALSE.equals(settings.recordOutput()));
-        var link = new RelayLink(transport, sessionId, Role.VIEWER, keys, RelayTransport.LAST_ID);
+        var link = new RelayLink(transport, sessionId, Role.VIEWER, keys, from);
         var s = new ViewerSession(transport, db, sessionId, link, recorder, settings);
         s.password = password;
         link.start(s::onFrame, e -> recorder.error("relay: " + e));

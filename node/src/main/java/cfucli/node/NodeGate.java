@@ -36,6 +36,11 @@ public final class NodeGate {
     }
 
     /** The window hosting this node in the same process. */
+    /** The main window approving for this node from its own process, if one is linked. */
+    Approver linked() {
+        return approver;
+    }
+
     public void localApprover(Approver a) {
         local = a;
     }

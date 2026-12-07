@@ -8,8 +8,9 @@ import leasegate.core.win.PeerIdentity;
 
 /** Another cfucli process (a node, a host or join window) asks this node, which has the vault open,
  *  to hand it over, so the human need not type the passphrase again (user, 2026-12-06: "new process
- *  should ask password only if there is no daemon/ui running to approve remotely"). Always asked in
- *  the window, every time, and never covered by a lease: once handed over, the key stays with that
+ *  should ask password only if there is no daemon/ui running to approve remotely"). A window that a
+ *  trusted window started itself gets it unasked (user, 2026-12-07: unlock once, at start); anything
+ *  else is asked in the window, every time, and never covered by a lease: once handed over, the key stays with that
  *  process. With no window to ask, refused at once, and the asker falls back to the passphrase. The
  *  answer also names the windows this node trusts, so they can approve for the new holder too. */
 final class VaultHandover {
@@ -18,6 +19,7 @@ final class VaultHandover {
         var gate = service.gate;
         var vault = service.vault.open;
         if (vault == null) return Wire.fail("this node is locked too").put("code", "locked");
+        if (startedByTrustedWindow(gate, peer.pid())) return key(gate, vault);
         var approver = gate.current();
         if (approver == null) return Wire.fail("no cfucli window is open to approve this").put("code", Verdict.PASSPHRASE);
         waiting.run();
@@ -27,6 +29,19 @@ final class VaultHandover {
         var label = "cfucli '" + asker + "' (pid " + peer.pid() + ") asks to open the vault without the passphrase";
         var r = new Approval.Request<>(Approval.Kind.ATTESTED, peer, chain, tree, CfuScope.full(label, null), label, null, null);
         if (approver.attest(r).isEmpty()) return Wire.fail("not approved in the cfucli window").put("code", Verdict.NOT_APPROVED);
+        return key(gate, vault);
+    }
+
+    /** A direct child, running the same program: a shell inside a session is further down, and a browser
+     *  the window opens is another program. */
+    static boolean startedByTrustedWindow(NodeGate gate, long pid) {
+        var child = ProcessHandle.of(pid);
+        var parent = child.flatMap(ProcessHandle::parent);
+        if (parent.isEmpty() || !parent.get().info().command().equals(child.get().info().command())) return false;
+        return gate.windows.live().stream().anyMatch(w -> w.pid() == parent.get().pid());
+    }
+
+    static ObjectNode key(NodeGate gate, cfucli.relay.Vault vault) {
         var n = Wire.obj().put("key", Base64.getEncoder().encodeToString(vault.handoverKey()));
         var ws = n.putArray("windows");
         gate.windows.live().forEach(w -> ws.addObject().put("pid", w.pid()).put("start", String.valueOf(w.start())));

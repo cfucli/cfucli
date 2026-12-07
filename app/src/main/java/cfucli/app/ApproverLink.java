@@ -81,6 +81,8 @@ final class ApproverLink {
      *  the process tree, and the human's answer. */
     static Optional<JsonNode> answer(JsonNode ask, Approver fx) {
         var id = ApprovalWire.id(ask);
+        if (ApprovalWire.kind(ask).equals("knock"))
+            return Optional.of(ApprovalWire.granted(id, fx.knock(ask.path("contact").asText(), ask.path("detail").asText())));
         var tree = ProcessTree.snapshot();
         var client = ApprovalWire.client(ask);
         var scope = ApprovalWire.scope(ask);

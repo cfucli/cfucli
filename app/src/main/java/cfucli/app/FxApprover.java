@@ -2,6 +2,7 @@ package cfucli.app;
 
 import module java.base;
 import cfucli.node.*;
+import cfucli.node.Grant;
 import leasegate.core.access.*;
 import leasegate.frame.Brand;
 import leasegate.frame.GateIcons;
@@ -33,6 +34,10 @@ public final class FxApprover implements Approver {
 
     @Override public Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r) {
         return trust.decide(r);
+    }
+
+    @Override public Grant knock(String contact, String detail) {
+        return new FxConsentGate(() -> null).decide(contact, detail);
     }
 
     /** For a node in this same process: the passphrase checked against its open vault. */

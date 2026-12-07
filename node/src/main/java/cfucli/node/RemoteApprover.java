@@ -47,6 +47,11 @@ final class RemoteApprover implements Approver {
                 new TrustApproval.Decision<>(Math.clamp(a.path("minutes").asInt(0), 1, TrustApproval.MAX_MINUTES), r.requested()));
     }
 
+    @Override public Grant knock(String contact, String detail) {
+        var id = ids.incrementAndGet();
+        return ask(id, ApprovalWire.knock(id, contact, detail)).map(ApprovalWire::grant).orElse(Grant.DENY);
+    }
+
     /** The window's answer when it approved; empty when refused, not answered in time, or gone. */
     Optional<JsonNode> ask(long id, JsonNode request) {
         var answer = new CompletableFuture<JsonNode>();

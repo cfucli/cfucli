@@ -19,6 +19,7 @@ import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import cfucli.node.NodeClient;
+import leasegate.frame.SecretField;
 
 /** The cfucli window (PRP 000V), built to the design approved in PRP 000R (design/, sketch round 5).
  *  <p>
@@ -213,6 +214,8 @@ public final class MainWindow {
             e.consume();
             return;
         }
+        // F9 in a passphrase box shows what was typed; it must not also share the machine
+        if (e.getCode() == KeyCode.F9 && gate.isVisible()) return;
         if (gate.isVisible()) {
             gateKey(e);
             if (e.isConsumed()) return;
@@ -518,8 +521,8 @@ public final class MainWindow {
 
     enum Gate { NONE, SETUP, UNLOCK, FORCE, SUGGEST }
 
-    final PasswordField pass1 = new PasswordField();
-    final PasswordField pass2 = new PasswordField();
+    final SecretField pass1 = Secrets.field("");
+    final SecretField pass2 = Secrets.field("");
     final Label passProblem = new Label("");
     Gate shownGate = Gate.NONE;
 
@@ -594,10 +597,10 @@ public final class MainWindow {
         gate.getChildren().setAll(box);
         if (g == Gate.SETUP || g == Gate.UNLOCK) {
             passProblem.getStyleClass().setAll("label", "warn");
-            pass1.setOnAction(e -> {
+            Secrets.onEnter(pass1, () -> {
                 if (pass2.isVisible()) pass2.requestFocus(); else submitPassphrase();
             });
-            pass2.setOnAction(e -> submitPassphrase());
+            Secrets.onEnter(pass2, () -> submitPassphrase());
             Platform.runLater(pass1::requestFocus);
         }
         if (g == Gate.UNLOCK) StdinPassphrase.take().ifPresent(p -> {
@@ -1243,7 +1246,7 @@ public final class MainWindow {
             dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
         }
         dlg.setTitle("cfucli");
-        var field = new PasswordField();
+        var field = Secrets.field("");
         field.setPromptText("passphrase");
         var go = button("Enter  OK", true, () -> {});
         var cancel = button("Esc  Cancel", false, dlg::close);
@@ -1254,7 +1257,7 @@ public final class MainWindow {
             ok.accept(p);
         };
         go.setOnAction(e -> submit.run());
-        field.setOnAction(e -> submit.run());
+        Secrets.onEnter(field, () -> submit.run());
         var box = new VBox(10, h3(title), note(why), field, row(10, go, cancel));
         box.getStyleClass().add("dlgwin");
         var scene = new Scene(box, 460, 210);
@@ -1436,7 +1439,7 @@ public final class MainWindow {
         key.setPromptText("their machine key: they find it in Settings, Account, \"Machine id\"");
         key.setPrefRowCount(3);
         key.setWrapText(true);
-        var pass = new PasswordField();
+        var pass = Secrets.field("");
         pass.setPromptText("your passphrase");
         var lease = new ComboBox<String>();
         lease.getItems().add("Ask me each time");
@@ -1503,11 +1506,11 @@ public final class MainWindow {
             dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
         }
         dlg.setTitle("cfucli");
-        var old = new PasswordField();
+        var old = Secrets.field("");
         old.setPromptText("current passphrase");
-        var fresh = new PasswordField();
+        var fresh = Secrets.field("");
         fresh.setPromptText("new passphrase, 6 characters or more");
-        var again = new PasswordField();
+        var again = Secrets.field("");
         again.setPromptText("the new one again");
         var problem = new Label("");
         problem.getStyleClass().add("warn");
@@ -1536,9 +1539,9 @@ public final class MainWindow {
             });
         };
         go.setOnAction(e -> submit.run());
-        old.setOnAction(e -> fresh.requestFocus());
-        fresh.setOnAction(e -> again.requestFocus());
-        again.setOnAction(e -> submit.run());
+        Secrets.onEnter(old, () -> fresh.requestFocus());
+        Secrets.onEnter(fresh, () -> again.requestFocus());
+        Secrets.onEnter(again, () -> submit.run());
         var warn = note("There is no way to recover a forgotten passphrase. Nobody can reset it for you.");
         var box = new VBox(10, h3("Change your passphrase"), warn, old, fresh, again, problem, row(10, go, button("Esc  Cancel", false, dlg::close)));
         box.getStyleClass().add("dlgwin");
