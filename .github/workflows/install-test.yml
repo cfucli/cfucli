@@ -1,6 +1,7 @@
 # Does `install` of a release work on a clean Windows machine, alone and over the previous release?
 name: install-test
 on:
+  workflow_dispatch:
   push:
     branches: ['prp/0010']
     paths: ['.github/workflows/install-test.yml']
@@ -8,13 +9,13 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - name: install 0.6.0, then 0.7.0 over it
+      - name: install 0.7.0, then 0.8.0 over it
         shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'
           $base = 'https://github.com/cfucli/cfucli/releases/download'
           $installed = "$env:LOCALAPPDATA\Programs\cfucli\cfucli.exe"
-          foreach ($v in '0.6.0', '0.7.0') {
+          foreach ($v in '0.7.0', '0.8.0') {
             New-Item -ItemType Directory $v | Out-Null
             curl.exe -fLo "$v\cfucli.exe" "$base/v$v/cfucli.exe"
             if ($LASTEXITCODE) { exit 1 }
