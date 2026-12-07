@@ -79,3 +79,19 @@ jobs:
           file out/*
           test -s out/cfucli-macos-arm64
           test -s out/cfucli-macos-x86_64
+      - name: screenshot of the main window
+        # The jar just built, in a throwaway home. Proves the window comes up; the picture is read by a person.
+        run: |
+          mkdir -p shot "$RUNNER_TEMP/home"
+          java -Duser.home="$RUNNER_TEMP/home" --enable-native-access=ALL-UNNAMED -cp bundle/shade/cfucli-mac-aarch64.jar cfucli.app.Main > shot/window.log 2>&1 &
+          app=$!
+          sleep 25
+          screencapture -x shot/window.png
+          kill -0 $app
+          kill $app
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: mac-window
+          path: shot/
+          retention-days: 7
