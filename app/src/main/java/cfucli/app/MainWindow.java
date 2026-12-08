@@ -730,7 +730,7 @@ public final class MainWindow {
                 var person = who == null ? null : text(who, "name");
                 var detail = (label == null ? "" : label + " · ") + state + (sub.isBlank() ? "" : " · " + sub);
                 people.add(card(person != null && !person.equalsIgnoreCase(name) ? name + " (" + person + ")" : name, detail, dot,
-                        who == null ? null : text(who, "picture"), () -> connect(name)));
+                        who == null ? null : text(who, "picture"), () -> connect(name), () -> removeContact(name)));
             }
         }
         for (var o : online.values()) {
@@ -760,7 +760,22 @@ public final class MainWindow {
     }
 
     Node card(String name, String detail, String dot, String picture, Runnable open) {
+        return card(name, detail, dot, picture, open, null);
+    }
+
+    Node card(String name, String detail, String dot, String picture, Runnable open, Runnable remove) {
         var box = new HBox(12, avatar(name, picture), new VBox(bold(name), row(6, dot(dot), sub(detail))));
+        if (remove != null) {
+            var x = new Label("✕");
+            x.getStyleClass().add("tabx");
+            x.setMinWidth(Region.USE_PREF_SIZE);
+            x.setTooltip(new Tooltip("Remove this person (Delete)"));
+            x.setOnMouseClicked(e -> {
+                e.consume();
+                remove.run();
+            });
+            box.getChildren().addAll(grow(new Region()), x);
+        }
         box.getStyleClass().add("pc");
         box.setPrefWidth(270);
         box.setFocusTraversable(true);
@@ -771,12 +786,29 @@ public final class MainWindow {
             });
             box.setOnKeyPressed(e -> {
                 if (e.getCode() == KeyCode.ENTER) open.run();
+                else if (e.getCode() == KeyCode.DELETE && remove != null) remove.run();
             });
         }
         box.focusedProperty().addListener((o, was, is) -> {
             if (is) box.getStyleClass().add("sel"); else box.getStyleClass().remove("sel");
         });
         return box;
+    }
+
+    /** Forgets a contact and its key: the passphrase again, as adding one does. Its approvals are taken back with it. */
+    void removeContact(String who) {
+        askPassphrase("Remove " + who, "This forgets " + who + " and their key, and takes back any approval given to them. "
+                + "To connect again, add their card again. This asks your passphrase.", p ->
+                act("Removing " + who, () -> {
+                    var c = new NodeClient(node()).asWindow();
+                    try {
+                        c.call("approvals", Map.of("do", "revoke", "name", who, "passphrase", p), CALL);
+                    } catch (RuntimeException noApproval) {
+                        // none to take back
+                    }
+                    c.call("contact", Map.of("do", "remove", "name", who, "passphrase", p), CALL);
+                    return "removed " + who;
+                }));
     }
 
     void connect(String contact) {

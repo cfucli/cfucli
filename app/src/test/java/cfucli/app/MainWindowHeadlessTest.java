@@ -4,6 +4,7 @@ import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import javafx.application.Platform;
+import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
@@ -335,6 +336,30 @@ class MainWindowHeadlessTest {
         assertEquals(1L, r[1], "and it sits on the connection tab");
         for (var i = 0; i < 50 && asked.isEmpty(); i++) Thread.sleep(100);
         assertEquals(List.of("rtest:end"), asked, "the cross ends that node's session");
+    }
+
+    @Test
+    void everyPersonOnHomeHasARemoveCrossAndDeleteAsksForThePassphrase() throws Exception {
+        var r = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = new MainWindow.Snapshot(List.of(new NodeCard().node("default").role("tray")), "default", j("{\"signedInAs\":\"asha@example.com\"}"), null,
+                    j("{\"contacts\":[{\"name\":\"old\",\"fingerprint\":\"ab\",\"notes\":\"\"},{\"name\":\"new\",\"fingerprint\":\"cd\",\"notes\":\"\"}]}"),
+                    null, null, null, null, j("{\"exists\":true,\"unlocked\":true}"), null);
+            w.outer = "home";
+            w.render();
+            png(w.stage.getScene().getRoot(), "window-home-remove.png");
+            var crosses = new ArrayList<Node>();
+            find(w.centre, "tabx", crosses);
+            var cards = new ArrayList<Node>();
+            find(w.centre, "pc", cards);
+            Event.fireEvent(cards.get(0), new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.DELETE, false, false, false, false));
+            var dialogs = javafx.stage.Window.getWindows().stream().filter(x -> x instanceof javafx.stage.Stage st && st.getScene() != null
+                    && texts(st.getScene().getRoot()).contains("Remove old")).count();
+            javafx.stage.Window.getWindows().stream().filter(x -> x instanceof javafx.stage.Stage st && st != w.stage).toList().forEach(x -> ((javafx.stage.Stage) x).close());
+            return new Object[] {crosses.size(), dialogs};
+        });
+        assertEquals(2, r[0], "a cross on each of the two people");
+        assertEquals(1L, r[1], "Delete on a card asks for the passphrase to remove it");
     }
 
     @Test
