@@ -16,7 +16,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  *  is ignored, and the host remembers the ids it answered, so a recorded knock cannot be replayed. */
 public final class Knock {
 
-    public static final Duration TTL = Duration.ofSeconds(90);
+    public static final Duration TTL = Duration.ofMinutes(5);
+    static final Duration PATIENCE = Duration.ofSeconds(45), PAUSE = Duration.ofSeconds(1);
     static final byte[] SALT = "cfucli/knock/v1".getBytes(StandardCharsets.UTF_8);
     static final String KNOCKS = "knock";
 
@@ -50,7 +51,20 @@ public final class Knock {
     /** The last heartbeat of that machine's door, with whatever it says about itself (label, name, picture);
      *  empty when it has not beaten lately, that is, when it is offline. */
     public static Map<String, String> peek(RelayTransport t, String hostPublicKey) {
-        return t.getMeta(presenceKey(mailbox(hostPublicKey)));
+        var beat = t.getMeta(presenceKey(mailbox(hostPublicKey)));
+        return fresh(beat, System.currentTimeMillis()) ? beat : Map.of();
+    }
+
+    /** The Cloudflare relay keeps this record past its lifetime, so its own time is read too. The margin
+     *  is for two clocks that disagree. */
+    static final Duration BEAT_STALE = Duration.ofMinutes(3);
+
+    static boolean fresh(Map<String, String> beat, long now) {
+        try {
+            return !beat.isEmpty() && Math.abs(now - Long.parseLong(beat.get("at"))) < BEAT_STALE.toMillis();
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     static String replies(String mailbox, String id) {
@@ -69,7 +83,7 @@ public final class Knock {
         payload.put("at", Instant.now().toEpochMilli());
         var rec = LocalWire.obj().put("id", id).put("from", from).put("eph", eph)
                 .put("box", seal(key(secret, id, "knock"), aad(id, from, eph), bytes(payload)));
-        t.append(knocks(mailbox(hostPublicKey)), bytes(rec), 200);
+        append(t, knocks(mailbox(hostPublicKey)), bytes(rec), 200);
         return Map.entry(id, key(secret, id, "reply"));
     }
 
@@ -93,7 +107,31 @@ public final class Knock {
     }
 
     public static void reply(RelayTransport t, String mailbox, Opened k, JsonNode answer) {
-        t.append(replies(mailbox, k.id()), bytes(LocalWire.obj().put("box", seal(k.replyKey(), k.id().getBytes(StandardCharsets.UTF_8), bytes(answer)))), 10);
+        append(t, replies(mailbox, k.id()), bytes(LocalWire.obj().put("box", seal(k.replyKey(), k.id().getBytes(StandardCharsets.UTF_8), bytes(answer)))), 10);
+    }
+
+    /** Through a dropped connection. A knock or an answer that lands twice does no harm: the host knows
+     *  the ids it answered, and the visitor takes the first answer it can open. */
+    static void append(RelayTransport t, String stream, byte[] record, long maxLen) {
+        var deadline = Instant.now().plus(PATIENCE);
+        while (true) {
+            try {
+                t.append(stream, record, maxLen);
+                return;
+            } catch (RuntimeException e) {
+                if (Instant.now().isAfter(deadline) || !pause()) throw e;
+            }
+        }
+    }
+
+    static boolean pause() {
+        try {
+            Thread.sleep(PAUSE);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     /** The host's sealed answer, or null when none came in time (or it was not the real host's). */
@@ -103,12 +141,22 @@ public final class Knock {
         var from = "0-0";
         while (Instant.now().isBefore(deadline)) {
             var left = Duration.between(Instant.now(), deadline);
-            for (var rec : t.read(stream, from, 10, left.compareTo(Duration.ofSeconds(20)) > 0 ? Duration.ofSeconds(20) : left)) {
+            List<StreamRecord> records;
+            try {
+                records = t.read(stream, from, 10, left.compareTo(Duration.ofSeconds(20)) > 0 ? Duration.ofSeconds(20) : left);
+            } catch (RuntimeException e) {
+                if (!pause()) return null;
+                continue;
+            }
+            for (var rec : records) {
                 from = rec.id();
                 try {
                     var box = LocalWire.parse(new String(rec.payload(), StandardCharsets.UTF_8)).path("box").asText();
                     var answer = LocalWire.parse(new String(unseal(sent.getValue(), sent.getKey().getBytes(StandardCharsets.UTF_8), box), StandardCharsets.UTF_8));
-                    t.delete(stream);
+                    try {
+                        t.delete(stream);
+                    } catch (RuntimeException leftToExpire) {
+                    }
                     return answer;
                 } catch (RuntimeException | GeneralSecurityException ignored) {
                 }

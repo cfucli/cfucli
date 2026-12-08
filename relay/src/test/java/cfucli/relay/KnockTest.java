@@ -13,6 +13,34 @@ class KnockTest {
         return MachineKey.of(VaultData.fresh());
     }
 
+    /** Every other call fails, as on a link that keeps dropping: the knock and its answer still arrive. */
+    @Test
+    void aDroppedConnectionDoesNotLoseTheKnockOrItsAnswer() {
+        var real = new LocalTransport(new LocalStore(), false, "test");
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var flaky = (RelayTransport) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {RelayTransport.class},
+                (proxy, method, args) -> {
+                    if (calls.getAndIncrement() % 2 == 0) throw new IllegalStateException("closed by the relay (1006)");
+                    return method.invoke(real, args);
+                });
+        var host = key();
+        var sent = Knock.send(flaky, key(), host.publicKeyText(), LocalWire.obj());
+        var box = Knock.mailbox(host.publicKeyText());
+        var k = Knock.open(host, real.read(Knock.knocks(box), "0-0", 10, Duration.ZERO).getFirst().payload());
+        Knock.reply(flaky, box, k, LocalWire.obj().put("accepted", true));
+        var answer = Knock.awaitReply(flaky, host.publicKeyText(), sent, Duration.ofSeconds(10));
+        assertNotNull(answer);
+        assertTrue(answer.path("accepted").asBoolean());
+    }
+
+    @Test
+    void anOldBeatIsNotOnline() {
+        var now = System.currentTimeMillis();
+        assertTrue(Knock.fresh(Map.of("at", Long.toString(now - 30_000)), now));
+        assertFalse(Knock.fresh(Map.of("at", Long.toString(now - 600_000)), now));
+        assertFalse(Knock.fresh(Map.of(), now));
+    }
+
     @Test
     void roundTripAndForgeries() {
         var t = new LocalTransport(new LocalStore(), false, "test");

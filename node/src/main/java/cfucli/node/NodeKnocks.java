@@ -11,7 +11,7 @@ import cfucli.relay.*;
  *  half is {@link #connect}: knock on a contact's machine, wait for the sealed answer, join. */
 final class NodeKnocks implements AutoCloseable {
 
-    static final Duration BLOCK = Duration.ofSeconds(20), RETRY = Duration.ofSeconds(15), WAIT = Duration.ofMinutes(2);
+    static final Duration BLOCK = Duration.ofSeconds(20), RETRY = Duration.ofSeconds(15), AGAIN = Duration.ofSeconds(2), WAIT = Duration.ofMinutes(2);
 
     final NodeService service;
     final Set<String> answered = ConcurrentHashMap.newKeySet();
@@ -30,6 +30,7 @@ final class NodeKnocks implements AutoCloseable {
 
     void watch() {
         var from = "0-0";
+        var failures = 0;
         while (!closed) {
             try {
                 var v = service.vault.require();
@@ -48,13 +49,16 @@ final class NodeKnocks implements AutoCloseable {
                     var k = Knock.open(key, rec.payload());
                     if (k != null && answered.add(k.id())) Thread.ofVirtual().name("knock " + k.id()).start(() -> answer(t, box, v, k));
                 }
+                failures = 0;
             } catch (InterruptedException e) {
                 return;
             } catch (RuntimeException e) {
                 if (closed) return;
-                System.err.println("[node] knock door: " + e.getMessage() + " - again in " + RETRY.toSeconds() + "s");
+                // A dropped socket is ordinary: back at once, so a knock is not left waiting.
+                var wait = failures++ < 3 ? AGAIN : RETRY;
+                System.err.println("[node] knock door: " + e.getMessage() + " - again in " + wait.toSeconds() + "s");
                 try {
-                    Thread.sleep(RETRY);
+                    Thread.sleep(wait);
                 } catch (InterruptedException ie) {
                     return;
                 }
@@ -79,6 +83,7 @@ final class NodeKnocks implements AutoCloseable {
             var grant = covered ? Grant.ONCE : own ? service.consent.decide(contact.name(), why)
                     : window != null ? window.knock(contact.name(), why) : Grant.DENY;
             if (!grant.allowed()) {
+                System.err.println("[node] " + why + ": refused (" + (interactive ? "declined" : "no cfucli window is linked to ask") + ")");
                 Knock.reply(t, box, k, reply.put("accepted", false).put("reason", interactive
                         ? "declined" : "not approved there; they can grant you a lease: cfucli approvals grant"));
                 return;
@@ -141,7 +146,7 @@ final class NodeKnocks implements AutoCloseable {
 
     final Map<String, Object[]> seen = new ConcurrentHashMap<>();
 
-    static final Duration PEEK_WAIT = Duration.ofSeconds(3);
+    static final Duration PEEK_WAIT = Duration.ofSeconds(30);
 
     /** Which contacts are online and what they say about themselves:
      *  {"people": {"Ben": {"online": true, "label": "build-box", "name": "Ben", "picture": "https://..."}}}.
@@ -204,19 +209,35 @@ final class NodeKnocks implements AutoCloseable {
     JsonNode connect(JsonNode a) {
         var v = service.vault.require();
         var contact = Contacts.get(v.data(), Wire.str(a, "name", ""));
-        var choice = TransportFactory.open(service.settings);
+        var choice = TransportFactory.meeting(service.settings);
         JsonNode answer;
+        String why = null;
         try {
             var sent = Knock.send(choice.transport(), v.machineKey(), contact.publicKey(), LocalWire.obj().put("node", service.node));
             answer = Knock.awaitReply(choice.transport(), contact.publicKey(), sent, Duration.ofMillis(Wire.l(a, "waitMs", WAIT.toMillis())));
+            if (answer == null) why = silence(choice.transport(), contact);
         } finally {
             choice.transport().close();
         }
-        if (answer == null) throw new IllegalStateException(contact.name() + " did not answer: offline, locked, or nobody there to approve");
+        if (answer == null) throw new IllegalStateException(why);
         if (!answer.path("accepted").asBoolean()) throw new IllegalStateException(contact.name() + " said no: " + answer.path("reason").asText());
         var join = Wire.obj().put("sessionId", answer.path("sessionId").asText()).put("password", answer.path("password").asText());
         if (a.hasNonNull("hideIp")) join.set("hideIp", a.get("hideIp"));
         return service.join(join, contact.hideIp());
+    }
+
+    /** Why nothing came back, as far as the relay can tell: their door beats while it listens. */
+    static String silence(RelayTransport t, Contact c) {
+        var name = c.name();
+        try {
+            if (t.name().equals("cloudflare") && Knock.peek(t, c.publicKey()).isEmpty()) {
+                return name + " is not listening: their cfucli is closed, locked or not signed in, has not added anyone yet, "
+                        + "or they have a new key (ask for their card again). Their key here: " + c.fingerprint();
+            }
+            return name + " is online but did not let you in: nobody approved the request on their screen";
+        } catch (RuntimeException e) {
+            return name + " did not answer, and the relay could not say whether they are online: " + e.getMessage();
+        }
     }
 
     @Override

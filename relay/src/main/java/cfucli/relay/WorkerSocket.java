@@ -11,8 +11,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  *  replaced on next use by {@link WorkerTransport}. */
 final class WorkerSocket implements WebSocket.Listener {
 
-    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10), QUIET = Duration.ofSeconds(30),
-            PING_TIMEOUT = Duration.ofSeconds(5), PONG_TIMEOUT = Duration.ofSeconds(10);
+    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(25), QUIET = Duration.ofSeconds(30),
+            PING_TIMEOUT = Duration.ofSeconds(12), PONG_TIMEOUT = Duration.ofSeconds(20);
 
     final URI uri;
     final Consumer<JsonNode> events;

@@ -65,6 +65,10 @@ public final class TransportFactory {
         if (pref == TransportPreference.AUTO || pref == TransportPreference.CLOUDFLARE_ONLY) {
             var cf = cloudflare(s, notes);
             if (cf != null) return cf;
+            // This machine can use the relay but could not reach it just now. Going to Upstash instead put
+            // it where the other end never looks, so a connect just went unanswered (2026-12-08).
+            if (notes.stream().anyMatch(n -> n.startsWith(UNAVAILABLE)))
+                throw new IllegalStateException("the relay did not answer, try again - " + String.join("; ", notes));
             // Not signed in and nothing else to fall back to: say the one thing that helps.
             if (notes.contains(SIGN_IN) && !has(s.redisUrl()) && !(has(s.restUrl()) && has(s.restToken())))
                 throw new IllegalStateException(SIGN_IN);
@@ -104,6 +108,14 @@ public final class TransportFactory {
     /** Null when no address resolves - silently, so a machine with nothing deployed sees exactly
      *  the notes it saw before the Cloudflare relay existed - or when the one that resolves does
      *  not answer {@code /health}, which is noted. */
+    /** Where two contacts meet: the relay, never Upstash, unless the settings ask for Upstash by name. */
+    public static TransportChoice meeting(Settings s) {
+        var choice = open(s);
+        if (TransportPreference.of(s.transportPreference()) != TransportPreference.AUTO || !choice.notes().contains(SIGN_IN)) return choice;
+        choice.transport().close();
+        throw new IllegalStateException(SIGN_IN);
+    }
+
     static TransportChoice cloudflare(Settings s, List<String> notes) {
         var addr = Rendezvous.resolve(s);
         if (addr.isEmpty()) return null;
@@ -119,10 +131,12 @@ public final class TransportFactory {
             return new TransportChoice(t, "Cloudflare relay at " + shown, List.of("rendezvous from " + addr.get().source()));
         } catch (RuntimeException e) {
             t.close();
-            notes.add("cloudflare unavailable at " + shown + " (" + addr.get().source() + "): " + rootMessage(e));
+            notes.add(UNAVAILABLE + " at " + shown + " (" + addr.get().source() + "): " + rootMessage(e));
             return null;
         }
     }
+
+    static final String UNAVAILABLE = "cloudflare unavailable";
 
     public static final String SIGN_IN = "the shared relay needs you to sign in: cfucli login";
 

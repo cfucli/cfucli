@@ -61,20 +61,15 @@ class UpstashFixesTest {
     }
 
     @Test
-    void workerUnreachableFallsBackToUpstashWithANote() throws Exception {
+    void workerUnreachableNeverMovesToUpstash() throws Exception {
         try (var rest = FakeUpstashRest.start(); var refused = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             refused.close();
             // a relay key makes the address admissible without a sign-in, so it is really tried
             var s = new Settings().rendezvousUrl("http://127.0.0.1:" + refused.getLocalPort() + "/?key=test-key-0123456789")
                     .restUrl(rest.url()).restToken("test-token");
-            var choice = TransportFactory.open(s);
-            try {
-                assertEquals("Upstash REST over HTTPS", choice.description());
-                assertTrue(choice.notes().stream().anyMatch(n -> n.startsWith("cloudflare unavailable")), choice.notes().toString());
-                assertTrue(choice.notes().stream().noneMatch(n -> n.contains("test-key")), "a relay key is never printed");
-            } finally {
-                choice.transport().close();
-            }
+            var e = assertThrows(IllegalStateException.class, () -> TransportFactory.open(s));
+            assertTrue(e.getMessage().contains("cloudflare unavailable"), e.getMessage());
+            assertFalse(e.getMessage().contains("test-key"), "a relay key is never printed");
         }
     }
 
@@ -89,6 +84,10 @@ class UpstashFixesTest {
             } finally {
                 choice.transport().close();
             }
+        }
+        try (var rest = FakeUpstashRest.start()) {
+            var s = new Settings().rendezvousUrl("http://127.0.0.1:9").restUrl(rest.url()).restToken("test-token");
+            assertEquals(TransportFactory.SIGN_IN, assertThrows(IllegalStateException.class, () -> TransportFactory.meeting(s)).getMessage());
         }
         var e = assertThrows(IllegalStateException.class, () -> TransportFactory.open(new Settings().rendezvousUrl("http://127.0.0.1:9")));
         assertEquals(TransportFactory.SIGN_IN, e.getMessage());

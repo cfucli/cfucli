@@ -15,7 +15,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  *  done here. */
 public final class WorkerTransport implements RelayTransport {
 
-    public static final Duration CALL_TIMEOUT = Duration.ofSeconds(15), HEALTH_TIMEOUT = Duration.ofSeconds(3),
+    public static final Duration CALL_TIMEOUT = Duration.ofSeconds(15), HEALTH_TIMEOUT = Duration.ofSeconds(20),
             POLL = Duration.ofSeconds(1), READ_SLACK = Duration.ofSeconds(2);
 
     public static final String PHASE_2 = "on the Cloudflare relay, presence and connect requests are for signed-in machines"
