@@ -43,7 +43,7 @@ class SharedLeasesTest {
     }
 
     NodeGate gate(String name) {
-        var g = new NodeGate(Vault::exists, p -> Vault.open(p));
+        var g = new NodeGate(() -> VaultState.PRESENT, p -> Vault.open(p));
         g.share(name, () -> vault);
         return g;
     }

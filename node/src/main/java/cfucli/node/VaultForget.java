@@ -9,9 +9,9 @@ import cfucli.relay.*;
  *  a new one; nothing else on the machine changes (user, 2026-12-09: "clear vault only ... minimal").
  *  <p>
  *  {@code forget} is for a passphrase nobody knows: no passphrase, the word RESET instead, and only while no cfucli
- *  process holds the vault open. One that does keeps the old contacts and key in memory, and once the file is gone its
- *  gate asks nobody anything ({@link NodeGate#admit}), so a reset from a locked node would have opened it to every
- *  local program. Locked nodes hold nothing of the vault: they keep running, sessions by one-time code included. */
+ *  process holds the vault open. One that does keeps the old contacts and key in memory and would go on knocking and
+ *  answering with them. Locked nodes hold nothing of the vault: they keep running, sessions by one-time code included,
+ *  and let nothing past their gate but the OPEN verbs until a new vault is made ({@link VaultState#GONE}). */
 final class VaultForget {
 
     static final String CONFIRM = "RESET";
@@ -19,7 +19,7 @@ final class VaultForget {
     static JsonNode op(NodeService s, JsonNode a) {
         return switch (Wire.str(a, "do", "")) {
             case "forget" -> forget(s, a);
-            case "reset" -> stopHolders(s, (ObjectNode) s.vault.op(a));
+            case "reset" -> stopHolders(s, (ObjectNode) s.vault.op(a), Wire.str(a, "passphrase", null));
             default -> s.vault.op(a);
         };
     }
@@ -37,15 +37,20 @@ final class VaultForget {
         var out = Wire.obj().put("reset", true).put("movedTo", Vault.reset().toString());
         // unlocked in the moment between the look and the move: it must not keep the old vault either
         s.vault.drop();
-        return stopHolders(s, out);
+        return stopHolders(s, out, null);
     }
 
-    /** With no vault file every node admits every caller, so a stop is admitted too. */
-    static JsonNode stopHolders(NodeService s, ObjectNode out) {
+    /** A node that held the vault stays closed once its file is gone (audit C1), so the stop carries the passphrase that
+     *  was just proved for the reset; it is checked there against the vault that node still holds. */
+    static JsonNode stopHolders(NodeService s, ObjectNode out, String passphrase) {
         var stopped = out.putArray("stoppedNodes");
         for (var n : holders(s.node)) {
             try {
-                new NodeClient(n).call("shutdown", Map.of(), Duration.ofSeconds(10));
+                var req = Wire.request("shutdown", Map.of());
+                if (passphrase != null) req.putObject("lease").put("passphrase", passphrase);
+                var info = NodeInfo.read(n).orElseThrow();
+                var res = NodeCall.exchange(info, req, Duration.ofSeconds(10), w -> {});
+                if (!res.path("ok").asBoolean(false)) throw new IllegalStateException(res.path("error").asText());
                 stopped.add(n);
             } catch (RuntimeException e) {
                 out.withArray("notStopped").add(n);

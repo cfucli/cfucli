@@ -11,20 +11,24 @@ import static cfucli.node.Verdict.*;
 /** Who may make this node do what (PRP 000W). The caller is named by the kernel; its words count
  *  for nothing. OPEN verbs pass; a trusted window passes; a lease that covers the call passes;
  *  otherwise a window asks the human (F2), or, with no window or when the caller insists, the
- *  caller proves the passphrase from its own terminal. Before any vault exists there is no
- *  passphrase to prove, and the node answers as it did before leases. */
+ *  caller proves the passphrase from its own terminal. Before any vault was ever made there is no
+ *  passphrase to prove, and the node answers as it did before leases; a vault that went missing
+ *  later lets nothing in ({@link VaultState}). */
 public final class NodeGate {
+
+    static final String NO_VAULT_TEXT = "there is no vault any more (it was reset or removed): nothing is let in until a new"
+            + " passphrase is chosen, with cfucli unlock or in the cfucli window";
 
     final CfuRules rules = new CfuRules();
     final LeaseEngine<CfuScope> engine;
     final TrustedWindows windows = new TrustedWindows();
-    final BooleanSupplier vaultExists;
+    final Supplier<VaultState> vaultState;
     final Consumer<char[]> prove;
     /** The main window over its connection; the window in this process, if any, when none is connected. */
     volatile Approver approver, local;
 
-    NodeGate(BooleanSupplier vaultExists, Consumer<char[]> prove) {
-        this.vaultExists = vaultExists;
+    NodeGate(Supplier<VaultState> vaultState, Consumer<char[]> prove) {
+        this.vaultState = vaultState;
         this.prove = prove;
         this.engine = new LeaseEngine<>(rules, r -> ask(a -> a.attest(r)),
                 new KeyedAppStore<>(Home.subdir("run").resolve("keyed-apps.json"), rules));
@@ -122,7 +126,12 @@ public final class NodeGate {
     public Verdict admit(PeerIdentity peer, Supplier<List<ProcessTree.RawLink>> rawChain, String verb, JsonNode args,
                          JsonNode lease, Runnable waiting) {
         var tier = VerbClass.of(verb, args);
-        if (tier == VerbClass.OPEN || windows.covers(peer) || !vaultExists.getAsBoolean()) return ALLOW;
+        if (tier == VerbClass.OPEN || windows.covers(peer)) return ALLOW;
+        switch (vaultState.get()) {
+            case NONE_YET -> { return ALLOW; }
+            case GONE -> { return new Refuse(NO_VAULT, NO_VAULT_TEXT); }
+            case PRESENT -> {}
+        }
         var raw = rawChain.get();
         var detail = "cfucli " + verb;
         sync();

@@ -3,7 +3,6 @@ package cfucli.node;
 import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import cfucli.relay.Vault;
 import leasegate.core.ConsumerServer;
 import leasegate.core.access.ProcessTree;
 import leasegate.transport.FrameIo;
@@ -102,7 +101,7 @@ public final class NodeServer implements AutoCloseable {
             var result = service.dispatch(verb, args);
             // A window reads this to know whether it must ask the passphrase once to be let in.
             if (verb.equals("vault") && result instanceof ObjectNode o)
-                o.put("trusted", service.gate.trustedWindow(a.peer()) || !Vault.exists());
+                o.put("trusted", service.gate.trustedWindow(a.peer()));
             if (verb.equals("unlock") && !Wire.str(args, "passphrase", "").isEmpty())
                 service.gate.unlockedBy(a.peer(), raw.get(), Wire.bool(lease, "window", false));
             return Wire.ok(result);

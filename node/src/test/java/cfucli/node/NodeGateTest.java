@@ -35,7 +35,7 @@ class NodeGateTest {
 
     @BeforeEach
     void fresh() {
-        gate = new NodeGate(Vault::exists, p -> Vault.open(p));
+        gate = new NodeGate(() -> VaultState.PRESENT, p -> Vault.open(p));
     }
 
     Verdict call(String verb, Map<String, Object> args, Map<String, Object> lease) {
@@ -73,7 +73,7 @@ class NodeGateTest {
 
     @Test
     void noVaultYetMeansNothingToProve() {
-        var open = new NodeGate(() -> false, p -> fail("nothing to prove against"));
+        var open = new NodeGate(() -> VaultState.NONE_YET, p -> fail("nothing to prove against"));
         assertEquals("allowed", code(open.admit(me, () -> ProcessTree.rawChain(me.pid()), "exec", null, null, () -> {})));
     }
 

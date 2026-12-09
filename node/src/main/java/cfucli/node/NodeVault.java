@@ -12,6 +12,20 @@ final class NodeVault {
     static final String GONE = "There is no vault any more: it was reset. Choose a new passphrase.";
 
     volatile Vault open;
+    /** Set once this node held a vault open; never cleared, so a vault that disappears later never reads as "none yet". */
+    volatile boolean held;
+
+    void opened(Vault v) {
+        open = v;
+        held = true;
+        Secrets.attach(v);
+    }
+
+    /** For the gate (audit C1): decided from what this node holds, never from the file alone. */
+    VaultState state() {
+        if (open != null || Vault.exists()) return VaultState.PRESENT;
+        return held || Vault.everMade() ? VaultState.GONE : VaultState.NONE_YET;
+    }
 
     /** {@code create}: no vault exists yet and the cli asked the passphrase twice. */
     JsonNode unlock(JsonNode a) {
@@ -20,8 +34,7 @@ final class NodeVault {
             if (open == null) {
                 var create = Wire.bool(a, "create", false);
                 if (!create && !Vault.exists()) throw new IllegalStateException(GONE);
-                open = create ? Vault.create(pass) : guarded(() -> Vault.open(pass));
-                Secrets.attach(open);
+                opened(create ? Vault.create(pass) : guarded(() -> Vault.open(pass)));
             } else if (pass.length > 0) {
                 // Already open: a passphrase sent anyway is still checked, because proving it earns
                 // the caller a lease (NodeGate.unlockedBy).
@@ -41,8 +54,7 @@ final class NodeVault {
      *  that asks the passphrase also unlocks the node: the passphrase is typed once, not twice. */
     boolean prove(char[] pass) {
         if (open == null) {
-            open = guarded(() -> Vault.open(pass));
-            Secrets.attach(open);
+            opened(guarded(() -> Vault.open(pass)));
             return true;
         }
         var v = open;
@@ -56,10 +68,7 @@ final class NodeVault {
     /** Opened with the key another cfucli process handed over (VaultHandover); no passphrase. */
     synchronized void openWith(byte[] key) {
         try {
-            if (open == null) {
-                open = Vault.openWithKey(key);
-                Secrets.attach(open);
-            }
+            if (open == null) opened(Vault.openWithKey(key));
         } finally {
             Arrays.fill(key, (byte) 0);
         }
@@ -79,8 +88,7 @@ final class NodeVault {
         var fresh = pass(a, "newPassphrase");
         try {
             var v = require();
-            open = guarded(() -> v.changePassphrase(old, fresh));
-            Secrets.attach(open);
+            opened(guarded(() -> v.changePassphrase(old, fresh)));
             return status();
         } finally {
             Arrays.fill(old, '\0');
