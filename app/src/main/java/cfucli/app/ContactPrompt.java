@@ -37,7 +37,16 @@ final class ContactPrompt {
     final SecretField pass = Secrets.field("");
     final Label hint = text("Type your passphrase, then Enter. Esc goes back.", "note");
 
+    final boolean unverified;
+
     ContactPrompt(Window owner, String contact, String detail, Duration limit) {
+        this(owner, contact, detail, limit, false);
+    }
+
+    /** {@code unverified}: pinned on a first meeting by email or name and never compared (audit N3). The prompt says so
+     *  in red, the detail carries both keys, and only F2 (this visit) and Esc are offered: no time, no lease. */
+    ContactPrompt(Window owner, String contact, String detail, Duration limit, boolean unverified) {
+        this.unverified = unverified;
         var left = new AtomicLong(limit.toSeconds());
         var countdown = text("", "note");
         var warn = text("Only allow people you know. cfucli developers will never ask to connect to you.", "warnline");
@@ -80,7 +89,18 @@ final class ContactPrompt {
 
         var close = new HBox(countdown);
         close.setAlignment(Pos.CENTER_RIGHT);
-        var box = new VBox(10, text(contact + " wants to connect", "h3"), text(detail, "note"), warn,
+        var said = text(detail, unverified ? "warnline" : "note");
+        said.setWrapText(true);
+        said.setMaxWidth(Double.MAX_VALUE);
+        if (unverified) {
+            warn.setText("Not verified. Read your key to them and have them read theirs on a call; if they differ, refuse. "
+                    + "After comparing, mark them verified on Home (V) before giving more than one visit.");
+            for (var n : List.of(time, standing)) {
+                n.setVisible(false);
+                n.setManaged(false);
+            }
+        }
+        var box = new VBox(10, text(contact + (unverified ? " (not verified) wants to connect" : " wants to connect"), "h3"), said, warn,
                 text("For how long", "bold"), once, time, standing, hint, pass, refuse, close);
         box.getStyleClass().add("dlgwin");
         var scene = new Scene(box, 560, 420);
@@ -106,8 +126,8 @@ final class ContactPrompt {
                 return;
             }
             if (Keys.plain(e, KeyCode.F2)) decide(Grant.ONCE);
-            else if (Keys.plain(e, KeyCode.F3)) decide(Grant.lease(chosen()));
-            else if (Keys.plain(e, KeyCode.F4)) standing();
+            else if (Keys.plain(e, KeyCode.F3) && !unverified) decide(Grant.lease(chosen()));
+            else if (Keys.plain(e, KeyCode.F4) && !unverified) standing();
             else if (Keys.plain(e, KeyCode.ESCAPE)) decide(Grant.DENY);
             else if (Keys.plain(e, KeyCode.DOWN)) step(1);
             else if (Keys.plain(e, KeyCode.UP)) step(-1);

@@ -63,8 +63,18 @@ class RequestFlowTest {
         var id = requestId;
         var approved = CompletableFuture.supplyAsync(() -> alice.dispatch("approve", Wire.obj().put("requestId", id)));
 
-        var joined = asked.get(60, TimeUnit.SECONDS);
-        var shown = approved.get(60, TimeUnit.SECONDS);
+        // a first meeting stops on both sides before any session, with both keys to compare (audit N3)
+        var bobCompares = asked.get(60, TimeUnit.SECONDS);
+        assertTrue(bobCompares.path("compare").asBoolean(), bobCompares.toString());
+        assertEquals("first", bobCompares.path("state").asText());
+        assertNull(alice.host, "nothing is started before the keys are compared");
+        var bobGoesOn = CompletableFuture.supplyAsync(() -> bob.dispatch("request", Wire.obj().put("ticket", bobCompares.path("ticket").asText()).put("confirmed", true)));
+        var aliceCompares = approved.get(60, TimeUnit.SECONDS);
+        assertTrue(aliceCompares.path("compare").asBoolean(), aliceCompares.toString());
+        assertEquals(bobCompares.path("yourKey").asText(), aliceCompares.path("theirKey").asText(), "each sees the key the other has");
+        assertNull(alice.host, "still nothing started: alice has not answered yet");
+        var shown = alice.dispatch("approve", Wire.obj().put("ticket", aliceCompares.path("ticket").asText()).put("confirmed", true));
+        var joined = bobGoesOn.get(60, TimeUnit.SECONDS);
         assertTrue(alice.host.keyed(), "the session is keyed: its password opens nothing");
         assertEquals(alice.host.sessionId(), joined.path("sessionId").asText());
         assertNotNull(bob.viewer, "bob is joined");
@@ -75,6 +85,20 @@ class RequestFlowTest {
         assertTrue(shown.has("pinError"), "one vault on both sides here: its own key is not pinned");
         bob.dispatch("end", Wire.obj());
         alice.dispatch("end", Wire.obj());
+    }
+
+    @Test
+    void stoppingAtTheComparisonStartsNothing() throws Exception {
+        var asked = CompletableFuture.supplyAsync(() -> bob.dispatch("request", Wire.obj().put("identity", "erin").put("waitMs", 20_000)));
+        var id = pending("erin", "bob", null);
+        Presence.replyCard(relay, "bob", id, FirstContact.UPDATE, MachineKey.of(VaultData.fresh()).publicKeyText());
+        var compares = asked.get(30, TimeUnit.SECONDS);
+        assertTrue(compares.path("compare").asBoolean());
+        var stopped = bob.dispatch("request", Wire.obj().put("ticket", compares.path("ticket").asText()));
+        assertTrue(stopped.path("stopped").asBoolean());
+        assertNull(bob.viewer);
+        assertThrows(NoSuchElementException.class, () -> bob.dispatch("request", Wire.obj().put("ticket", compares.path("ticket").asText()).put("confirmed", true)),
+                "a ticket is answered once");
     }
 
     @Test

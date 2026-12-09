@@ -13,13 +13,16 @@ import cfucli.relay.*;
  *  and the approver answers that knock with a keyed session ({@link KnockAnswer}). Whoever runs the rendezvous sees
  *  two public keys and never a password or a pairing secret.
  *  <p>
- *  What it can still try is to hand each side a key of its own the first time two machines meet. So each side pins
- *  the other's key under the person's email or name on first use, and both are shown the two fingerprints to compare
- *  on a call; from then on a different key for the same person is refused, never re-pinned. */
+ *  What it can still try is to hand each side a key of its own the first time two machines meet. So before that first
+ *  session each person is shown both fingerprints to compare on a call; a contact pinned without that comparison is
+ *  kept as not verified (audit N3), and a new key for someone already pinned is shown beside the old one and decided by
+ *  a person. A key compared and verified once goes through without asking again. */
 final class FirstContact {
 
     static final String REQUEST = "request", MARK = "[k2:";
-    static final Duration KNOCK_WAIT = Duration.ofSeconds(90), READ = Duration.ofSeconds(20);
+    /** The approver waits this long for the knock (the requester may be comparing keys first), the requester as long for
+     *  its answer (the approver may be comparing). */
+    static final Duration KNOCK_WAIT = Duration.ofMinutes(4), READ = Duration.ofSeconds(20);
 
     /** What a cfucli 0.8.6 requester prints as the reason it was declined; a newer one reads the key after it. With the
      *  key it stays within the 200 characters the directory keeps of a reason. */
@@ -61,39 +64,45 @@ final class FirstContact {
                 + " (cfucli end), then ask again. Or exchange machine keys once (cfucli vault key, cfucli contact add) and use cfucli connect.";
     }
 
-    /** The contact already pinned with this key, or null on first use; a different key pinned for this person is refused. */
-    static Contact known(ContactPins pins, String who, String key) {
+    /** The key that answered for {@code who}, against the pinned contacts. */
+    static Pinned check(ContactPins pins, String who, String key) {
         var byKey = pins.byKey(key);
-        if (byKey.isPresent()) return byKey.get();
+        if (byKey.isPresent()) return new Pinned(pins.verified(key) ? PinState.VERIFIED : PinState.UNVERIFIED, byKey.get());
         var named = pins.byName(name(who));
-        if (named.isPresent()) throw new SecurityException("the machine that answered for " + who + " has a key (" + fingerprint(key)
-                + ") other than the one pinned for them (" + named.get().fingerprint() + "): someone may be in the middle, or they"
-                + " use another machine. Compare keys with them on a call; if it is really theirs: cfucli contact add <name> --key <their key>");
-        return null;
+        return named.isPresent() ? new Pinned(PinState.OTHER, named.get()) : new Pinned(PinState.FIRST, null);
     }
 
-    /** The requester's side, once the approver's card came: knock with the request id, and the join arguments of the
-     *  keyed session it answers with, plus what {@link #shown} tells the person. */
-    static ObjectNode visit(RelayTransport t, MachineKey me, String node, String requestId, String who, String card,
-                            ContactPins pins, Duration wait) {
-        var known = known(pins, who, card);
+    /** What the person compares before the session starts (audit N3): the key that answered, their own, and for another
+     *  machine of a known person the key pinned for them so far. */
+    static ObjectNode compare(String who, Pinned p, String theirKey, MachineKey me) {
+        var n = Wire.obj().put("compare", true).put("who", who).put("state", p.state().word())
+                .put("theirKey", fingerprint(theirKey)).put("yourKey", me.fingerprint());
+        if (p.contact() != null) n.put("pinnedAs", p.contact().name()).put("pinnedKey", p.contact().fingerprint());
+        return n;
+    }
+
+    /** Whether going on without a person comparing is allowed: never for a new key of someone already pinned (OTHER). */
+    static void mayGoOnUnverified(Pinned p, String who) {
+        if (p.state() == PinState.OTHER) throw new SecurityException("a machine with a new key answered for " + who + " (" + p.contact().name()
+                + " is pinned with another key): a person has to compare the keys with them first, in a terminal");
+    }
+
+    /** The requester's knock, with the request id; the join arguments of the keyed session it is answered with. */
+    static ObjectNode knock(RelayTransport t, MachineKey me, String node, String requestId, String who, String card, Duration wait) {
         var sent = Knock.send(t, me, card, KnockAnswer.knock(node).put(REQUEST, requestId));
         var answer = Knock.awaitReply(t, card, sent, wait);
         if (answer == null) throw new IllegalStateException(who + " said yes, but their machine did not answer within " + wait.toSeconds() + " s; ask again");
         if (!answer.path("accepted").asBoolean()) throw new IllegalStateException(who + "'s machine refused: " + answer.path("reason").asText("no reason given"));
         if (!answer.hasNonNull("pairing")) throw new IllegalStateException(who + "'s machine answered without a sealed session; not joining");
-        return shown(KnockAnswer.joinArgs(answer), who, known, card, me, known == null ? pin(pins, who, card) : null);
+        return KnockAnswer.joinArgs(answer);
     }
 
-    /** The approver's side, after it answered with its card: the requester's knock carrying {@code requestId} (read from
-     *  {@code cursor}, taken before the answer went out), the session {@code start} opens, answered sealed. A knock from a
-     *  key other than the one pinned for this person is refused, and the right one is still waited for. */
-    static ObjectNode host(RelayTransport t, MachineKey me, String cursor, String requestId, String who, ContactPins pins,
-                           Duration wait, Supplier<JsonNode> start) {
+    /** The approver's side, after it answered with its card: the first knock carrying {@code requestId} (read from
+     *  {@code cursor}, taken before the answer went out), not answered yet; null when none came in time. */
+    static ArrivedKnock awaitKnock(RelayTransport t, MachineKey me, String cursor, String requestId, String who, ContactPins pins, Duration wait) {
         var box = Knock.mailbox(me.publicKeyText());
         var deadline = Instant.now().plus(wait);
         var from = cursor;
-        String refused = null;
         while (Instant.now().isBefore(deadline)) {
             var left = Duration.between(Instant.now(), deadline);
             List<StreamRecord> records;
@@ -106,53 +115,66 @@ final class FirstContact {
             for (var rec : records) {
                 from = rec.id();
                 var k = Knock.open(me, rec.payload());
-                if (k == null || !requestId.equals(k.payload().path(REQUEST).asText())) continue;
-                Contact known;
-                try {
-                    known = known(pins, who, k.from());
-                } catch (SecurityException e) {
-                    refused = e.getMessage();
-                    Knock.reply(t, box, k, LocalWire.obj().put("accepted", false).put("reason", "this machine has another key pinned for you"));
-                    continue;
-                }
-                JsonNode started;
-                try {
-                    started = start.get();
-                } catch (RuntimeException e) {
-                    Knock.reply(t, box, k, LocalWire.obj().put("accepted", false).put("reason", NodeKnocks.UNANSWERABLE));
-                    throw e;
-                }
-                Knock.reply(t, box, k, KnockAnswer.accepted(started));
-                return shown(KnockAnswer.shown(started), who, known, k.from(), me, known == null ? pin(pins, who, k.from()) : null);
+                if (k != null && requestId.equals(k.payload().path(REQUEST).asText())) return new ArrivedKnock(t, box, k, check(pins, who, k.from()));
             }
         }
-        throw new IllegalStateException(refused != null ? refused : who + " was told yes, but their machine did not come within "
-                + wait.toSeconds() + " s; ask them to send the request again");
+        return null;
     }
 
-    static final String NOTE = "pinned on the first connection by request; compare the fingerprint with them";
-
-    /** Null when pinned; otherwise why not (the session goes on, only the next time is not checked). */
-    static String pin(ContactPins pins, String who, String key) {
+    /** Starts the session and answers the knock with it, sealed; what the approver's cli may see of it. */
+    static ObjectNode open(ArrivedKnock a, Supplier<JsonNode> start) {
+        JsonNode started;
         try {
-            pins.pin(name(who), key, NOTE);
+            started = start.get();
+        } catch (RuntimeException e) {
+            refuse(a, NodeKnocks.UNANSWERABLE);
+            throw e;
+        }
+        Knock.reply(a.transport(), a.box(), a.knock(), KnockAnswer.accepted(started));
+        return KnockAnswer.shown(started);
+    }
+
+    static void refuse(ArrivedKnock a, String reason) {
+        Knock.reply(a.transport(), a.box(), a.knock(), LocalWire.obj().put("accepted", false).put("reason", reason));
+    }
+
+    static final String NOTE = "pinned on a first meeting by request; marked verified only once the fingerprint is compared with them";
+
+    /** After the session's answer: keeps what the person decided. {@code compared}: they compared the fingerprints and
+     *  they matched, so the contact is verified; otherwise a new contact is pinned as not verified. */
+    static ObjectNode settle(ContactPins pins, String who, Pinned p, String key, boolean compared, MachineKey me, ObjectNode out) {
+        String contact;
+        String pinError = null;
+        switch (p.state()) {
+            case VERIFIED -> contact = p.contact().name();
+            case UNVERIFIED -> {
+                contact = p.contact().name();
+                if (compared) pinError = quietly(() -> pins.verify(key));
+            }
+            default -> {
+                contact = pins.freeName(name(who));
+                pinError = quietly(() -> pins.pin(contact, key, NOTE, compared));
+            }
+        }
+        out.put("contact", contact).put("firstUse", p.state() == PinState.FIRST || p.state() == PinState.OTHER)
+                .put("verified", p.state() == PinState.VERIFIED || compared && pinError == null)
+                .put("theirKey", fingerprint(key)).put("yourKey", me.fingerprint());
+        if (pinError != null) out.put("pinError", pinError);
+        return out;
+    }
+
+    static String quietly(Runnable r) {
+        try {
+            r.run();
             return null;
         } catch (RuntimeException e) {
             return e.getMessage();
         }
     }
 
-    static final List<String> SHOWN = List.of("contact", "firstUse", "theirKey", "yourKey", "pinError");
+    static final List<String> SHOWN = List.of("contact", "firstUse", "verified", "theirKey", "yourKey", "pinError");
 
-    /** The fields the cli shows: which contact, and on first use the two fingerprints to compare. */
-    static ObjectNode shown(ObjectNode n, String who, Contact known, String theirKey, MachineKey me, String pinError) {
-        n.put("contact", known != null ? known.name() : name(who)).put("firstUse", known == null)
-                .put("theirKey", fingerprint(theirKey)).put("yourKey", me.fingerprint());
-        if (pinError != null) n.put("pinError", pinError);
-        return n;
-    }
-
-    /** Moves the shown fields from the knock's result onto what the cli gets. */
+    /** Moves the shown fields from one result onto what the cli gets. */
     static ObjectNode moveShown(ObjectNode from, ObjectNode to) {
         for (var f : SHOWN) if (from.has(f)) to.set(f, from.remove(f));
         return to;

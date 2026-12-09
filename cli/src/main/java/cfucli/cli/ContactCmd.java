@@ -6,7 +6,7 @@ import picocli.CommandLine.*;
 
 /** Contacts: machines whose key you pinned, kept in the vault. Every change asks your passphrase. */
 @Command(name = "contact", description = "Your contacts: machines whose key you pinned (needs: cfucli unlock).",
-        subcommands = {ContactListCmd.class, ContactAddCmd.class, ContactRenameCmd.class, ContactRemoveCmd.class,
+        subcommands = {ContactListCmd.class, ContactAddCmd.class, ContactVerifyCmd.class, ContactRenameCmd.class, ContactRemoveCmd.class,
                 ContactNoteCmd.class, ContactSetCmd.class})
 public final class ContactCmd implements Callable<Integer> {
 
@@ -27,7 +27,7 @@ public final class ContactCmd implements Callable<Integer> {
 
     static int change(CommonOpts opts, String op, Map<String, Object> args, String done) {
         var a = new LinkedHashMap<String, Object>(args);
-        if (op.equals("approvals") || Set.of("add", "remove").contains(String.valueOf(args.get("do")))) {
+        if (op.equals("approvals") || Set.of("add", "remove", "verify").contains(String.valueOf(args.get("do")))) {
             var pass = Passphrase.ask("Passphrase: ", opts.stdin);
             if (pass == null) return Exits.USAGE;
             a.put("passphrase", new String(pass));
@@ -71,6 +71,7 @@ final class ContactListCmd implements Callable<Integer> {
             var state = who == null ? "presence unknown" : who.path("online").asBoolean(false) ? "online" : "offline";
             var label = who == null || who.path("label").isMissingNode() ? "" : " " + who.path("label").asText();
             Out.line(Out.pad(c.path("name").asText(), 24) + c.path("fingerprint").asText() + "  " + state + label + "  hide-ip " + ContactCmd.hide(c)
+                    + (c.path("verified").asBoolean(true) ? "" : "  NOT VERIFIED (compare the key, then: cfucli contact verify \"" + c.path("name").asText() + "\")")
                     + (c.path("notes").asText().isBlank() ? "" : "  " + c.path("notes").asText()));
         }
         return 0;
@@ -89,6 +90,20 @@ final class ContactAddCmd implements Callable<Integer> {
     public Integer call() {
         return ContactCmd.change(opts, Map.of("do", "add", "name", name, "key", key, "notes", notes == null ? "" : notes),
                 "Pinned " + name + ". Check its fingerprint with them: cfucli contact list");
+    }
+}
+
+/** A contact pinned on a first meeting by email or name is kept as not verified until its key was compared on a call
+ *  (audit N3): until then it gets one session at a time and no lease or approval. */
+@Command(name = "verify", description = "Mark a contact verified, after comparing its key with them on a call (asks your passphrase).")
+final class ContactVerifyCmd implements Callable<Integer> {
+
+    @Mixin CommonOpts opts;
+    @Parameters(index = "0", description = "the contact, as cfucli contact list shows it") String name;
+
+    @Override
+    public Integer call() {
+        return ContactCmd.change(opts, Map.of("do", "verify", "name", name), "Marked " + name + " verified.");
     }
 }
 

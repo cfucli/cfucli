@@ -17,6 +17,7 @@ public final class NodeService implements AutoCloseable {
     final PresenceBeat presenceBeat;
     final DirectoryLink directory;
     final DirectoryVerbs dirVerbs;
+    final RequestFlow requests = new RequestFlow(this);
     final NodeVault vault = new NodeVault();
     final NodeContacts contacts = new NodeContacts(vault);
     final NodeApprovals approvals = new NodeApprovals(vault);
@@ -474,6 +475,7 @@ public final class NodeService implements AutoCloseable {
      *  side. Blocks until the far end answers or the wait runs out; a "no answer" is not the same
      *  as a decline, and says so. */
     JsonNode request(JsonNode a) {
+        if (a.hasNonNull("ticket")) return requests.resume(a);
         var target = Wire.str(a, "identity", "");
         if (target.isBlank()) throw new IllegalArgumentException("request needs --identity <name> - see 'online'");
         var me = requireIdentity();
@@ -490,10 +492,7 @@ public final class NodeService implements AutoCloseable {
             throw new IllegalStateException(FirstContact.olderPeer(target));
         if (card == null) throw new IllegalStateException(target + " declined"
                 + (reply.get("reason") != null && !reply.get("reason").isBlank() ? ": " + reply.get("reason") : ""));
-        var knocked = FirstContact.visit(relay(), v.machineKey(), node, requestId, target, card, ContactPins.of(v), FirstContact.KNOCK_WAIT);
-        var shown = FirstContact.moveShown(knocked, Wire.obj());
-        var joined = join(knocked);
-        return joined instanceof com.fasterxml.jackson.databind.node.ObjectNode o ? o.setAll(shown) : joined;
+        return requests.afterCard(requestId, target, card, a);
     }
 
     /** Live, on demand - not cached, so there is nothing here that can go stale between one call
@@ -515,6 +514,7 @@ public final class NodeService implements AutoCloseable {
      *  machine) and hands the fresh session id and password back to them over the relay, so
      *  neither side ever has to read either one aloud. */
     JsonNode approve(JsonNode a) {
+        if (a.hasNonNull("ticket")) return requests.resume(a);
         var found = findPending(a);
         var who = found.requesterIdentity();
         var v = vault.require();
@@ -524,10 +524,7 @@ public final class NodeService implements AutoCloseable {
         // to a cfucli 0.8.6 requester this reads as a refusal that says to update; nothing is sealed to its reply key,
         // which anyone holding the Upstash credentials could have put there (audit H5)
         Presence.replyCard(t, who, found.requestId(), FirstContact.UPDATE, me.publicKeyText());
-        var hostArgs = DirectoryVerbs.hostArgs(a);
-        var hosted = FirstContact.host(t, me, cursor, found.requestId(), who, ContactPins.of(v), FirstContact.KNOCK_WAIT,
-                () -> startHost(hostArgs, consent, null, true));
-        return FirstContact.moveShown(hosted, Wire.obj().put("approved", true).put("requesterIdentity", who)).set("session", hosted);
+        return requests.afterCardSent(t, me, cursor, found.requestId(), who, a, ContactPins.of(v));
     }
 
     JsonNode decline(JsonNode a) {

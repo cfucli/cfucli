@@ -16,6 +16,11 @@ public interface Approver {
         return Grant.DENY;
     }
 
+    /** {@code unverified}: pinned on a first meeting and never compared (audit N3); this visit only is offered. */
+    default Grant knock(String contact, String detail, boolean unverified) {
+        return knock(contact, detail);
+    }
+
     /** The far side of a session asks to record this screen (audit M5). */
     default RecordConsent record(String who, String detail) {
         return RecordConsent.NOBODY;

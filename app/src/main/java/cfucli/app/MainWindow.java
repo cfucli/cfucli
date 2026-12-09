@@ -879,8 +879,13 @@ public final class MainWindow {
                 var label = who == null ? null : text(who, "label");
                 var person = who == null ? null : text(who, "name");
                 var detail = (label == null ? "" : label + " · ") + state + (sub.isBlank() ? "" : " · " + sub);
+                // pinned on a first meeting by email or name and never compared (audit N3): said on the card, with its key
+                var verified = c.path("verified").asBoolean(true);
+                var fp = Objects.toString(text(c, "fingerprint"), "");
+                if (!verified) detail = "NOT VERIFIED · key " + fp + " · " + detail;
                 people.add(card(person != null && !person.equalsIgnoreCase(name) ? name + " (" + person + ")" : name, detail, dot,
-                        who == null ? null : text(who, "picture"), () -> connect(name), () -> removeContact(name)));
+                        who == null ? null : text(who, "picture"), () -> connect(name), () -> removeContact(name),
+                        verified ? null : () -> verifyContact(name, fp)));
             }
         }
         for (var o : online.values()) {
@@ -903,7 +908,7 @@ public final class MainWindow {
             box.getChildren().add(note("No contacts yet. Add one with its key (F3)."));
         cards.getChildren().addAll(people);
         box.getChildren().add(sub((people.size() == 1 ? "1 person or machine" : people.size() + " people and machines")
-                + " · double-click or Enter to connect, Delete to remove"));
+                + " · double-click or Enter to connect, Delete to remove, V to mark a new contact verified"));
         box.getChildren().add(scroll(cards));
         box.getChildren().add(row(10,
                 button(FKey.ADD_PERSON.on("Add person"), false, () -> addContact()),
@@ -922,7 +927,24 @@ public final class MainWindow {
     }
 
     Node card(String name, String detail, String dot, String picture, Runnable open, Runnable remove) {
-        var box = new HBox(12, avatar(name, picture), new VBox(bold(name), row(6, dot(dot), sub(detail))));
+        return card(name, detail, dot, picture, open, remove, null);
+    }
+
+    /** {@code verify}: the contact is not verified (audit N3); the card says so in red, and V or a click on "Verify…" marks
+     *  it after the keys were compared on a call. */
+    Node card(String name, String detail, String dot, String picture, Runnable open, Runnable remove, Runnable verify) {
+        var text = new VBox(bold(name), row(6, dot(dot), sub(detail)));
+        if (verify != null) {
+            var mark = new Label("not verified: compare keys, then Verify… (V)");
+            mark.getStyleClass().add("rec");
+            mark.setCursor(javafx.scene.Cursor.HAND);
+            mark.setOnMouseClicked(e -> {
+                e.consume();
+                verify.run();
+            });
+            text.getChildren().add(mark);
+        }
+        var box = new HBox(12, avatar(name, picture), text);
         if (remove != null) {
             var x = new Label("✕");
             x.getStyleClass().add("tabx");
@@ -945,12 +967,27 @@ public final class MainWindow {
             box.setOnKeyPressed(e -> {
                 if (e.getCode() == KeyCode.ENTER) open.run();
                 else if (e.getCode() == KeyCode.DELETE && remove != null) remove.run();
+                else if (e.getCode() == KeyCode.V && !e.isShortcutDown() && !e.isAltDown() && verify != null) verify.run();
             });
         }
         box.focusedProperty().addListener((o, was, is) -> {
             if (is) box.getStyleClass().add("sel"); else box.getStyleClass().remove("sel");
         });
         return box;
+    }
+
+    /** Marks a contact pinned on a first meeting as verified, once its key was compared on a call (audit N3): the
+     *  passphrase, as pinning a key does. */
+    void verifyContact(String who, String theirKey) {
+        var vk = snap.vault();
+        var mine = vk == null ? "" : Objects.toString(text(vk, "fingerprint"), "");
+        askPassphrase("Verify " + who, who + " was pinned on a first meeting by email or name; whoever ran the relay could have put its"
+                + " own key there. On a call, read the key of this machine to them and have them read theirs. Their machine: " + theirKey
+                + ". This machine: " + mine + ". Mark verified only if both match; otherwise remove them. This asks your passphrase.", p ->
+                act("Marking " + who + " verified", () -> {
+                    new NodeClient(node()).asWindow().call("contact", Map.of("do", "verify", "name", who, "passphrase", p), CALL);
+                    return who + " is verified: leases and approvals can now be given to them";
+                }));
     }
 
     /** Forgets a contact and its key: the passphrase again, as adding one does. Its approvals are taken back with it. */

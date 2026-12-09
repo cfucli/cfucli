@@ -59,8 +59,13 @@ final class RemoteApprover implements Approver {
     }
 
     @Override public Grant knock(String contact, String detail) {
+        return knock(contact, detail, false);
+    }
+
+    /** An older window does not read {@code unverified}; the node keeps nothing beyond this visit for such a contact anyway. */
+    @Override public Grant knock(String contact, String detail, boolean unverified) {
         var id = ids.incrementAndGet();
-        return ask(id, ApprovalWire.knock(id, contact, detail)).map(ApprovalWire::grant).orElse(Grant.DENY);
+        return ask(id, ApprovalWire.knock(id, contact, detail).put("unverified", unverified)).map(ApprovalWire::grant).orElse(Grant.DENY);
     }
 
     /** A window that is gone, or older than this question, could not ask anybody. */

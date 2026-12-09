@@ -40,6 +40,7 @@ final class DirectoryVerbs {
      *  a sealed knock on that key ({@link FirstContact}). An answer that carries a password comes from cfucli 0.8.6 and
      *  is not used. */
     JsonNode request(JsonNode a) {
+        if (a.hasNonNull("ticket")) return svc.requests.resume(a);
         var to = Wire.str(a, "identity", "").trim();
         if (to.isBlank()) throw new IllegalArgumentException("request needs the email of the person to ask - see 'online'");
         var wait = Duration.ofMillis(Wire.l(a, "waitMs", Duration.ofSeconds(60).toMillis()));
@@ -51,10 +52,7 @@ final class DirectoryVerbs {
         if (reply.path("accepted").asBoolean() || reply.hasNonNull("password")) throw new IllegalStateException(FirstContact.olderPeer(to));
         var card = FirstContact.card(reply.path("reason").asText(null));
         if (card.isEmpty()) throw new IllegalStateException(to + " declined" + (reply.hasNonNull("reason") ? ": " + reply.path("reason").asText() : ""));
-        var knocked = FirstContact.visit(svc.relay(), v.machineKey(), svc.node, requestId, to, card.get(), ContactPins.of(v), FirstContact.KNOCK_WAIT);
-        var shown = FirstContact.moveShown(knocked, Wire.obj());
-        var joined = svc.join(knocked);
-        return joined instanceof ObjectNode o ? o.setAll(shown) : joined;
+        return svc.requests.afterCard(requestId, to, card.get(), a);
     }
 
     JsonNode requests() {
@@ -72,6 +70,7 @@ final class DirectoryVerbs {
      *  that knock carries it (audit H5). Another of this person's machines answering first makes the directory refuse
      *  this answer, and nothing was started. */
     JsonNode approve(JsonNode a) {
+        if (a.hasNonNull("ticket")) return svc.requests.resume(a);
         var from = pendingFrom(a);
         var requestId = Wire.str(a, "requestId", "");
         var v = svc.vault.require();
@@ -79,10 +78,7 @@ final class DirectoryVerbs {
         var t = svc.relay();
         var cursor = t.lastId(Knock.knocks(Knock.mailbox(me.publicKeyText())));
         link.directory().call("answer", Wire.obj().put("requestId", requestId).put("accept", false).put("reason", FirstContact.cardReason(me)));
-        var hostArgs = hostArgs(a);
-        var hosted = FirstContact.host(t, me, cursor, requestId, from, ContactPins.of(v), FirstContact.KNOCK_WAIT,
-                () -> svc.startHost(hostArgs, svc.consent, null, true));
-        return FirstContact.moveShown(hosted, Wire.obj().put("approved", true).put("requesterIdentity", from)).set("session", hosted);
+        return svc.requests.afterCardSent(t, me, cursor, requestId, from, a, ContactPins.of(v));
     }
 
     static ObjectNode hostArgs(JsonNode a) {
