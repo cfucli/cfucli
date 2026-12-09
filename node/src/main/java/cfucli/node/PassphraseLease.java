@@ -27,7 +27,7 @@ final class PassphraseLease {
             engine.grant(null, chain.get(agent), AGENT_MINUTES, scope);
             return;
         }
-        var hop = AnchorSuggestion.suggest(chain, tree);
+        var hop = AnchorSuggestion.suggest(chain, tree, scope, rules);
         if (hop < 1 || chain.get(hop).startInstant().isEmpty() || !mine(chain.get(hop))) return;
         var n = chain.get(hop);
         var cap = DurationCaps.compute(CategoryClassifier.classify(n, hop, chain.size(), tree), Hops.effective(chain, hop),
