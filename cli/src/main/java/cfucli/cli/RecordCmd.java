@@ -50,6 +50,18 @@ public final class RecordCmd implements Callable<Integer> {
             Out.err("cfucli: record start, stop, caption or status - not " + action);
             return Exits.USAGE;
         }
+        var r = opts.client().call("record", args(), Duration.ofSeconds(150));
+        if (opts.json) {
+            Out.json(r);
+            return failed(r) ? Exits.REFUSED : Exits.OK;
+        }
+        if (r.has("here")) say("This machine", r.path("here"));
+        if (r.has("far")) say("The far side", r.path("far"));
+        return failed(r) ? Exits.REFUSED : Exits.OK;
+    }
+
+    /** What the node's record verb is asked. */
+    Map<String, Object> args() {
         var args = new LinkedHashMap<String, Object>(Map.of("action", action, "side", both ? "both" : far ? "far" : "here"));
         put(args, "title", title);
         put(args, "caption", action.equals("caption") ? Objects.toString(text, "") : caption);
@@ -58,14 +70,7 @@ public final class RecordCmd implements Callable<Integer> {
         if (fps != null) args.put("fps", fps);
         if (maxMinutes != null) args.put("maxMinutes", maxMinutes);
         if (wholeSession) args.put("wholeSession", true);
-        var r = opts.client().call("record", args, Duration.ofSeconds(150));
-        if (opts.json) {
-            Out.json(r);
-            return failed(r) ? Exits.REFUSED : Exits.OK;
-        }
-        if (r.has("here")) say("This machine", r.path("here"));
-        if (r.has("far")) say("The far side", r.path("far"));
-        return failed(r) ? Exits.REFUSED : Exits.OK;
+        return args;
     }
 
     /** A typed \n in a title or caption starts a new line, which no shell makes easy to type otherwise. */
