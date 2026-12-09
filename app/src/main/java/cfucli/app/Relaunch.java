@@ -22,7 +22,7 @@ public final class Relaunch {
         }
     }
 
-    public static void spawn(String... args) {
+    public static Process spawn(String... args) {
         var command = new ArrayList<String>();
         var exe = selfExe();
         if (exe != null) {
@@ -40,7 +40,7 @@ public final class Relaunch {
         }
         command.addAll(List.of(args));
         try {
-            new ProcessBuilder(command).inheritIO().start();
+            return new ProcessBuilder(command).inheritIO().start();
         } catch (IOException e) {
             throw new UncheckedIOException("cannot start another cfucli window", e);
         }

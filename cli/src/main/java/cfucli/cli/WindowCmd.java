@@ -6,7 +6,7 @@ import picocli.CommandLine.*;
 /** The window, as a verb. {@code cfucli} with no arguments is the same as {@code cfucli window}:
  *  the launcher, which is what a double-click or the desktop shortcut opens. The flags pick a role
  *  directly, for the tray, for scripts and for the cli itself when it starts a console. */
-@Command(name = "window", description = "Open the window: the launcher, or straight into a role with --host, --join or --tray.")
+@Command(name = "window", description = "Open the window: the launcher, or straight into a role with --host, --join, --connect or --tray.")
 public final class WindowCmd implements Callable<Integer> {
 
     @ArgGroup(exclusive = true)
@@ -22,6 +22,9 @@ public final class WindowCmd implements Callable<Integer> {
         @Option(names = "--tray", description = "the tray icon, which manages whatever runs on this machine")
         boolean tray;
     }
+
+    @Option(names = "--connect", paramLabel = "<contact>", description = "knock on a contact by name, without a code, and open the session when they let you in")
+    String connect;
 
     @Parameters(index = "0", arity = "0..1", description = "with --join: the session id")
     String sessionId;
@@ -64,6 +67,7 @@ public final class WindowCmd implements Callable<Integer> {
             a.add("--join");
             if (sessionId != null) a.add(sessionId);
         }
+        if (connect != null) a.addAll(List.of("--connect", connect));
         if (password != null) a.addAll(List.of("--password", password));
         if (node != null) a.addAll(List.of("--node", node));
         if (shell != null) a.addAll(List.of("--shell", shell));

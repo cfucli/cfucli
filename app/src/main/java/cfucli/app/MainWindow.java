@@ -1259,8 +1259,17 @@ public final class MainWindow {
         try {
             var all = new ArrayList<>(List.of(args));
             all.addAll(List.of("--node", NodeHost.freeName(AppArgs.DEFAULT_NODE)));
-            Relaunch.spawn(all.toArray(String[]::new));
+            var started = Relaunch.spawn(all.toArray(String[]::new));
             message.setText("starting a new window");
+            // a window that dies at once (a command the exe did not understand) must not vanish without a word
+            Thread.ofVirtual().start(() -> {
+                try {
+                    if (started.waitFor(8, java.util.concurrent.TimeUnit.SECONDS) && started.exitValue() != 0)
+                        Platform.runLater(() -> message.setText("the new window did not start (exit " + started.exitValue() + ")"));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
         } catch (RuntimeException e) {
             message.setText(Dialogs.reason(e));
         }
