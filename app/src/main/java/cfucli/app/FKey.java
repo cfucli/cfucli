@@ -8,7 +8,7 @@ import javafx.scene.input.KeyCode;
  *  launcher. A session action has the same key in the main window's connection tab and in a session window. No
  *  combinations. F11 is the one key a terminal never passes on: it hands the function keys to the shell and takes them
  *  back. What has no key here is a button only (Exit cfucli, view only, copy id, font size, clear the view, extend a
- *  lease, the launcher's relay setup and main window).
+ *  lease, sign in and out, the launcher's relay setup and main window).
  *  <p>
  *  Dialogs and questions (an approval, a contact at the door, the passphrase screens, relay setup) are a layer of their
  *  own: while one is up its answers wear their own keys on its buttons, F2 is always yes and Esc always no. */
@@ -20,7 +20,7 @@ enum FKey {
     COPY_INVITE(KeyCode.F4, "copy invite"),
     UPDATE(KeyCode.F5, "check for updates"),
     MATCH_HOST(KeyCode.F6, "match host size"),
-    SIGN_IN(KeyCode.F7, "sign in"),
+    RECORD(KeyCode.F7, "record this screen"),
     END(KeyCode.F8, "end session"),
     SHARE(KeyCode.F9, "share this machine"),
     CONNECT(KeyCode.F10, "connect by id"),

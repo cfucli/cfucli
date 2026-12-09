@@ -266,6 +266,11 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
         return lastRefusal.get();
     }
 
+    /** The host's refusal if one arrived at or after {@code millis} (epoch), else null. */
+    public String refusalSince(long millis) {
+        return lastRefusalAt.get() >= millis ? lastRefusal.get() : null;
+    }
+
     public void resize(int columns, int rows) {
         var n = Wire.obj();
         n.put("columns", columns);

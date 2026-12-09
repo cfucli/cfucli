@@ -26,4 +26,8 @@ public final class NodeCard extends NodeCard_A {
     /** A viewer whose host path has gone quiet: false, and for how many seconds nothing was heard. */
     Boolean pathAnswering;
     Long quietSeconds;
+    /** This node is recording this machine's screen (PRP 001A). */
+    Boolean recording;
+    /** A viewer: the host records its own screen, to this file there. */
+    String farRecording;
 }

@@ -111,6 +111,9 @@ VERBS
   Looking
     screen                                                 the screen as rendered, right now
     screenshot [out.png]                                   a picture of the far machine's desktop, saved here (to look at a program on it)
+    record start|stop|caption|status [--far|--both]        record the screen to an MP4 (Videos/cfucli; Movies/cfucli on a Mac)
+      --title T  --caption C  --fps N  --folder D           --far: the other side's screen, on the terms of exec, while its window shows it
+      --whole-session  --encoder E  --max-minutes N         record caption "text" changes the words along the bottom
     status [--show-password]                                what this node is doing, and whether the far end answers
     summary [--session id]                                 one page: counts, bytes per stream, failed jobs
     tail [-n N] [-f] [--for S] [--streams ...] [--raw]     the last of what it printed, optionally following

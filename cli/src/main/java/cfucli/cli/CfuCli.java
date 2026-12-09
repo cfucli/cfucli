@@ -15,7 +15,7 @@ import picocli.CommandLine.Option;
 @Command(name = "cfucli", versionProvider = CfuCli.Version.class,
         description = "One real shell, watched by a human, driven from here - on this machine or across the internet.",
         subcommands = {ConsoleCmd.class, HostCmd.class, JoinCmd.class, LocalCmd.class, StatusCmd.class, SessionsCmd.class,
-                ExecCmd.class, WaitCmd.class, CancelCmd.class, SendKeysCmd.class, ScreenCmd.class, ScreenshotCmd.class,
+                ExecCmd.class, WaitCmd.class, CancelCmd.class, SendKeysCmd.class, ScreenCmd.class, ScreenshotCmd.class, RecordCmd.class,
                 PutCmd.class, GetCmd.class, RunScriptCmd.class,
                 TailCmd.class, EventsCmd.class, GrepCmd.class, JobsCmd.class, JobCmd.class, SummaryCmd.class,
                 EndCmd.class, LockCmd.class, ViewOnlyCmd.class,

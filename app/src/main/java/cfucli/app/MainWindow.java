@@ -58,6 +58,7 @@ public final class MainWindow {
     Runnable refreshAfter = this::refresh;
     /** One short reminder while any lease is past 90% of its time. */
     final Label leaseNote = new Label("");
+    final Label rec = RecordControl.indicator();
     HBox statusBar;
 
     /** "home", "set", "appr" or a node name. */
@@ -118,7 +119,7 @@ public final class MainWindow {
         String key() {
             var cards = nodes.stream().map(n -> String.join("|", n.node(), String.valueOf(n.role()), String.valueOf(n.sessionId()),
                     String.valueOf(n.connected()), String.valueOf(n.locked()), String.valueOf(n.viewOnly()),
-                    String.valueOf(n.transport()), String.valueOf(n.detail()))).toList();
+                    String.valueOf(n.transport()), String.valueOf(n.detail()), String.valueOf(n.recording()), String.valueOf(n.farRecording()))).toList();
             // not the whole status: it carries counters that change every call and would redraw the window for nothing
             var st = status == null ? "" : text(status, "signedInAs") + "|" + text(status, "picture") + "|" + status.path("directoryConnected").asBoolean(false);
             return cards + "#" + queryNode + "#" + st + "#" + usage + "#" + contacts + "#" + contactsError
@@ -191,7 +192,7 @@ public final class MainWindow {
         keys.setMinWidth(0);
         keys.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(keys, Priority.ALWAYS);
-        bar.getChildren().addAll(keys, message, leaseNote, usage, version, check);
+        bar.getChildren().addAll(keys, rec, message, leaseNote, usage, version, check);
         bar.widthProperty().addListener((o, was, is) -> fitKeys());
         message.widthProperty().addListener((o, was, is) -> fitKeys());
         usage.widthProperty().addListener((o, was, is) -> fitKeys());
@@ -328,9 +329,9 @@ public final class MainWindow {
                 if (!"home".equals(outer)) return false;
                 addContact();
             }
-            case SIGN_IN -> {
-                if (!"set".equals(outer)) return false;
-                if (snap.signedInAs() == null) signIn(); else signOut();
+            case RECORD -> {
+                if (!isConn()) return false;
+                RecordControl.toggle(snap.node(outer).orElse(null), message::setText, this::refresh);
             }
             case MATCH_HOST -> {
                 if (!ownTerminalShowing()) return false;
@@ -413,7 +414,7 @@ public final class MainWindow {
                 Platform.runLater(() -> {
                     // Re-drawing rebuilds the view, which would reset scrolling and focus every few
                     // seconds; so only when something actually changed.
-                    if (s.key().equals(snap.key()) && !snap.nodes().isEmpty()) return;
+                    if (s.key().equals(snap.key()) && !snap.nodes().isEmpty() && !RecordControl.changed(s.nodes())) return;
                     snap = s;
                     if (isConn() && s.node(outer).isEmpty() && !s.nodes().isEmpty()) outer = "home";
                     render();
@@ -529,18 +530,21 @@ public final class MainWindow {
 
     void renderRail() {
         rail.getChildren().clear();
+        RecordControl.show(rec, snap.nodes());
         var me = new HBox(10);
         me.getStyleClass().add("me");
         me.setAlignment(Pos.CENTER_LEFT);
         var who = snap.signedInAs();
-        if (who != null) {
+        if (who != null && RecordControl.hidingAccount()) {
+            me.getChildren().addAll(avatarLetter("●", "#f85149"), new VBox(new Label("Signed in"), small("the account is hidden while the screen is recorded")));
+        } else if (who != null) {
             var connected = snap.status() != null && snap.status().path("directoryConnected").asBoolean(false);
             me.getChildren().addAll(avatar(who, text(snap.status(), "picture")),
                     new VBox(new Label(who), row(5, dot(connected ? "on" : "away"), small(connected ? "default Cloudflare relay" : "relay not reached yet"))));
         } else {
             var off = new Label("Not signed in");
             off.getStyleClass().add("warn");
-            var how = new Label(snap.queryNode() == null ? "no node running" : "Settings, F7 signs in");
+            var how = new Label(snap.queryNode() == null ? "no node running" : "Settings, Account signs in");
             how.getStyleClass().add("small");
             me.getChildren().addAll(avatarLetter("?", "#555555"), new VBox(off, how));
         }
@@ -606,13 +610,12 @@ public final class MainWindow {
         var pairs = switch (outer) {
             case "home" -> List.of("Enter", "connect", FKey.ADD_PERSON.key(), FKey.ADD_PERSON.does, FKey.SHARE.key(), FKey.SHARE.does,
                     FKey.CONNECT.key(), FKey.CONNECT.does, "PgDn", "next tab");
-            case "set" -> List.of("Up/Down", "pages", FKey.SIGN_IN.key(), snap.signedInAs() == null ? "sign in" : "sign out",
-                    FKey.UPDATE.key(), FKey.UPDATE.does, "PgDn", "next tab");
+            case "set" -> List.of("Up/Down", "pages", FKey.UPDATE.key(), FKey.UPDATE.does, "PgDn", "next tab");
             case "appr" -> List.of("PgDn", "next tab", "PgUp", "previous tab");
             default -> ownTerminalShowing()
-                    ? List.of(FKey.MATCH_HOST.key(), FKey.MATCH_HOST.does, FKey.END.key(), FKey.END.does,
+                    ? List.of(FKey.MATCH_HOST.key(), FKey.MATCH_HOST.does, FKey.RECORD.key(), FKey.RECORD.does, FKey.END.key(), FKey.END.does,
                             FKey.SHELL_KEYS.key(), shellKeys ? "take the keys back from the shell" : FKey.SHELL_KEYS.does, "PgDn", "next tab")
-                    : List.of("Up/Down", "inner tabs", FKey.END.key(), FKey.END.does, "PgDn", "next tab");
+                    : List.of("Up/Down", "inner tabs", FKey.RECORD.key(), FKey.RECORD.does, FKey.END.key(), FKey.END.does, "PgDn", "next tab");
         };
         for (var i = 0; i + 1 < pairs.size(); i += 2) {
             var k = new Label(pairs.get(i));
@@ -1127,9 +1130,9 @@ public final class MainWindow {
         var form = form();
         var who = snap.signedInAs();
         form.addRow(0, dim("Signed in as"), who == null
-                ? row(10, warn("not signed in"), button(FKey.SIGN_IN.on("Sign in with Google"), true, this::signIn))
+                ? row(10, warn("not signed in"), button("Sign in with Google", true, this::signIn))
                 : row(10, avatar(who, text(snap.status(), "picture")), new Label(who), button("Switch user", false, this::switchUser),
-                        button(FKey.SIGN_IN.on("Sign out"), false, this::signOut)));
+                        button("Sign out", false, this::signOut)));
         form.addRow(1, dim("My picture"), row(10, avatar(who == null ? "?" : who, text(snap.status(), "picture")),
                 sub("from your Google account, at sign-in"), who == null ? new Label("") : button("Refresh picture", false, this::switchUser)));
         form.addRow(2, dim("Passphrase"), row(10, button("Change passphrase…", false, this::changePassphrase),
@@ -1374,7 +1377,7 @@ public final class MainWindow {
     Node connHeader(NodeCard c) {
         var who = c == null ? outer : connTitle(c);
         var detail = c == null ? "" : Objects.toString(c.detail(), "");
-        var head = new HBox(12, avatar(who), new VBox(h1(who), sub(detail)), grow(new Region()),
+        var head = new HBox(12, avatar(who), new VBox(h1(who), sub(detail)), grow(new Region()), RecordControl.buttons(c, message::setText, this::refresh),
                 button("Open its window", false, this::showSessionWindow), button(FKey.END.on("End session"), false, this::endSession).also("d"));
         head.setAlignment(Pos.CENTER_LEFT);
         var silent = silentLine(c);

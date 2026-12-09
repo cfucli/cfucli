@@ -3,6 +3,8 @@ package cfucli.node;
 import module java.base;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import cfucli.record.*;
 import cfucli.relay.*;
 
@@ -362,6 +364,8 @@ public final class HostSession implements AutoCloseable, FileEnd {
         // So a viewer can plan a large transfer without staging a file first and finding out
         // afterwards that this end cannot read it.
         n.put("sharedExchange", FileStage.available(settings));
+        var video = videoState;
+        if (video != null) n.setAll(video.get());
         send(FrameType.STATE, Wire.line(n).getBytes(StandardCharsets.UTF_8));
     }
 
@@ -517,8 +521,26 @@ public final class HostSession implements AutoCloseable, FileEnd {
             case FILE_OFFER, FILE_CHUNK, FILE_DONE, FILE_REQUEST -> files.onFrame(f);
             case PING -> send(FrameType.PONG, new byte[0]);
             case BYE -> onBye();
+            case CONTROL -> onControl(f);
             default -> recorder.control("ignored frame " + f.type());
         }
+    }
+
+    /** A viewer's request as JSON: so far only {"video": ...}, recording this screen (PRP 001A). Anything else, or an
+     *  older viewer's text, is ignored as before. */
+    void onControl(Frame f) {
+        var v = videoRequests;
+        var n = f.asText().startsWith("{") ? ExecWire.read(f.payload()) : null;
+        if (n != null && n.has("video") && v != null) v.accept(this, n);
+        else recorder.control("ignored frame " + f.type());
+    }
+
+    volatile BiConsumer<HostSession, JsonNode> videoRequests;
+    volatile Supplier<ObjectNode> videoState;
+
+    public void onVideoRequest(BiConsumer<HostSession, JsonNode> handler, Supplier<ObjectNode> state) {
+        videoRequests = handler;
+        videoState = state;
     }
 
     void onBye() {

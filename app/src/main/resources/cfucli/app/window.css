@@ -52,6 +52,8 @@
 .btn { -fx-background-color: #30363e; -fx-border-color: #444b55; -fx-border-radius: 5; -fx-background-radius: 5; -fx-text-fill: -c-fg; -fx-font-size: 13px; -fx-padding: 5 12 5 12; }
 .btn.p { -fx-background-color: #1f6feb; -fx-border-color: #1f6feb; -fx-text-fill: white; }
 .btn.d { -fx-border-color: #8b3a3a; -fx-text-fill: #ff9d97; }
+.btn.rec { -fx-border-color: -c-bad; -fx-text-fill: #ff9d97; -fx-font-weight: bold; }
+.window .label.rec, .label.rec { -fx-text-fill: -c-bad; -fx-font-weight: bold; }
 
 /* cards */
 .pc { -fx-background-color: #262b32; -fx-border-color: -c-line; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 14; -fx-spacing: 12; -fx-alignment: center-left; }

@@ -51,7 +51,7 @@ Installed as above, the command is `cfucli`, so the examples below are what you 
 
 The window, for a person: `cfucli` with nothing after it (the desktop shortcut does exactly that), or `cfucli window` with `--host`, `--join <id> -p <password>` or `--tray` to go straight into a role.
 
-The keys are the same in every cfucli window, and none needs a combination: F1 details of a session, F2 lock the other side out (when sharing), F3 add a person, F4 copy the invite, F5 check for updates (or install), F6 match the host's size, F7 sign in or out, F8 end or leave the session, F9 share this machine, F10 connect by session id, F11 give the function keys to the far shell and take them back (in every terminal, the one key never passed on), F12 the activity log; PgDn and PgUp move between tabs, Esc closes or hides. In an approval or any other question, F2 is yes and Esc no. Exit cfucli is the button at the foot of the tabs and the tray menu.
+The keys are the same in every cfucli window, and none needs a combination: F1 details of a session, F2 lock the other side out (when sharing), F3 add a person, F4 copy the invite, F5 check for updates (or install), F6 match the host's size, F7 record this screen (in a connection), F8 end or leave the session, F9 share this machine, F10 connect by session id, F11 give the function keys to the far shell and take them back (in every terminal, the one key never passed on), F12 the activity log; PgDn and PgUp move between tabs, Esc closes or hides. In an approval or any other question, F2 is yes and Esc no. Exit cfucli is the button at the foot of the tabs and the tray menu; signing in and out are buttons in Settings, Account.
 
 Installing from a browser download instead: download `cfucli.exe` from the latest release and double-click it. The window says it is not installed, and F5 does what `cfucli install` does. Windows may warn about an unsigned download first ("More info", then "Run anyway").
 
@@ -100,6 +100,12 @@ cfucli request asha@example.org  asks; on their side: cfucli requests, cfucli ap
 ## Moving files
 
 `put` and `get` pick a route and say which they took and why the others were not used. Two ends on one machine share a filesystem, so nothing is transferred. When the session itself runs on a direct path between the machines (see below), files go over it. Otherwise, in order: [magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) (both ends talk directly when they can; the code is passed over the session, so nobody reads one out), then a folder both machines already have mounted (`largeFileExchangeDir` in settings on both ends, for example a synced Google Drive folder; only the relative path crosses the wire and arrival is decided by SHA-256), and last the relay, only for small files: 5 MB by default, `relayFileCapMb` in settings up to 20. `--via wormhole|shared|relay|auto` forces a route. Nothing is overwritten without `--force`.
+
+## Recording the screen
+
+`cfucli record start` records this machine's screen to an MP4 in `Videos/cfucli` (`Movies/cfucli` on a Mac), named by the UTC time it started; `cfucli record stop` finishes the file and says where it is. In a session, `--far` asks the other side to record its own screen and `--both` records both, one file on each machine; `cfucli connect <name> --record` (and `join --record`) records both for the whole session. The other side agrees on the same terms as running a command there: not while it has locked the session or made it view only, and only when a cfucli window there can show that it is being recorded. In the window, F7 in a connection starts and stops a recording; every cfucli window shows a red REC while anything records the screen and keeps the account out of sight meanwhile. `--title` puts a title card over the first seconds and `record caption "..."` a line of words along the bottom, for tutorials.
+
+Windows encodes with Media Foundation and macOS with AVFoundation, both H.264 that plays in any player or browser; without them cfucli uses an ffmpeg on the PATH, or writes MJPEG in AVI. Nothing extra ships with cfucli. On a Mac, the program that starts cfucli needs the Screen Recording permission.
 
 ## How the two machines meet
 
