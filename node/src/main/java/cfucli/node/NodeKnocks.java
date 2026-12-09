@@ -129,6 +129,8 @@ final class NodeKnocks implements AutoCloseable {
     }
 
     void answer(RelayTransport t, String box, Vault v, Knock.Opened k) {
+        // a knock that follows a connect request: the approve call waiting for it answers, in whichever node it runs
+        if (k.payload().has(FirstContact.REQUEST)) return;
         var reply = LocalWire.obj();
         try {
             var contact = Contacts.byKey(v.data(), k.from()).orElse(null);

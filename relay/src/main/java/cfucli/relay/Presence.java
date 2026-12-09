@@ -73,6 +73,39 @@ public final class Presence {
         return requestId;
     }
 
+    /** A request that asks for no session at all: the answer is the approver's machine key ({@link #replyCard}), and the
+     *  session follows from a knock between the two machines (audit H5). No reply key is published, so a cfucli that
+     *  would seal a password to it (0.8.6) declines with {@link #OLDER} instead of starting a session. */
+    public static String sendRequest(RelayTransport t, String targetIdentity, String fromIdentity, String fromNode) {
+        requireIdentity(targetIdentity);
+        requireIdentity(fromIdentity);
+        var requestId = newId();
+        t.putMeta(Channels.request(targetIdentity), Map.of(fromIdentity, requestId + "|" + fromNode + "|"
+                + Instant.now().toEpochMilli()), REQUEST_TTL);
+        return requestId;
+    }
+
+    /** The approver's answer that carries no session: "declined" with words an older cfucli shows as they are, and the
+     *  machine key a newer one knocks on. */
+    public static void replyCard(RelayTransport t, String requesterIdentity, String requestId, String reason, String card) {
+        t.putMeta(Channels.reply(requesterIdentity, requestId), Map.of("accepted", "0", "reason", reason, "card", card), REPLY_TTL);
+    }
+
+    /** The answer's fields as written, once there are any (and then taken off the relay); null when nobody answered in time. */
+    public static Map<String, String> awaitFields(RelayTransport t, String requesterIdentity, String requestId, Duration timeout) {
+        var deadline = Instant.now().plus(timeout);
+        var key = Channels.reply(requesterIdentity, requestId);
+        for (;;) {
+            var meta = t.getMeta(key);
+            if (meta.get("accepted") != null) {
+                t.delete(key);
+                return meta;
+            }
+            if (!Instant.now().isBefore(deadline)) return null;
+            RestTransport.sleep(POLL);
+        }
+    }
+
     /** The key the requester asked the answer to be sealed to; empty from an older cfucli, which
      *  would read the session id and password in the clear, and so does everyone else on the relay. */
     public static Optional<String> replyKey(RelayTransport t, String requesterIdentity, String requestId) {

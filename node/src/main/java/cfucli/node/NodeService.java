@@ -472,14 +472,22 @@ public final class NodeService implements AutoCloseable {
         if (target.isBlank()) throw new IllegalArgumentException("request needs --identity <name> - see 'online'");
         var me = requireIdentity();
         var wait = Duration.ofMillis(Wire.l(a, "waitMs", Duration.ofSeconds(60).toMillis()));
-        var once = KeyExchange.newKeyPair();
-        var requestId = Presence.sendRequest(relay(), target, me, node, once.getPublic());
-        var reply = Presence.awaitReply(relay(), me, requestId, once.getPrivate(), wait);
+        var v = vault.require();
+        // No reply key is published any more: whoever holds the Upstash credentials could swap it (audit H5). The
+        // answer is their machine key, and the session comes from a sealed knock on it (FirstContact).
+        var requestId = Presence.sendRequest(relay(), target, me, node);
+        var reply = Presence.awaitFields(relay(), me, requestId, wait);
         if (reply == null) throw new IllegalStateException(target + " did not answer within " + wait.toSeconds()
                 + "s - they may be offline, or not available for requests right now");
-        if (!reply.accepted()) throw new IllegalStateException(target + " declined"
-                + (reply.reason() != null && !reply.reason().isBlank() ? ": " + reply.reason() : ""));
-        return join(Wire.obj().put("sessionId", reply.sessionId()).put("password", reply.password()));
+        var card = reply.get("card");
+        if (card == null && ("1".equals(reply.get("accepted")) || Presence.OLDER.equals(reply.get("reason"))))
+            throw new IllegalStateException(FirstContact.olderPeer(target));
+        if (card == null) throw new IllegalStateException(target + " declined"
+                + (reply.get("reason") != null && !reply.get("reason").isBlank() ? ": " + reply.get("reason") : ""));
+        var knocked = FirstContact.visit(relay(), v.machineKey(), node, requestId, target, card, ContactPins.of(v), FirstContact.KNOCK_WAIT);
+        var shown = FirstContact.moveShown(knocked, Wire.obj());
+        var joined = join(knocked);
+        return joined instanceof com.fasterxml.jackson.databind.node.ObjectNode o ? o.setAll(shown) : joined;
     }
 
     /** Live, on demand - not cached, so there is nothing here that can go stale between one call
@@ -502,20 +510,18 @@ public final class NodeService implements AutoCloseable {
      *  neither side ever has to read either one aloud. */
     JsonNode approve(JsonNode a) {
         var found = findPending(a);
-        if (Presence.replyKey(relay(), found.requesterIdentity(), found.requestId()).isEmpty()) {
-            Presence.reply(relay(), found.requesterIdentity(), found.requestId(), new Presence.Reply(false, Presence.OLDER, null, null));
-            throw new IllegalStateException("declined " + found.requesterIdentity() + ": " + Presence.OLDER);
-        }
-        var hostArgs = Wire.obj();
-        var shell = Wire.str(a, "shell", null);
-        if (shell != null) hostArgs.put("shell", shell);
-        var cwd = Wire.str(a, "cwd", null);
-        if (cwd != null) hostArgs.put("cwd", cwd);
-        var started = startHost(hostArgs);
-        Presence.reply(relay(), found.requesterIdentity(), found.requestId(),
-                new Presence.Reply(true, null, started.path("sessionId").asText(), started.path("password").asText()));
-        return Wire.obj().put("approved", true).put("requesterIdentity", found.requesterIdentity())
-                .set("session", started);
+        var who = found.requesterIdentity();
+        var v = vault.require();
+        var me = v.machineKey();
+        var t = relay();
+        var cursor = t.lastId(Knock.knocks(Knock.mailbox(me.publicKeyText())));
+        // to a cfucli 0.8.6 requester this reads as a refusal that says to update; nothing is sealed to its reply key,
+        // which anyone holding the Upstash credentials could have put there (audit H5)
+        Presence.replyCard(t, who, found.requestId(), FirstContact.UPDATE, me.publicKeyText());
+        var hostArgs = DirectoryVerbs.hostArgs(a);
+        var hosted = FirstContact.host(t, me, cursor, found.requestId(), who, ContactPins.of(v), FirstContact.KNOCK_WAIT,
+                () -> startHost(hostArgs, consent, null, true));
+        return FirstContact.moveShown(hosted, Wire.obj().put("approved", true).put("requesterIdentity", who)).set("session", hosted);
     }
 
     JsonNode decline(JsonNode a) {

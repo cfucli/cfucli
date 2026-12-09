@@ -75,14 +75,16 @@ final class RequestCmd implements Callable<Integer> {
     @Override
     public Integer call() {
         var waitMs = Duration.ofSeconds(timeoutSeconds).toMillis();
+        // their answer, then the knock on their machine key (up to 90 s more)
         var r = opts.client().call("request", Map.of("identity", identity, "waitMs", waitMs),
-                Duration.ofSeconds(timeoutSeconds + 10L));
+                Duration.ofSeconds(timeoutSeconds + 110L));
         if (opts.json) {
             Out.json(r);
             return 0;
         }
         var status = r.path("status");
         Out.line(identity + " approved. Joined " + r.path("sessionId").asText() + " - " + status.path("detail").asText());
+        FirstUse.print(r);
         if (status.hasNonNull("hostName")) {
             Out.line("Host " + status.path("hostName").asText() + " running " + status.path("shell").asText("a shell"));
         }
@@ -143,6 +145,7 @@ final class ApproveCmd implements Callable<Integer> {
             return 0;
         }
         Out.line("Approved " + r.path("requesterIdentity").asText() + " - they are joining now.");
+        FirstUse.print(r);
         Out.line("Stop sharing with:  cfucli end --node " + opts.node);
         return 0;
     }
