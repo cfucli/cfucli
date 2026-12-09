@@ -1,6 +1,8 @@
 package cfucli.video;
 
 import module java.base;
+import java.awt.Font;
+import java.awt.image.BufferedImage;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -77,6 +79,17 @@ class PixelsTest {
         var bar = Words.caption("test-b presses Esc", 640, 360);
         assertEquals(360 - bar.height(), bar.y(), "sits on the bottom edge");
         assertTrue(bar.height() > 16 && bar.height() < 120, "one line high: " + bar.height());
+    }
+
+    @Test
+    void aLongTitleWrapsRatherThanBeingCut() {
+        var fm = Words.graphics(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB)).getFontMetrics(new Font(Font.SANS_SERIF, Font.BOLD, 40));
+        var lines = Words.wrap("Scenario 3 of 11: double-click on Home; test-b's window asks; F2 lets test-a in once", fm, 600, 3);
+        assertTrue(lines.size() >= 2 && lines.size() <= 3, lines.toString());
+        assertTrue(lines.stream().allMatch(l -> fm.stringWidth(l) <= 600 && !l.endsWith("...")), lines.toString());
+        var cut = Words.wrap("word ".repeat(200), fm, 300, 2);
+        assertEquals(2, cut.size());
+        assertTrue(cut.get(1).endsWith("..."));
     }
 
     @Test

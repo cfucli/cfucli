@@ -13,28 +13,31 @@ final class Words {
 
     static final Color PANEL = new Color(16, 18, 28, 215), ACCENT = new Color(0xFF, 0x7A, 0x45), TEXT = Color.WHITE, DIM = new Color(0xC8, 0xCC, 0xD8);
 
-    /** The first line large, the rest smaller, centred on a dark panel that covers the frame. */
+    /** The first line large, the rest smaller, centred on a dark panel that covers the frame; long lines wrap. */
     static Layer title(String text, int width, int height, long untilNanos) {
-        var lines = text.strip().split("\\R");
         var img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         var g = graphics(img);
         try {
             g.setColor(PANEL);
             g.fillRect(0, 0, width, height);
-            var big = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(22, height / 14));
-            var small = new Font(Font.SANS_SERIF, Font.PLAIN, Math.max(16, height / 30));
-            var total = g.getFontMetrics(big).getHeight() + (lines.length - 1) * g.getFontMetrics(small).getHeight() * 1.25;
+            var big = g.getFontMetrics(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(22, height / 16)));
+            var small = g.getFontMetrics(new Font(Font.SANS_SERIF, Font.PLAIN, Math.max(16, height / 32)));
+            var given = text.strip().split("\\R");
+            var rows = new ArrayList<Map.Entry<String, java.awt.FontMetrics>>();
+            for (var i = 0; i < given.length; i++) {
+                var fm = i == 0 ? big : small;
+                for (var line : wrap(given[i], fm, width * 9 / 10, i == 0 ? 3 : 2)) rows.add(Map.entry(line, fm));
+            }
+            var total = rows.stream().mapToDouble(r -> r.getValue().getHeight() * 1.2).sum();
             var y = (int) ((height - total) / 2);
             g.setColor(ACCENT);
             g.fillRect(width / 2 - width / 12, y - height / 30, width / 6, Math.max(4, height / 180));
-            for (var i = 0; i < lines.length; i++) {
-                var font = i == 0 ? big : small;
-                var fm = g.getFontMetrics(font);
-                g.setFont(font);
-                g.setColor(i == 0 ? TEXT : DIM);
-                var line = fit(lines[i], fm, width * 9 / 10);
-                g.drawString(line, (width - fm.stringWidth(line)) / 2, y + fm.getAscent());
-                y += (int) (i == 0 ? fm.getHeight() * 1.15 : fm.getHeight() * 1.25);
+            for (var r : rows) {
+                var fm = r.getValue();
+                g.setFont(fm.getFont());
+                g.setColor(fm == big ? TEXT : DIM);
+                g.drawString(r.getKey(), (width - fm.stringWidth(r.getKey())) / 2, y + fm.getAscent());
+                y += (int) (fm.getHeight() * 1.2);
             }
         } finally {
             g.dispose();
@@ -42,15 +45,15 @@ final class Words {
         return new Layer(0, 0, width, height, pixels(img), untilNanos);
     }
 
-    /** One or two lines in a bar along the bottom, for as long as the caption is set. */
+    /** A bar along the bottom, for as long as the caption is set; a long line wraps onto a second. */
     static Layer caption(String text, int width, int height) {
-        var size = Math.max(16, height / 34);
-        var font = new Font(Font.SANS_SERIF, Font.BOLD, size);
+        var font = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(16, height / 34));
         var probe = graphics(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB));
         var fm = probe.getFontMetrics(font);
         probe.dispose();
-        var lines = text.strip().split("\\R");
-        var bar = (int) (fm.getHeight() * (lines.length + 0.8));
+        var lines = new ArrayList<String>();
+        for (var line : text.strip().split("\\R")) lines.addAll(wrap(line, fm, width * 19 / 20, 2));
+        var bar = (int) (fm.getHeight() * (lines.size() + 0.8));
         var img = new BufferedImage(width, bar, BufferedImage.TYPE_INT_ARGB);
         var g = graphics(img);
         try {
@@ -62,14 +65,34 @@ final class Words {
             g.setColor(TEXT);
             var y = (int) (fm.getHeight() * 0.4);
             for (var line : lines) {
-                var fitted = fit(line, fm, width * 19 / 20);
-                g.drawString(fitted, (width - fm.stringWidth(fitted)) / 2, y + fm.getAscent());
+                g.drawString(line, (width - fm.stringWidth(line)) / 2, y + fm.getAscent());
                 y += fm.getHeight();
             }
         } finally {
             g.dispose();
         }
         return new Layer(0, height - bar, width, bar, pixels(img), Long.MAX_VALUE);
+    }
+
+    /** Words onto lines no wider than {@code max}, at most {@code most} of them; what does not fit ends in "...". */
+    static List<String> wrap(String text, java.awt.FontMetrics fm, int max, int most) {
+        var lines = new ArrayList<String>();
+        var line = "";
+        for (var word : text.strip().split(" +")) {
+            var next = line.isEmpty() ? word : line + " " + word;
+            if (fm.stringWidth(next) <= max || line.isEmpty()) line = next;
+            else {
+                lines.add(line);
+                line = word;
+            }
+        }
+        lines.add(line);
+        if (lines.size() > most) {
+            var kept = new ArrayList<>(lines.subList(0, most));
+            kept.set(most - 1, fit(kept.get(most - 1) + " " + String.join(" ", lines.subList(most, lines.size())), fm, max));
+            return kept.stream().map(l -> fit(l, fm, max)).toList();
+        }
+        return lines.stream().map(l -> fit(l, fm, max)).toList();
     }
 
     static String fit(String line, java.awt.FontMetrics fm, int max) {
