@@ -920,6 +920,9 @@ public final class MainWindow {
         if (isConn() && outer.equals(host.node())) outer = "home";
         refresh();
         render();
+        var later = new PauseTransition(javafx.util.Duration.millis(1500));
+        later.setOnFinished(x -> refresh());
+        later.play();
     }
 
     boolean ownTerminalShowing() {
