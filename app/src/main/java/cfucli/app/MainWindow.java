@@ -53,6 +53,7 @@ public final class MainWindow {
     Runnable refreshAfter = this::refresh;
     /** One short reminder while any lease is past 90% of its time. */
     final Label leaseNote = new Label("");
+    final Label rec = RecordControl.indicator();
     HBox statusBar;
 
     /** "home", "set", "appr" or a node name. */
@@ -104,7 +105,7 @@ public final class MainWindow {
         String key() {
             var cards = nodes.stream().map(n -> String.join("|", n.node(), String.valueOf(n.role()), String.valueOf(n.sessionId()),
                     String.valueOf(n.connected()), String.valueOf(n.locked()), String.valueOf(n.viewOnly()),
-                    String.valueOf(n.transport()), String.valueOf(n.detail()))).toList();
+                    String.valueOf(n.transport()), String.valueOf(n.detail()), String.valueOf(n.recording()), String.valueOf(n.farRecording()))).toList();
             // not the whole status: it carries counters that change every call and would redraw the window for nothing
             var st = status == null ? "" : text(status, "signedInAs") + "|" + text(status, "picture") + "|" + status.path("directoryConnected").asBoolean(false);
             return cards + "#" + queryNode + "#" + st + "#" + usage + "#" + contacts + "#" + contactsError
@@ -168,7 +169,7 @@ public final class MainWindow {
         keys.setMinWidth(0);
         keys.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(keys, Priority.ALWAYS);
-        bar.getChildren().addAll(keys, message, leaseNote, usage, version, check);
+        bar.getChildren().addAll(keys, rec, message, leaseNote, usage, version, check);
         bar.widthProperty().addListener((o, was, is) -> fitKeys());
         message.widthProperty().addListener((o, was, is) -> fitKeys());
         usage.widthProperty().addListener((o, was, is) -> fitKeys());
@@ -256,6 +257,7 @@ public final class MainWindow {
                     e.consume();
                 } else if (isConn() && e.getCode() == KeyCode.F6) { if (ownTerminalShowing()) matchHost(); else showSessionWindow(); }
                 else if (isConn() && e.getCode() == KeyCode.F8) endSession();
+                else if (isConn() && e.getCode() == KeyCode.F7) RecordControl.toggle(snap.node(outer).orElse(null), message::setText, this::refresh);
                 else if ("home".equals(outer) && e.getCode() == KeyCode.F3) addContact();
                 else if ("appr".equals(outer) && e.getCode() == KeyCode.F4 && !nudgedLeases().isEmpty()) extend(text(nudgedLeases().get(0), "name"));
                 else if ("set".equals(outer) && e.getCode() == KeyCode.F7) { if (snap.signedInAs() == null) signIn(); else signOut(); }
@@ -314,7 +316,7 @@ public final class MainWindow {
                 Platform.runLater(() -> {
                     // Re-drawing rebuilds the view, which would reset scrolling and focus every few
                     // seconds; so only when something actually changed.
-                    if (s.key().equals(snap.key()) && !snap.nodes().isEmpty()) return;
+                    if (s.key().equals(snap.key()) && !snap.nodes().isEmpty() && !RecordControl.changed(s.nodes())) return;
                     snap = s;
                     if (isConn() && s.node(outer).isEmpty() && !s.nodes().isEmpty()) outer = "home";
                     render();
@@ -424,11 +426,14 @@ public final class MainWindow {
 
     void renderRail() {
         rail.getChildren().clear();
+        RecordControl.show(rec, snap.nodes());
         var me = new HBox(10);
         me.getStyleClass().add("me");
         me.setAlignment(Pos.CENTER_LEFT);
         var who = snap.signedInAs();
-        if (who != null) {
+        if (who != null && RecordControl.hidingAccount()) {
+            me.getChildren().addAll(avatarLetter("●", "#f85149"), new VBox(new Label("Signed in"), small("the account is hidden while the screen is recorded")));
+        } else if (who != null) {
             var connected = snap.status() != null && snap.status().path("directoryConnected").asBoolean(false);
             me.getChildren().addAll(avatar(who, text(snap.status(), "picture")),
                     new VBox(new Label(who), row(5, dot(connected ? "on" : "away"), small(connected ? "default Cloudflare relay" : "relay not reached yet"))));
@@ -502,7 +507,7 @@ public final class MainWindow {
             case "set" -> List.of("F7", snap.signedInAs() == null ? "sign in" : "sign out", "F5", "check updates", "Ctrl+Down", "next tab");
             case "appr" -> nudgedLeases().isEmpty() ? List.of("F12", "refresh", "Ctrl+Down", "next tab")
                     : List.of("F4", "extend the lease nearly over", "F12", "refresh", "Ctrl+Down", "next tab");
-            default -> List.of("Up/Down", "inner tabs", "F6", "open its window", "F8", "end session", "Ctrl+Down", "next tab");
+            default -> List.of("Up/Down", "inner tabs", "F6", "open its window", "F7", "record", "F8", "end session", "Ctrl+Down", "next tab");
         };
         for (var i = 0; i + 1 < pairs.size(); i += 2) {
             var k = new Label(pairs.get(i));
@@ -1229,7 +1234,7 @@ public final class MainWindow {
     Node connHeader(NodeCard c) {
         var who = c == null ? outer : connTitle(c);
         var detail = c == null ? "" : Objects.toString(c.detail(), "");
-        var head = new HBox(12, avatar(who), new VBox(h1(who), sub(detail)), grow(new Region()),
+        var head = new HBox(12, avatar(who), new VBox(h1(who), sub(detail)), grow(new Region()), RecordControl.buttons(c, message::setText, this::refresh),
                 button("F6 Open its window", false, this::showSessionWindow), button("F8 End session", false, this::endSession).also("d"));
         head.setAlignment(Pos.CENTER_LEFT);
         var silent = silentLine(c);

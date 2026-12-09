@@ -20,6 +20,12 @@ public final class JoinCmd implements Callable<Integer> {
     @Option(names = {"-p", "--password"}, description = "the one-time password, when it was given separately")
     String password;
 
+    @Option(names = "--record", description = "record both screens for the whole session, one video each side (see: cfucli record)")
+    boolean record;
+
+    @Option(names = "--record-title", description = "with --record: a title card at the start of both videos")
+    String recordTitle;
+
     @Override
     public Integer call() {
         var id = sessionId;
@@ -36,6 +42,7 @@ public final class JoinCmd implements Callable<Integer> {
         }
         var args = new LinkedHashMap<String, Object>(Map.of("sessionId", id, "password", pw));
         if (hideIp != null) args.put("hideIp", hideIp);
+        if (record) args.putAll(Recording.args(recordTitle));
         var r = opts.client().call("join", args, Duration.ofMinutes(2));
         if (opts.json) {
             Out.json(r);
@@ -43,6 +50,7 @@ public final class JoinCmd implements Callable<Integer> {
         }
         var status = r.path("status");
         Out.line("Joined " + r.path("sessionId").asText() + " - " + status.path("detail").asText());
+        Recording.say(r);
         if (status.hasNonNull("hostName")) {
             Out.line("Host " + status.path("hostName").asText() + " running " + status.path("shell").asText("a shell"));
         }

@@ -40,7 +40,8 @@ public final class NodeScan {
     static NodeCard fill(NodeCard card, JsonNode status) {
         card.hasWindow(status.path("hasWindow").asBoolean(false))
                 .windowVisible(status.path("windowVisible").asBoolean(false))
-                .transport(status.path("transport").asText("unopened"));
+                .transport(status.path("transport").asText("unopened"))
+                .recording(status.path("video").path("recording").asBoolean(false));
         var host = status.get("host");
         var viewer = status.get("viewer");
         if (host != null && !host.isNull()) {
@@ -65,6 +66,7 @@ public final class NodeScan {
                     .shell(viewer.path("shell").asText(null))
                     .pathAnswering(viewer.path("pathAnswering").asBoolean(true) && !"HOST_SILENT".equals(viewer.path("state").asText()))
                     .quietSeconds(viewer.path("quietSeconds").asLong(0))
+                    .farRecording(viewer.path("farRecording").asText(null))
                     .detail("watching " + viewer.path("hostName").asText("a host") + "  ·  "
                             + viewer.path("detail").asText(""));
         }
@@ -77,6 +79,10 @@ public final class NodeScan {
     }
 
     public static String pill(NodeCard c) {
+        return (Boolean.TRUE.equals(c.recording()) ? "● REC · " : "") + state(c);
+    }
+
+    static String state(NodeCard c) {
         if (Boolean.TRUE.equals(c.locked())) return "locked";
         if (Boolean.TRUE.equals(c.viewOnly())) return "view only";
         return switch (c.role() == null ? "idle" : c.role()) {

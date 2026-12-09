@@ -22,6 +22,7 @@ public final class NodeService implements AutoCloseable {
     final NodeApprovals approvals = new NodeApprovals(vault);
     final NodeKnocks knocks = new NodeKnocks(this);
     final NodeAccount account = new NodeAccount(vault);
+    final NodeVideo video = new NodeVideo(this);
     final NodeGate gate = new NodeGate(Vault::exists, pass -> {
         if (vault.prove(pass)) unlocked(vault.status());
     });
@@ -119,6 +120,7 @@ public final class NodeService implements AutoCloseable {
     }
 
     void sessionChanged() {
+        video.sessionChanged();
         var r = sessionWatcher;
         if (r != null) try {
             r.run();
@@ -149,13 +151,14 @@ public final class NodeService implements AutoCloseable {
             case "vault" -> vault.op(a);
             case "contact" -> contacts.op(a);
             case "approvals" -> approvals.op(a);
-            case "connect" -> knocks.connect(a);
+            case "connect" -> video.afterJoin(a, knocks.connect(a));
+            case "record" -> video.op(a);
             case "presence" -> knocks.presence();
             case "account" -> account.account(a);
             case "relayUsage" -> checked(account::relayUsage);
             case "drive" -> checked(() -> account.drive(a));
             case "host" -> startHost(a);
-            case "join" -> join(a);
+            case "join" -> video.afterJoin(a, join(a));
             case "available" -> directory.signedIn() ? dirVerbs.available(a) : setAvailable(a);
             case "online" -> directory.signedIn() ? dirVerbs.online() : online();
             case "request" -> directory.signedIn() ? dirVerbs.request(a) : request(a);
@@ -247,6 +250,7 @@ public final class NodeService implements AutoCloseable {
         var w = window;
         n.put("hasWindow", w != null);
         if (w != null) n.put("windowVisible", w.visible());
+        n.set("video", video.status());
         var hk = Wire.obj();
         hk.put("runs", housekeeping.runs());
         hk.put("lastRunAt", housekeeping.lastRunAt());
@@ -296,6 +300,7 @@ public final class NodeService implements AutoCloseable {
             vn.put("path", v.path());
             vn.put("pathAnswering", v.pathAnswering());
             vn.put("quietSeconds", v.quietSeconds());
+            if (v.remote().recording() != null) vn.put("farRecording", v.remote().recording());
             var vt = viewerTransport;
             if (vt != null) {
                 vn.put("transport", vt.description());
@@ -347,6 +352,7 @@ public final class NodeService implements AutoCloseable {
         host = HostSession.start(store.db(), node, shell, cwd == null ? null : Paths.get(cwd), relay,
                 localOnly ? null : transportName(), HideIp.apply(settings, hideIp(a), contactHideIp), gate);
         host.onExpiry(why -> expired(why));
+        host.onVideoRequest(video.far::handle, video::state);
         sessionChanged();
         var n = Wire.obj();
         n.put("sessionId", host.sessionId());
@@ -910,6 +916,11 @@ public final class NodeService implements AutoCloseable {
     @Override
     public void close() {
         knocks.close();
+        try {
+            video.stop(null);
+        } catch (Throwable t) {
+            System.err.println("[node] finishing the recording failed: " + t);
+        }
         try {
             housekeeping.close();
         } catch (Throwable t) {

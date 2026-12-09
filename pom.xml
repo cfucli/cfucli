@@ -11,6 +11,7 @@
     <modules>
         <module>relay</module>
         <module>record</module>
+        <module>video</module>
         <module>node</module>
         <module>app</module>
         <module>cli</module>
@@ -67,6 +68,11 @@
             <dependency>
                 <groupId>io.github.cfucli</groupId>
                 <artifactId>cfucli-record</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.cfucli</groupId>
+                <artifactId>cfucli-video</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
