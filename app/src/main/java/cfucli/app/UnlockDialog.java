@@ -83,8 +83,7 @@ final class UnlockDialog {
                 label(create ? "Choose a passphrase for cfucli" : "Unlock cfucli").styleClass("title"),
                 FxConsentGate.wrapped(create
                         ? "It locks this machine's key, your contacts and your sign-in. It cannot be recovered: forgotten, all of that is lost."
-                        : "Your contacts, approvals and sign-in open with it. If cfucli is already unlocked on this machine,"
-                          + " approve this window in the cfucli window (F2) instead. Esc leaves cfucli locked; sessions by code still work."),
+                        : "Your contacts, approvals and sign-in open with it. Esc leaves cfucli locked; sessions by code still work."),
                 fx(pass), fx(again), problem);
         var scene = scene(root);
         Ui.dress(scene);
