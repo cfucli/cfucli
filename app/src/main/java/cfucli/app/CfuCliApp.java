@@ -29,7 +29,11 @@ public final class CfuCliApp extends Application {
         // has the two boxes it would have to ask for anyway.
         var role = args.role() == AppRole.JOIN && !args.readyToJoin() ? AppRole.ASK : args.role();
         switch (role) {
-            case TRAY -> new TrayRole().start();
+            case TRAY -> {
+                var tray = new TrayRole();
+                tray.start();
+                OneWindow.serve(() -> Platform.runLater(tray.manager::show));
+            }
             case ASK -> new LauncherWindow(stage, args, next -> open(new Stage(), next));
             case HOST, JOIN, CONNECT -> session(stage, args);
         }
