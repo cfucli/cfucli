@@ -114,7 +114,12 @@ final class NodeVideo {
         synchronized (this) {
             s = session;
         }
-        if (s != null && !service.liveSessions().contains(s)) Thread.ofVirtual().name("video stop").start(() -> stop(s));
+        if (s != null && !service.liveSessions().contains(s)) Thread.ofVirtual().name("video stop").start(() -> {
+            try {
+                stop(s);
+            } catch (RuntimeException ignored) {
+            }
+        });
     }
 
     void announce() {

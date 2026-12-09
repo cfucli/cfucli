@@ -74,7 +74,12 @@ final class VideoFar {
                 }
                 var started = video.start(req, h.sessionId(), "the viewer");
                 if (watching.add(h.sessionId())) h.onChange(() -> {
-                    if (!h.connected()) Thread.ofVirtual().name("video stop").start(() -> video.stop(h.sessionId()));
+                    if (!h.connected()) Thread.ofVirtual().name("video stop").start(() -> {
+                        try {
+                            video.stop(h.sessionId());
+                        } catch (RuntimeException ignored) {
+                        }
+                    });
                 });
                 h.echo("recording this screen to " + started.path("file").asText() + " - the viewer asked; it stops when they leave");
             }
