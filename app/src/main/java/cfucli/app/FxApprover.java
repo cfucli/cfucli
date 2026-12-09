@@ -37,7 +37,11 @@ public final class FxApprover implements Approver {
     }
 
     @Override public Grant knock(String contact, String detail) {
-        return new FxConsentGate(() -> null).decide(contact, detail);
+        return knock(contact, detail, false);
+    }
+
+    @Override public Grant knock(String contact, String detail, boolean unverified) {
+        return new FxConsentGate(() -> null).decide(contact, detail, unverified);
     }
 
     @Override public RecordConsent record(String who, String detail) {

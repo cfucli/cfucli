@@ -154,4 +154,16 @@ class ContactPromptHeadlessTest {
         var q = open(Duration.ofSeconds(2));
         assertEquals(Grant.DENY, q.answer.get(10, TimeUnit.SECONDS));
     }
+
+    /** Audit N3: a contact never compared gets this visit only; F3 and F4 do nothing, F2 lets in once. */
+    @Test
+    void anUnverifiedContactIsOfferedThisVisitOnly() throws Exception {
+        var p = onFx(() -> new ContactPrompt(null, "x@example.org", "NOT VERIFIED: their machine 1a2b, this machine 3c4d", Duration.ofSeconds(60), true));
+        settle();
+        press(p, KeyCode.F3);
+        press(p, KeyCode.F4);
+        assertFalse(p.answer.isDone(), "no time and no lease for a contact not verified");
+        press(p, KeyCode.F2);
+        assertEquals(Grant.ONCE, p.answer.get(5, TimeUnit.SECONDS));
+    }
 }

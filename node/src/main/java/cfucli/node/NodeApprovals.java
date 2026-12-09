@@ -19,6 +19,10 @@ final class NodeApprovals {
         if (what.equals("list")) return list(vault.require().data());
         var v = vault.changing(a);
         var c = Contacts.get(v.data(), Wire.str(a, "name", ""));
+        // a contact pinned on a first meeting and never compared gets one session at a time, nothing standing (audit N3)
+        if (!what.equals("revoke") && !ContactTrust.verified(v.data(), c.publicKey())) throw new IllegalStateException(
+                c.name() + " is not verified: compare their key (" + c.fingerprint() + ") with them on a call, then mark it with"
+                        + " cfucli contact verify \"" + c.name() + "\" (or V on Home); only then can it be approved beyond one session");
         v.change(d -> switch (what) {
             case "grant" -> Approvals.grant(d, c.publicKey(), Wire.bool(a, "standing", false) ? Approvals.MAX
                     : Wire.str(a, "lease", "").isBlank() ? null : Approvals.parse(Wire.str(a, "lease", "")));

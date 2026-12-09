@@ -54,8 +54,14 @@ public final class FxConsentGate implements ConsentGate {
     /** A contact's knock: the window that also offers a lease or a standing yes. */
     @Override
     public cfucli.node.Grant decide(String contact, String detail) {
+        return decide(contact, detail, false);
+    }
+
+    /** {@code unverified}: the prompt says the keys were never compared, shows them, and offers this visit only. */
+    @Override
+    public cfucli.node.Grant decide(String contact, String detail, boolean unverified) {
         var prompt = new CompletableFuture<ContactPrompt>();
-        Platform.runLater(() -> prompt.complete(new ContactPrompt(owner.get(), contact, detail, limit)));
+        Platform.runLater(() -> prompt.complete(new ContactPrompt(owner.get(), contact, detail, limit, unverified)));
         try {
             return prompt.get(30, TimeUnit.SECONDS).answer.get(limit.toSeconds() + 5, TimeUnit.SECONDS);
         } catch (InterruptedException e) {

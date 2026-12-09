@@ -17,6 +17,12 @@ public interface ConsentGate {
         return allow("", detail) ? Grant.ONCE : Grant.DENY;
     }
 
+    /** {@code unverified}: a contact pinned on a first meeting and never compared (audit N3); a window says so and offers
+     *  this visit only. */
+    default Grant decide(String contact, String detail, boolean unverified) {
+        return decide(contact, detail);
+    }
+
     /** The far side asks to record this screen: asked every time, yes or no, in a window. Without one nobody can be
      *  asked, and nothing is recorded. */
     default RecordConsent record(String who, String detail) {

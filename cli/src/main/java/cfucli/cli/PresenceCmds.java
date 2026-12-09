@@ -72,12 +72,17 @@ final class RequestCmd implements Callable<Integer> {
     @Option(names = {"-t", "--timeout"}, description = "seconds to wait for them to answer (default: ${DEFAULT-VALUE})")
     int timeoutSeconds = 90;
 
+    @Option(names = "--unverified", description = "with nobody at a terminal to compare keys: go on with a first meeting anyway; the contact stays marked not verified")
+    boolean unverified;
+
     @Override
     public Integer call() {
         var waitMs = Duration.ofSeconds(timeoutSeconds).toMillis();
-        // their answer, then the knock on their machine key (up to 90 s more)
+        // their answer; then, for a verified contact, the knock on their machine key while they may compare keys (4 min)
         var r = opts.client().call("request", Map.of("identity", identity, "waitMs", waitMs),
-                Duration.ofSeconds(timeoutSeconds + 110L));
+                Duration.ofSeconds(timeoutSeconds + 270L));
+        r = FirstUse.compare(opts, "request", r, unverified, Duration.ofMinutes(5));
+        if (r == null) return Exits.REFUSED;
         if (opts.json) {
             Out.json(r);
             return 0;
@@ -133,13 +138,19 @@ final class ApproveCmd implements Callable<Integer> {
     @Option(names = "--cwd", description = "working directory for the shell")
     String cwd;
 
+    @Option(names = "--unverified", description = "with nobody at a terminal to compare keys: let a first meeting in anyway; the contact stays marked not verified")
+    boolean unverified;
+
     @Override
     public Integer call() {
         var args = new LinkedHashMap<String, Object>();
         args.put("requestId", requestId);
         if (shell != null) args.put("shell", shell);
         if (cwd != null) args.put("cwd", cwd);
-        var r = opts.client().call("approve", args, Duration.ofMinutes(2));
+        // their knock may come only after they compared keys: up to 4 minutes
+        var r = opts.client().call("approve", args, Duration.ofMinutes(5));
+        r = FirstUse.compare(opts, "approve", r, unverified, Duration.ofMinutes(1));
+        if (r == null) return Exits.REFUSED;
         if (opts.json) {
             Out.json(r);
             return 0;

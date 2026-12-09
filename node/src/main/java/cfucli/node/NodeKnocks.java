@@ -147,13 +147,21 @@ final class NodeKnocks implements AutoCloseable {
                 return;
             }
             var node = k.payload().path("node").asText("?");
-            var why = "contact " + contact.name() + " (" + contact.fingerprint() + ", node " + node + ") wants to connect";
-            var covered = Approvals.covering(v.data(), k.from(), Instant.now()).isPresent();
+            // Pinned on a first meeting by request and never compared (audit N3): no approval covers it, the prompt says so
+            // with both keys, and only this one visit can be given (keep() keeps nothing for it).
+            var verified = ContactTrust.verified(v.data(), k.from());
+            var why = verified ? "contact " + contact.name() + " (" + contact.fingerprint() + ", node " + node + ") wants to connect"
+                    : unverifiedWhy(contact, v.machineKey().fingerprint(), node);
+            var covered = verified && Approvals.covering(v.data(), k.from(), Instant.now()).isPresent();
             var own = service.consent != ConsentGate.PASSWORD_IS_CONSENT;
             var window = covered || own ? service.gate.linked() : linkedSoon();
             var interactive = own || window != null;
-            var grant = covered ? Grant.ONCE : own ? service.consent.decide(contact.name(), why)
-                    : window != null ? window.knock(contact.name(), why) : Grant.DENY;
+            var grant = covered ? Grant.ONCE : own ? service.consent.decide(contact.name(), why, !verified)
+                    : window != null ? window.knock(contact.name(), why, !verified) : Grant.DENY;
+            if (!verified && grant.allowed() && grant != Grant.ONCE) {
+                if (grant.passphrase() != null) Arrays.fill(grant.passphrase(), '\0');
+                grant = Grant.ONCE;
+            }
             if (!grant.allowed()) {
                 System.err.println("[node] " + why + ": refused (" + (interactive ? "declined" : "no cfucli window is linked to ask") + ")");
                 Knock.reply(t, box, k, reply.put("accepted", false).put("reason", interactive
@@ -180,6 +188,13 @@ final class NodeKnocks implements AutoCloseable {
     }
 
     static final String UNANSWERABLE = "their cfucli could not start a session just now; try again in a minute";
+
+    /** The knock prompt's words for a contact never compared: both keys, so the person can compare them on a call first. */
+    static String unverifiedWhy(Contact contact, String yourKey, String node) {
+        return "NOT VERIFIED: " + contact.name() + " was pinned on a first meeting by email or name and the keys were never compared."
+                + " Compare on a call before letting them in: their machine " + contact.fingerprint() + ", this machine " + yourKey
+                + " (node " + node + "). Only this one visit can be allowed until you mark them verified on Home.";
+    }
 
     /** Keeps a lease or a standing yes given in the window. A standing one needs the right
      *  passphrase; typed wrong, this visit is still let in but nothing is kept. */
