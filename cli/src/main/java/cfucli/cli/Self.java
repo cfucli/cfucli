@@ -59,9 +59,7 @@ public final class Self {
     static List<String> jvmCommand(Path p, String... args) {
         var cmd = new ArrayList<String>();
         if (p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")) {
-            cmd.add(Launch.java(false).toString());
-            cmd.addAll(cfucli.relay.Platform.JVM_HARDENING);
-            cmd.addAll(List.of("-jar", p.toString()));
+            cmd.addAll(List.of(Launch.java(false).toString(), "-XX:+DisableAttachMechanism", "-XX:+PerfDisableSharedMem", "-jar", p.toString()));
         } else {
             cmd.add(p.toString());
         }

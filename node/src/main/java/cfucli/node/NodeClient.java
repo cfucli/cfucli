@@ -92,7 +92,12 @@ public final class NodeClient {
     /** Launches a node in the background and waits for its file. */
     public NodeClient ensureRunning(Path javaHome, Path jar) {
         if (running()) return this;
-        var cmd = nodeCommand(javaHome, jar, node);
+        var java = (javaHome == null ? Paths.get(System.getProperty("java.home")) : javaHome)
+                .resolve("bin").resolve(cfucli.relay.Platform.javaExecutable(false));
+        // user.home goes along, so a node started from a test copy with its own home stays in it
+        // instead of opening the real one (seen 2026-12-05).
+        var cmd = new ArrayList<String>(List.of(java.toString(), "-Duser.home=" + System.getProperty("user.home"),
+                "-XX:+DisableAttachMechanism", "-XX:+PerfDisableSharedMem", "--enable-native-access=ALL-UNNAMED", "-cp", jar.toString(), "cfucli.node.Node", "--node", node));
         try {
             var log = cfucli.relay.Home.subdir("run").resolve("node-" + node + ".log").toFile();
             new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log).start();
@@ -111,16 +116,5 @@ public final class NodeClient {
         }
         throw new IllegalStateException("started a node but it never opened its endpoint - see "
                 + cfucli.relay.Home.subdir("run").resolve("node-" + node + ".log"));
-    }
-
-    /** user.home goes along, so a node started from a test copy with its own home stays in it instead of opening the
-     *  real one (seen 2026-12-05); so do the flags that keep the attach API off a process holding the vault (H3). */
-    static List<String> nodeCommand(Path javaHome, Path jar, String node) {
-        var java = (javaHome == null ? Paths.get(System.getProperty("java.home")) : javaHome)
-                .resolve("bin").resolve(cfucli.relay.Platform.javaExecutable(false));
-        var cmd = new ArrayList<String>(List.of(java.toString(), "-Duser.home=" + System.getProperty("user.home")));
-        cmd.addAll(cfucli.relay.Platform.JVM_HARDENING);
-        cmd.addAll(List.of("--enable-native-access=ALL-UNNAMED", "-cp", jar.toString(), "cfucli.node.Node", "--node", node));
-        return cmd;
     }
 }

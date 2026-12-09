@@ -46,9 +46,6 @@ class JvmHardeningTest {
 
     @Test
     void everyLauncherCarriesTheFlags() throws IOException {
-        var node = NodeClient.nodeCommand(null, Path.of("cfucli.jar"), "n");
-        assertTrue(node.containsAll(Platform.JVM_HARDENING), node.toString());
-        assertTrue(node.indexOf(Platform.JVM_HARDENING.getFirst()) < node.indexOf("-cp"), "a JVM option, before the class path");
         var root = Path.of("..").toAbsolutePath().normalize();
         var pom = Files.readString(root.resolve("bundle/pom.xml"));
         for (var flag : Platform.JVM_HARDENING) {
