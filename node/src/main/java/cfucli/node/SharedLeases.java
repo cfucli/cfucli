@@ -29,12 +29,13 @@ final class SharedLeases {
         return Home.subdir("run").resolve(PREFIX + node + SUFFIX);
     }
 
-    /** Writes this node's live grants, keeping what this node's file already held from an earlier run of it. */
-    static void publish(String node, LeaseEngine<CfuScope> engine, Vault vault) {
-        if (vault == null) return;
+    /** Writes this node's live grants, keeping what this node's file already held from an earlier run of it. With no
+     *  valid state a new one is started (a fresh random epoch). The epoch the grants were sealed under, or empty. */
+    static OptionalLong publish(String node, LeaseEngine<CfuScope> engine, Vault vault) {
+        if (vault == null) return OptionalLong.empty();
         try {
             var key = key(vault);
-            var st = SharedLeaseState.read(key);
+            var st = SharedLeaseState.current(key);
             var out = Wire.obj();
             var list = out.putArray("grants");
             var mine = new HashSet<String>();
@@ -55,8 +56,10 @@ final class SharedLeases {
             var tmp = target.resolveSibling(target.getFileName() + ".tmp");
             Files.writeString(tmp, Wire.JSON.writeValueAsString(out));
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            return OptionalLong.of(st.epoch);
         } catch (IOException | RuntimeException e) {
             System.err.println("[node] could not share this node's leases: " + e.getMessage());
+            return OptionalLong.empty();
         }
     }
 
@@ -79,7 +82,8 @@ final class SharedLeases {
     static List<Map.Entry<String, JsonNode>> live(Vault vault) {
         if (vault == null) return List.of();
         var key = key(vault);
-        return current(key, SharedLeaseState.read(key), files());
+        // no valid state (deleted, corrupted, an older copy put back): no shared lease counts
+        return SharedLeaseState.read(key).map(st -> current(key, st, files())).orElse(List.of());
     }
 
     /** Sealed with this vault's key, of the current epoch, not withdrawn, not over. */
@@ -129,12 +133,13 @@ final class SharedLeases {
         }
     }
 
-    static long epoch(Vault vault) {
-        return vault == null ? -1 : SharedLeaseState.read(key(vault)).epoch;
+    /** Empty when there is no valid state: then nothing shared counts. */
+    static OptionalLong epoch(Vault vault) {
+        return vault == null ? OptionalLong.empty() : SharedLeaseState.read(key(vault)).map(st -> OptionalLong.of(st.epoch)).orElse(OptionalLong.empty());
     }
 
     static Set<String> revoked(Vault vault) {
-        return vault == null ? Set.of() : SharedLeaseState.read(key(vault)).revoked;
+        return vault == null ? Set.of() : SharedLeaseState.read(key(vault)).<Set<String>>map(st -> st.revoked).orElse(Set.of());
     }
 
     static byte[] key(Vault vault) {

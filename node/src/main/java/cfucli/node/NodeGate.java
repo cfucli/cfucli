@@ -40,19 +40,24 @@ public final class NodeGate {
         this.vault = vault;
     }
 
-    volatile long epochSeen = -1;
+    /** The epoch this node last saw in a valid shared state; null before it saw one, or after the state went missing. */
+    volatile Long epochSeen;
 
     void publish() {
-        if (node != null) SharedLeases.publish(node, engine, vault.get());
+        if (node == null) return;
+        sync();
+        SharedLeases.publish(node, engine, vault.get()).ifPresent(e -> epochSeen = e);
     }
 
-    /** What another node took back ends here too: a clear (a new epoch) ends this node's leases, a withdrawal its one. */
+    /** What another node took back ends here too: a clear (a new epoch) ends this node's leases, a withdrawal its one.
+     *  A shared state that was valid and is now missing or invalid (deleted, corrupted, an older copy put back) ends
+     *  them as well: it fails closed. */
     void sync() {
         var v = vault.get();
         if (node == null || v == null) return;
         var epoch = SharedLeases.epoch(v);
-        if (epochSeen >= 0 && epoch != epochSeen) engine.revokeAllNow();
-        epochSeen = epoch;
+        if (epochSeen != null && (epoch.isEmpty() || epoch.getAsLong() != epochSeen)) engine.revokeAllNow();
+        epochSeen = epoch.isPresent() ? epoch.getAsLong() : null;
         SharedLeases.revoked(v).forEach(engine::revokeGrant);
     }
 

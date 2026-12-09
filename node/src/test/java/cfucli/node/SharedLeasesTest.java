@@ -115,6 +115,46 @@ class SharedLeasesTest {
         Files.delete(Home.subdir("run").resolve("leases-evil.json"));
     }
 
+    @Test
+    void deletingTheStateEndsEveryLeaseAndOldOnesNeverCountAgain() throws IOException {
+        a.approver(approving());
+        assertTrue(allowed(call(a)));
+        assertTrue(allowed(call(b)));
+        Files.delete(SharedLeaseState.file());
+        a.approver(null);
+        assertFalse(allowed(call(b)), "no state: nothing shared counts");
+        assertFalse(allowed(call(a)), "and the node that gave it ends its own too (fails closed)");
+        a.approver(approving());
+        assertTrue(allowed(call(a)), "asked again");
+        a.approver(null);
+        assertEquals(1, SharedLeases.live(vault).size(), "only the new lease, under a fresh epoch; the old sealed one never matches");
+        assertTrue(allowed(call(b)));
+    }
+
+    @Test
+    void aCorruptedStateCountsForNothing() throws IOException {
+        a.approver(approving());
+        assertTrue(allowed(call(a)));
+        a.approver(null);
+        Files.writeString(SharedLeaseState.file(), "{\"epoch\":0,\"version\":999,\"revoked\":[],\"mac\":\"00\"}");
+        assertFalse(allowed(call(b)), "a state that does not verify: nothing shared counts");
+        assertTrue(SharedLeases.live(vault).isEmpty());
+    }
+
+    @Test
+    void anOlderCopyPutBackDoesNotUndoAWithdrawal() throws IOException {
+        a.approver(approving());
+        assertTrue(allowed(call(a)));
+        a.approver(null);
+        var before = Files.readAllBytes(SharedLeaseState.file());
+        var id = a.op(Wire.obj().put("do", "list")).path("leases").get(0).path("id").asText();
+        b.op(Wire.obj().put("do", "revoke").put("id", id));
+        assertFalse(allowed(call(b)), "withdrawn");
+        Files.write(SharedLeaseState.file(), before);
+        assertFalse(allowed(call(b)), "the older sealed copy put back does not bring the lease back");
+        assertFalse(allowed(call(a)));
+    }
+
     static JsonNode list(NodeGate g) {
         return g.op(Wire.obj().put("do", "list"));
     }
