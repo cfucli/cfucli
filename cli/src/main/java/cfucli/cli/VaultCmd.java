@@ -1,6 +1,7 @@
 package cfucli.cli;
 
 import module java.base;
+import com.fasterxml.jackson.databind.JsonNode;
 import picocli.CommandLine.*;
 
 @Command(name = "vault", description = "This machine's vault: status, its public key, or reset.",
@@ -64,7 +65,11 @@ final class VaultPassphraseCmd implements Callable<Integer> {
     }
 }
 
-@Command(name = "reset", description = "Throw the vault away and start again: contacts, access passwords, approvals and the machine key are lost.")
+@Command(name = "reset", description = {
+        "Start again with a new vault: your sign-in, contacts (with the access passwords and approvals you gave them) and this machine's key are lost.",
+        "After it this machine has a NEW key, so every contact must add it again before you can reach each other. Settings, recorded sessions and other files stay.",
+        "The old vault is moved aside, still locked under the old passphrase, not deleted. cfucli unlock then creates a new one.",
+        "With the passphrase: cfucli vault reset --yes. Passphrase forgotten: cfucli vault reset --forgot --yes (no passphrase; only while no cfucli on this machine is unlocked). The window's unlock screen does the same (F4  Forgot passphrase)."})
 final class VaultResetCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
@@ -72,17 +77,31 @@ final class VaultResetCmd implements Callable<Integer> {
     @Option(names = "--yes", description = "really do it")
     boolean yes;
 
+    @Option(names = "--forgot", description = "the passphrase is forgotten: start again without it")
+    boolean forgot;
+
 
     @Override
     public Integer call() {
         if (!yes) {
-            Out.err("cfucli: this loses everything in the vault, and every contact must pin the new key. Add --yes.");
+            Out.err("cfucli: this loses your sign-in, contacts and this machine's key, and every contact must add this machine again. Add --yes.");
             return Exits.USAGE;
         }
-        var pass = Passphrase.ask("Passphrase: ", opts.stdin);
-        if (pass == null) return Exits.USAGE;
-        var r = opts.client().call("vault", Map.of("do", "reset", "passphrase", new String(pass)), Duration.ofMinutes(1));
-        Out.line("Old vault moved to " + r.path("movedTo").asText() + ". cfucli unlock creates a new one.");
+        JsonNode r;
+        if (forgot) r = opts.client().call("vault", Map.of("do", "forget", "confirm", "RESET"), Duration.ofMinutes(1));
+        else {
+            var pass = Passphrase.ask("Passphrase: ", opts.stdin);
+            if (pass == null) return Exits.USAGE;
+            r = opts.client().call("vault", Map.of("do", "reset", "passphrase", new String(pass)), Duration.ofMinutes(1));
+        }
+        if (opts.json) {
+            Out.json(r);
+            return 0;
+        }
+        Out.line("Started again: the old vault is kept, still locked, as " + r.path("movedTo").asText() + ".");
+        if (!r.path("stoppedNodes").isEmpty()) Out.line("Stopped, because they held the old vault open: " + r.path("stoppedNodes"));
+        if (!r.path("notStopped").isEmpty()) Out.err("cfucli: could not stop " + r.path("notStopped") + ", which hold the old vault open: close them.");
+        Out.line("Next: cfucli unlock chooses a new passphrase, cfucli login signs in again, and every contact must add this machine's new key (cfucli vault key).");
         return 0;
     }
 }

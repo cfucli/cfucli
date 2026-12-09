@@ -578,9 +578,8 @@ public final class MainWindow {
                 pass2.setPromptText("the same again");
                 pass2.setVisible(true);
                 pass2.setManaged(true);
-                var warn = new Label("There is no way to recover this passphrase. Nobody, including the makers of cfucli, can reset it. "
-                        + "If you forget it you lose what it keeps: your sign-in, your contacts, approvals and session history on this machine. "
-                        + "You can then start again with a new one, but you will have to sign in and add your contacts again.");
+                var warn = new Label("There is no way to recover this passphrase. Nobody, including the makers of cfucli, can recover it. "
+                        + "If you forget it, the only way on is to throw the vault away and start again with a new passphrase: you lose your sign-in, your contacts and approvals, and every contact must add this machine again.");
                 warn.setWrapText(true);
                 warn.getStyleClass().add("warnline");
                 warn.setMaxWidth(Double.MAX_VALUE);
@@ -598,7 +597,8 @@ public final class MainWindow {
                                 ? "cfucli is already unlocked on this machine. Type the passphrase once to let this window in;"
                                   + " it then approves what other programs ask of cfucli."
                                 : "Your sign-in, contacts and approvals are kept locked under your passphrase."),
-                        pass1, passProblem, row(10, button("Enter  Unlock", true, this::submitPassphrase)));
+                        pass1, passProblem, row(10, button("Enter  Unlock", true, this::submitPassphrase),
+                                button("F4  Forgot passphrase", false, this::forgotPassphrase)));
             }
             case FORCE -> box.getChildren().addAll(h3("Sign in to use cfucli"),
                     note("cfucli needs a relay to reach other machines, and none is set up here. Signing in lets you use the "
@@ -658,7 +658,7 @@ public final class MainWindow {
             var err = error;
             Platform.runLater(() -> {
                 if (err != null) {
-                    passProblem.setText(err);
+                    passProblem.setText(create || !err.contains("not right") ? err : err + "  Forgotten it? F4 starts again with a new one.");
                     pass1.clear();
                     pass2.clear();
                     pass1.requestFocus();
@@ -695,7 +695,11 @@ public final class MainWindow {
     void gateKey(KeyEvent e) {
         var g = gateNow();
         if (g == Gate.NONE) return;
-        // Typing a passphrase: every key belongs to the field.
+        // Typing a passphrase: every key belongs to the field, but for the way out of a forgotten one.
+        if (g == Gate.UNLOCK && Keys.plain(e, KeyCode.F4)) {
+            forgotPassphrase();
+            e.consume();
+        }
         if (g == Gate.SETUP || g == Gate.UNLOCK) return;
         if (e.isControlDown() || e.getCode() == KeyCode.F5) return;
         gateAct(g, e.getCode());
@@ -1693,6 +1697,19 @@ public final class MainWindow {
         dlg.show();
     }
 
+    /** Forgot passphrase (PRP 0018): the vault is put aside and the passphrase screen asks a new one. */
+    void forgotPassphrase() {
+        ForgotPassphrase.show(stage, snap.windowNotTrusted(),
+                () -> new NodeClient(node()).asWindow().call("vault", Map.of("do", "forget", "confirm", "RESET"), java.time.Duration.ofMinutes(1)),
+                r -> {
+                    pass1.clear();
+                    pass2.clear();
+                    passProblem.setText("");
+                    message.setText("started again - choose a new passphrase");
+                    refresh();
+                });
+    }
+
     /** The passphrase of the vault: the current one, the new one twice, judged by the same rule as a first choice. */
     void changePassphrase() {
         var dlg = new Stage();
@@ -1737,7 +1754,7 @@ public final class MainWindow {
         Secrets.onEnter(old, () -> fresh.requestFocus());
         Secrets.onEnter(fresh, () -> again.requestFocus());
         Secrets.onEnter(again, () -> submit.run());
-        var warn = note("There is no way to recover a forgotten passphrase. Nobody can reset it for you.");
+        var warn = note("There is no way to recover a forgotten passphrase. If you lose it, the unlock screen's \"Forgot passphrase\" starts again with a new vault.");
         var box = new VBox(10, h3("Change your passphrase"), warn, old, fresh, again, problem, row(10, go, button("Esc  Cancel", false, dlg::close)));
         box.getStyleClass().add("dlgwin");
         var scene = new Scene(box, 500, 350);
