@@ -39,8 +39,13 @@ public final class MainWindow {
     static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     final Stage stage = new Stage();
-    /** The tray replaces this so that its icon goes too. */
+    /** The end, once ExitCfucli has decided; the tray replaces it so that its icon goes too. */
     Runnable exit = () -> Shutdown.now(null, null);
+    /** Esc and the window's close; with no tray on the desktop they minimise instead. */
+    Runnable hide = () -> stage.hide();
+    /** Seams for ExitCfucli, so it can be tried without nodes or a dialog. */
+    Supplier<List<NodeCard>> nodesNow = NodeScan::scan;
+    ToIntBiFunction<String, List<String>> askExit = (q, options) -> ExitCfucli.ask(this, q, options);
     final VBox rail = new VBox();
     final StackPane centre = new StackPane();
     final HBox keys = new HBox(14);
@@ -190,7 +195,7 @@ public final class MainWindow {
         usage.widthProperty().addListener((o, was, is) -> fitKeys());
         this.statusBar = bar;
 
-        var body = new HBox(SideColumn.of(rail, () -> exit.run()), centre);
+        var body = new HBox(SideColumn.of(rail, () -> ExitCfucli.from(this)), centre);
         HBox.setHgrow(centre, Priority.ALWAYS);
         // Neither column may push the status bar off the window, however much they hold.
         rail.setMinHeight(0);
@@ -223,7 +228,7 @@ public final class MainWindow {
         stage.setOnCloseRequest(e -> {
             // Closing hides: the tray keeps running, and every session belongs to its own window.
             e.consume();
-            stage.hide();
+            hide.run();
         });
         ticker = new Timeline(new KeyFrame(javafx.util.Duration.millis(REFRESH.toMillis()), e -> refresh()));
         ticker.setCycleCount(Animation.INDEFINITE);
@@ -277,11 +282,12 @@ public final class MainWindow {
             case F5 -> checkUpdates();
             case F9 -> spawn("--host");
             case F10 -> spawn("--join");
+            case F11 -> ExitCfucli.from(this);
             case F12 -> refresh();
             case ESCAPE -> {
                 // Esc in a box being typed into belongs to the box; elsewhere it hides the window to the tray
                 if (e.getTarget() instanceof TextInputControl) return;
-                stage.hide();
+                hide.run();
             }
             default -> {
                 if (isConn() && (e.getCode() == KeyCode.UP || e.getCode() == KeyCode.DOWN)
@@ -638,9 +644,8 @@ public final class MainWindow {
                 pass2.setPromptText("the same again");
                 pass2.setVisible(true);
                 pass2.setManaged(true);
-                var warn = new Label("There is no way to recover this passphrase. Nobody, including the makers of cfucli, can reset it. "
-                        + "If you forget it you lose what it keeps: your sign-in, your contacts, approvals and session history on this machine. "
-                        + "You can then start again with a new one, but you will have to sign in and add your contacts again.");
+                var warn = new Label("There is no way to recover this passphrase. Nobody, including the makers of cfucli, can recover it. "
+                        + "If you forget it, the only way on is to throw the vault away and start again with a new passphrase: you lose your sign-in, your contacts and approvals, and every contact must add this machine again.");
                 warn.setWrapText(true);
                 warn.getStyleClass().add("warnline");
                 warn.setMaxWidth(Double.MAX_VALUE);
@@ -658,7 +663,8 @@ public final class MainWindow {
                                 ? "cfucli is already unlocked on this machine. Type the passphrase once to let this window in;"
                                   + " it then approves what other programs ask of cfucli."
                                 : "Your sign-in, contacts and approvals are kept locked under your passphrase."),
-                        pass1, passProblem, row(10, button("Enter  Unlock", true, this::submitPassphrase)));
+                        pass1, passProblem, row(10, button("Enter  Unlock", true, this::submitPassphrase),
+                                button("F4  Forgot passphrase", false, this::forgotPassphrase)));
             }
             case FORCE -> box.getChildren().addAll(h3("Sign in to use cfucli"),
                     note("cfucli needs a relay to reach other machines, and none is set up here. Signing in lets you use the "
@@ -722,7 +728,7 @@ public final class MainWindow {
             var err = error;
             Platform.runLater(() -> {
                 if (err != null) {
-                    passProblem.setText(err);
+                    passProblem.setText(create || !err.contains("not right") ? err : err + "  Forgotten it? F4 starts again with a new one.");
                     pass1.clear();
                     pass2.clear();
                     pass1.requestFocus();
@@ -764,7 +770,11 @@ public final class MainWindow {
     void gateKey(KeyEvent e) {
         var g = gateNow();
         if (g == Gate.NONE) return;
-        // Typing a passphrase: every key belongs to the field.
+        // Typing a passphrase: every key belongs to the field, but for the way out of a forgotten one.
+        if (g == Gate.UNLOCK && Keys.plain(e, KeyCode.F4)) {
+            forgotPassphrase();
+            e.consume();
+        }
         if (g == Gate.SETUP || g == Gate.UNLOCK) return;
         if (e.isControlDown() || e.getCode() == KeyCode.F5) return;
         gateAct(g, e.getCode());
@@ -1794,6 +1804,19 @@ public final class MainWindow {
         dlg.show();
     }
 
+    /** Forgot passphrase (PRP 0018): the vault is put aside and the passphrase screen asks a new one. */
+    void forgotPassphrase() {
+        ForgotPassphrase.show(stage, snap.windowNotTrusted(),
+                () -> new NodeClient(node()).asWindow().call("vault", Map.of("do", "forget", "confirm", "RESET"), java.time.Duration.ofMinutes(1)),
+                r -> {
+                    pass1.clear();
+                    pass2.clear();
+                    passProblem.setText("");
+                    message.setText("started again - choose a new passphrase");
+                    refresh();
+                });
+    }
+
     /** The passphrase of the vault: the current one, the new one twice, judged by the same rule as a first choice. */
     void changePassphrase() {
         var dlg = new Stage();
@@ -1838,7 +1861,7 @@ public final class MainWindow {
         Secrets.onEnter(old, () -> fresh.requestFocus());
         Secrets.onEnter(fresh, () -> again.requestFocus());
         Secrets.onEnter(again, () -> submit.run());
-        var warn = note("There is no way to recover a forgotten passphrase. Nobody can reset it for you.");
+        var warn = note("There is no way to recover a forgotten passphrase. If you lose it, the unlock screen's \"Forgot passphrase\" starts again with a new vault.");
         var box = new VBox(10, h3("Change your passphrase"), warn, old, fresh, again, problem, row(10, go, button("Esc  Cancel", false, dlg::close)));
         box.getStyleClass().add("dlgwin");
         var scene = new Scene(box, 500, 350);

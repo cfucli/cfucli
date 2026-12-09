@@ -111,6 +111,88 @@ class MainWindowHeadlessTest {
     }
 
     @Test
+    void lockedVaultOffersForgotPassphrase() throws Exception {
+        var found = onFx(() -> {
+            var w = new MainWindow();
+            w.snap = state("{}", "{\"exists\":true,\"unlocked\":false}");
+            w.render();
+            return hasButton(w.gate, "Forgot passphrase");
+        });
+        assertTrue(found, "the unlock screen has a Forgot passphrase button");
+    }
+
+    /** PRP 0018: the dialog says what is lost and that contacts must add this machine again, and resets only once
+     *  the word is typed; lower case is enough. Its picture goes to target/dialog-forgot-passphrase.png. */
+    @Test
+    void forgotPassphraseWarnsThenResetsOnTheWord() throws Exception {
+        var calls = new AtomicInteger();
+        var done = new CompletableFuture<JsonNode>();
+        var dlg = onFx(() -> {
+            ForgotPassphrase.show(null, false, () -> {
+                calls.incrementAndGet();
+                return j("{\"reset\":true}");
+            }, done::complete);
+            return javafx.stage.Window.getWindows().stream().filter(w -> w instanceof javafx.stage.Stage s
+                    && "cfucli - forgot passphrase".equals(s.getTitle())).findFirst().orElseThrow();
+        });
+        var t = onFx(() -> {
+            var root = dlg.getScene().getRoot();
+            write(root.snapshot(null, null), Paths.get("target", "dialog-forgot-passphrase.png"));
+            var field = (javafx.scene.control.TextField) root.lookup(".text-field");
+            field.setText("res");
+            field.fireEvent(new javafx.event.ActionEvent());
+            return texts(root);
+        });
+        assertTrue(t.contains("must add it again"), t);
+        assertTrue(t.contains("your contacts"), t);
+        assertTrue(t.contains("this machine's key"), t);
+        assertTrue(t.contains("Type the word reset"), "a wrong word is answered, not ignored: " + t);
+        assertEquals(0, calls.get());
+        onFx(() -> {
+            var field = (javafx.scene.control.TextField) dlg.getScene().getRoot().lookup(".text-field");
+            field.setText("reset");
+            field.fireEvent(new javafx.event.ActionEvent());
+            return null;
+        });
+        assertTrue(done.get(10, TimeUnit.SECONDS).path("reset").asBoolean());
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    void forgotPassphraseWhileUnlockedExplainsInsteadOfResetting() throws Exception {
+        var t = onFx(() -> {
+            ForgotPassphrase.show(null, true, () -> { throw new AssertionError("nothing to reset from here"); }, r -> {});
+            var s = (javafx.stage.Stage) javafx.stage.Window.getWindows().stream().filter(w -> w instanceof javafx.stage.Stage x
+                    && "cfucli - forgot passphrase".equals(x.getTitle()) && x.isShowing()).reduce((a, b) -> b).orElseThrow();
+            var root = s.getScene().getRoot();
+            var text = texts(root);
+            var field = root.lookup(".text-field");
+            s.close();
+            return text + (field == null ? "" : "FIELD");
+        });
+        assertTrue(t.contains("unlocked right now"), t);
+        assertTrue(t.contains("restart the computer"), t);
+        assertFalse(t.contains("FIELD"), "no way to type the word: there is nothing to reset from here");
+    }
+
+    static void write(javafx.scene.image.WritableImage img, Path out) {
+        try {
+            Files.createDirectories(out.getParent());
+            var buf = new java.awt.image.BufferedImage((int) img.getWidth(), (int) img.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (var y = 0; y < buf.getHeight(); y++) for (var x = 0; x < buf.getWidth(); x++) buf.setRGB(x, y, img.getPixelReader().getArgb(x, y));
+            ImageIO.write(buf, "png", out.toFile());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    static boolean hasButton(Node n, String text) {
+        if (n instanceof javafx.scene.control.Button b && b.getText() != null && b.getText().contains(text)) return true;
+        if (n instanceof javafx.scene.Parent p) for (var c : p.getChildrenUnmodifiable()) if (hasButton(c, text)) return true;
+        return false;
+    }
+
+    @Test
     void noRelayAtAllForcesSignIn() throws Exception {
         var t = onFx(() -> {
             var w = new MainWindow();

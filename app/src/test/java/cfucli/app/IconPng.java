@@ -1,10 +1,12 @@
 package cfucli.app;
 
 import module java.base;
-import java.awt.image.BufferedImage;
 import javafx.application.Platform;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.image.Image;
+import javafx.scene.image.PixelFormat;
 import javafx.scene.paint.Color;
-import javax.imageio.ImageIO;
+import littlejlib.fxtray.Png;
 
 /** {@link IconSheet} written to a PNG instead of shown in a window, so the icons can be looked at
  *  from a file - every role in a row, every size at 1:1 and again at 4x. The background is the
@@ -41,22 +43,30 @@ public final class IconPng {
         var width = 12;
         for (var s : sizes) width += s * 4 + 14;
         var rowH = 12 + 128 + 10 + 128 * 4 + 12;
-        var sheet = new BufferedImage(width, rowH * roles.size(), BufferedImage.TYPE_INT_ARGB);
-        var g = sheet.createGraphics();
-        g.setColor(new java.awt.Color(0x7A7F94));
+        var sheet = new Canvas(width, rowH * roles.size());
+        var g = sheet.getGraphicsContext2D();
+        g.setFill(Color.web("#7A7F94"));
         g.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());
         for (var r = 0; r < roles.size(); r++) {
             var x = 12;
             var y = 12 + r * rowH;
             for (var s : sizes) {
-                var img = Icons.awt(s, roles.get(r));
-                g.drawImage(img, x, y, null);
-                g.drawImage(img, x, y + 138, s * 4, s * 4, null);
+                var img = Icons.render(s, roles.get(r));
+                g.drawImage(img, x, y);
+                g.drawImage(img, x, y + 138, s * 4, s * 4);
                 x += s * 4 + 14;
             }
         }
-        g.dispose();
-        ImageIO.write(sheet, "png", out.toFile());
+        var shot = sheet.snapshot(null, null);
+        var w = (int) shot.getWidth();
+        var h = (int) shot.getHeight();
+        Files.write(out, Png.encode(pixels(shot, w, h), w, h));
+    }
+
+    static int[] pixels(Image image, int w, int h) {
+        var px = new int[w * h];
+        image.getPixelReader().getPixels(0, 0, w, h, PixelFormat.getIntArgbInstance(), px, 0, w);
+        return px;
     }
 
     private IconPng() {}

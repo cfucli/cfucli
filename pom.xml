@@ -35,6 +35,8 @@
         <!-- the node's local endpoint, process chains, leases and the approval windows (PRP 000W) -->
         <leasegate.version>0.4</leasegate.version>
         <javafx.version>25.0.4</javafx.version>
+        <!-- the tray icon and its JavaFX menu through FFM on Windows, macOS and Linux, no java.awt (PRP 0012) -->
+        <fxtray.version>0.1</fxtray.version>
         <junit.version>5.11.4</junit.version>
         <surefire.version>3.5.4</surefire.version>
         <compiler.plugin.version>3.14.0</compiler.plugin.version>
@@ -84,6 +86,11 @@
                 <artifactId>leasegate-ui</artifactId>
                 <version>${leasegate.version}</version>
                 <exclusions><exclusion><groupId>org.openjfx</groupId><artifactId>*</artifactId></exclusion></exclusions>
+            </dependency>
+            <dependency>
+                <groupId>io.github.littlejlib</groupId>
+                <artifactId>littlejlib-fxtray</artifactId>
+                <version>${fxtray.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.techsenger.jeditermfx</groupId>
