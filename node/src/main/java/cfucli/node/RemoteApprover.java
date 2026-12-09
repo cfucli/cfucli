@@ -52,6 +52,12 @@ final class RemoteApprover implements Approver {
         return ask(id, ApprovalWire.knock(id, contact, detail)).map(ApprovalWire::grant).orElse(Grant.DENY);
     }
 
+    /** A window that is gone, or older than this question, could not ask anybody. */
+    @Override public RecordConsent record(String who, String detail) {
+        var id = ids.incrementAndGet();
+        return ask(id, ApprovalWire.record(id, who, detail)).map(a -> RecordConsent.of(a.path("said").asText())).orElse(RecordConsent.NOBODY);
+    }
+
     /** The window's answer when it approved; empty when refused, not answered in time, or gone. */
     Optional<JsonNode> ask(long id, JsonNode request) {
         var answer = new CompletableFuture<JsonNode>();

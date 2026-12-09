@@ -40,6 +40,10 @@ public final class FxApprover implements Approver {
         return new FxConsentGate(() -> null).decide(contact, detail);
     }
 
+    @Override public RecordConsent record(String who, String detail) {
+        return RecordPrompt.ask(null, who, detail);
+    }
+
     /** For a node in this same process: the passphrase checked against its open vault. */
     public static FxApprover inProcess(NodeService service) {
         return new FxApprover(p -> {

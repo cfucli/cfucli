@@ -84,6 +84,10 @@ final class NodeVideo {
         return describe(r.status()).put("watched", watched());
     }
 
+    synchronized boolean recordingFor(String forSession) {
+        return recorder != null && recorder.running() && forSession != null && forSession.equals(session);
+    }
+
     synchronized ObjectNode stop(String onlyForSession) {
         var r = recorder;
         if (r == null || !r.running()) {

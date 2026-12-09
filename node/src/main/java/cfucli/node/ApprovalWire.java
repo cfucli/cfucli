@@ -44,6 +44,15 @@ public final class ApprovalWire {
         return Wire.obj().put("ask", "knock").put("id", id).put("contact", contact).put("detail", detail);
     }
 
+    public static ObjectNode record(long id, String who, String detail) {
+        return Wire.obj().put("ask", "record").put("id", id).put("who", who).put("detail", detail);
+    }
+
+    /** Always "ok": the answer itself says yes, no or timeout, so the node can tell the viewer which. */
+    public static ObjectNode recorded(long id, RecordConsent c) {
+        return Wire.obj().put("id", id).put("ok", true).put("said", c.name());
+    }
+
     public static ObjectNode granted(long id, Grant g) {
         var n = Wire.obj().put("id", id).put("ok", g.allowed()).put("standing", g.standing());
         if (g.lease() != null) n.put("leaseSeconds", g.lease().toSeconds());
