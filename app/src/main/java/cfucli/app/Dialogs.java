@@ -66,7 +66,9 @@ public final class Dialogs {
             root = root.getCause();
         }
         var m = root.getMessage();
-        return m == null || m.isBlank() ? root.getClass().getSimpleName() : m;
+        // the node words its reasons for a terminal; in a window the way to sign in is the window's own
+        return m == null || m.isBlank() ? root.getClass().getSimpleName()
+                : m.replace("cfucli login", "sign in first (Settings, Account, F7)");
     }
 
     private Dialogs() {}
