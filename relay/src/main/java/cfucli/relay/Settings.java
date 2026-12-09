@@ -25,7 +25,7 @@ public final class Settings extends Settings_A {
     Boolean warren = Boolean.TRUE;
     Boolean hideIp = Boolean.FALSE;
     String identityName;
-    /** What this machine is called to the people who pinned its key: a code name is fine. Empty: the computer name. */
+    /** What this machine is called to the people who pinned its key: a code name is fine. Empty: no name is published. */
     String machineLabel;
     /** Whether contacts see this person's name and Google picture beside the machine (the heartbeat carries them). */
     Boolean shareProfile = Boolean.TRUE;
