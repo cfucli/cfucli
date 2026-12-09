@@ -934,8 +934,12 @@ public final class MainWindow {
         if (!remote.known() || pane.getWidth() <= 0 || ownView.columns() <= 0 || ownView.rows() <= 0) return;
         var cellWidth = pane.getWidth() / ownView.columns();
         var cellHeight = pane.getHeight() / ownView.rows();
-        stage.setWidth(stage.getWidth() + (remote.columns() - ownView.columns()) * cellWidth);
-        stage.setHeight(stage.getHeight() + (remote.rows() - ownView.rows()) * cellHeight);
+        var screen = javafx.stage.Screen.getPrimary().getVisualBounds();
+        var wantW = stage.getWidth() + (remote.columns() - ownView.columns()) * cellWidth;
+        var wantH = stage.getHeight() + (remote.rows() - ownView.rows()) * cellHeight;
+        // never wider or taller than the screen the window is on: the terminal reflows to what fits
+        stage.setWidth(Math.min(wantW, Math.max(600, screen.getMaxX() - Math.max(stage.getX(), screen.getMinX()))));
+        stage.setHeight(Math.min(wantH, Math.max(400, screen.getMaxY() - Math.max(stage.getY(), screen.getMinY()))));
     }
 
     /** Whether a key event comes from the terminal widget, which then owns the keys a shell needs. */
