@@ -36,7 +36,8 @@ public final class CfuCliApp extends Application {
     }
 
     void session(Stage stage, AppArgs args) {
-        if (!args.local() && !FirewallNotice.beforeListening()) {
+        // Knocking and joining only dial out; asking Windows questions first held the knock back, and "Not now" dropped it (2026-12-09)
+        if (!args.local() && args.role() == AppRole.HOST && !FirewallNotice.beforeListening()) {
             open(new Stage(), new AppArgs(AppRole.ASK, args.node(), args.shell(), args.sessionId(), args.password(), args.local()));
             return;
         }
