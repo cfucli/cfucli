@@ -14,7 +14,7 @@ final class PassphraseLease {
 
     static final int AGENT_MINUTES = 8 * 60;
 
-    /** What the trust window offers first for an agent: a day. The human still picks, with the passphrase, and the trust
+    /** What the approval window offers first for an agent: a day. The human still picks (F2 in the open window), and it
      *  ends when that agent process exits; 8 hours asked again in the middle of a long agent session (2026-12-09). */
     static final int AGENT_TRUST_OFFER = 24 * 60;
 

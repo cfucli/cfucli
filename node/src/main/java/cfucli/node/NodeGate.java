@@ -132,9 +132,11 @@ public final class NodeGate {
         if (current() == null) return new Refuse(PASSPHRASE, "no cfucli window is open to approve this");
         if (Wire.bool(lease, "force", false)) return new Refuse(PASSPHRASE, "the passphrase was asked for instead of the window");
         waiting.run();
-        var out = PassphraseLease.agentAbove(raw)
-                ? engine.trust(peer, raw, CfuScope.full(detail, PassphraseLease.AGENT_TRUST_OFFER), detail, null)
-                : engine.attest(peer, raw, new CfuScope(tier, detail, null), detail);
+        // An agent (user, 2026-12-09): approved in the open window with F2 alone, no passphrase (leasegate's approval
+        // window and its 2 s guard, not the trust window that always asks it), for everything, a day offered, anchored at
+        // the agent the window suggests; the approval ends when the agent exits.
+        var out = engine.attest(peer, raw, PassphraseLease.agentAbove(raw)
+                ? CfuScope.full(detail, PassphraseLease.AGENT_TRUST_OFFER) : new CfuScope(tier, detail, null), detail);
         return switch (out) {
             case Outcome.Allowed<?> ok -> {
                 publish();

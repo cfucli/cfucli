@@ -27,6 +27,21 @@ public final class CfuRules implements LeaseRules<CfuScope> {
         return false;
     }
 
+    static final int READ_FROM_A_TERMINAL = 4 * 60, AGENT = 24 * 60;
+
+    /** The user's choices of 2026-12-09, through leasegate 0.4's hook: a terminal's read-only approval lasts up to 4 hours
+     *  instead of 30 minutes (anything that changes things is capped as before); an AI agent's session can be approved
+     *  for up to a day with F2 alone in the open window, as long as the agent runs (its own shells and tools are not
+     *  breadth, so the live-descendant cap does not cut it to 30 minutes or nothing). Session roots and terminal hosts
+     *  are never asked here: leasegate keeps them at 0. */
+    @Override public DurationCaps.Result capByScope(DurationCaps.Result base, CfuScope s, AnchorCategory category) {
+        if (category == AnchorCategory.SHELL_OR_TAB && s.tier() == VerbClass.READ && base.minutes() > 0 && base.minutes() < READ_FROM_A_TERMINAL)
+            return new DurationCaps.Result(READ_FROM_A_TERMINAL, "cfucli, read-only from a terminal");
+        if (category == AnchorCategory.AGENT_SESSION && base.minutes() < AGENT)
+            return new DurationCaps.Result(AGENT, "cfucli, an AI agent's session");
+        return base;
+    }
+
     @Override public List<ScopeLine> describe(CfuScope s) {
         var tier = s.tier() == VerbClass.READ ? ScopeLine.narrow(READ_TEXT) : ScopeLine.wide(FULL_TEXT);
         return s.detail() == null ? List.of(tier) : List.of(tier, ScopeLine.note("asked for by: " + s.detail()));

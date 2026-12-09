@@ -119,6 +119,32 @@ class NodeGateTest {
         assertFalse(gate.trustedWindow(other), "the same pid with another start time is another process");
     }
 
+    /** Under an AI agent (this runs under one when an agent runs the tests; skipped otherwise): the window's ordinary
+     *  approval (F2 alone, no passphrase) for everything, a day offered, never the passphrase trust window. */
+    @Test
+    void anAgentIsApprovedInTheOrdinaryWindowForEverything() {
+        Assumptions.assumeTrue(PassphraseLease.agentAbove(ProcessTree.rawChain(me.pid())), "no AI agent above this test");
+        var seen = new AtomicReference<Approval.Request<CfuScope>>();
+        var trusts = new AtomicInteger();
+        gate.approver(new Approver() {
+            public Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r) {
+                seen.set(r);
+                var hop = PassphraseLease.agentHop(r.chain());
+                return Optional.of(new Approval.Decision<>(r.chain().get(hop), 60, 1440, r.requested()));
+            }
+
+            public Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r) {
+                trusts.incrementAndGet();
+                return Optional.empty();
+            }
+        });
+        assertEquals("allowed", code(call("sessions", Map.of(), Map.of())));
+        assertEquals(0, trusts.get(), "no trust window, so no passphrase");
+        assertEquals(VerbClass.FULL, seen.get().requested().tier());
+        assertEquals(PassphraseLease.AGENT_TRUST_OFFER, seen.get().requested().requestedMinutes());
+        assertEquals("allowed", code(call("exec", Map.of(), Map.of())), "the same approval covers commands");
+    }
+
     @Test
     void aCommandsOwnPassphraseCountsAsTheProof() {
         assertEquals("allowed", code(call("contact", Map.of("do", "add", "passphrase", PASS), Map.of())));
