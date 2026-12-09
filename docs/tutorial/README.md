@@ -20,7 +20,7 @@ Every action is a function key with no modifier, and every button wears its own 
 
 ![Relay setup, empty](02-relay-setup.png)
 
-Press **F5**. A relay is the meeting point both ends dial out to, which is what lets two machines find each other without either opening a port or having a fixed address.
+Choose **Relay setup**. A relay is the meeting point both ends dial out to, which is what lets two machines find each other without either opening a port or having a fixed address.
 
 Whoever invited you sends three lines. Paste them into the box — **F4** pastes from the clipboard if you would rather not use the mouse.
 

@@ -12,7 +12,8 @@ import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** cfucli's one Exit (PRP 0012) and the tray's status line, without a screen and without nodes:
- *  the rail's button and F11 reach the same question, which stops nothing unless asked to. The
+ *  the rail's button reaches the question, which stops nothing unless asked to, and F11 is not Exit (it is the
+ *  terminals' "keys to the shell" in the one key map, FKey). The
  *  tray itself is tried on runners, never here, because installing it puts a real icon on this
  *  desktop. */
 class ExitHeadlessTest {
@@ -137,7 +138,7 @@ class ExitHeadlessTest {
     }
 
     @Test
-    void theRailButtonAndF11AskTheSameQuestion() throws Exception {
+    void theRailButtonAsksAndF11IsNotExit() throws Exception {
         var p = probe(List.of(host()));
         p.answer()[0] = ExitCfucli.CANCEL;
         var label = onFx(() -> {
@@ -146,9 +147,9 @@ class ExitHeadlessTest {
             var b = (Button) buttons.stream().filter(n -> n instanceof Button).findFirst().orElseThrow();
             MainWindowHeadlessTest.png(p.w().stage.getScene().getRoot(), "window-exit.png");
             b.fire();
-            return b.getText() + " " + ((javafx.scene.control.Label) b.getGraphic()).getText();
+            return b.getText() + (b.getGraphic() == null ? "" : " (with a key)");
         });
-        assertEquals("Exit cfucli F11", label);
+        assertEquals("Exit cfucli", label, "no key on the rail's Exit");
         var byButton = p.asked().poll(5, TimeUnit.SECONDS);
         for (var i = 0; i < 100 && ExitCfucli.ASKING.get(); i++) Thread.sleep(20);
         onFx(() -> {
@@ -156,9 +157,9 @@ class ExitHeadlessTest {
             javafx.event.Event.fireEvent(scene, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F11, false, false, false, false));
             return null;
         });
-        var byKey = p.asked().poll(5, TimeUnit.SECONDS);
+        var byKey = p.asked().poll(2, TimeUnit.SECONDS);
         assertNotNull(byButton);
-        assertEquals(byButton, byKey);
+        assertNull(byKey, "F11 outside a terminal does nothing; it never exits");
         assertTrue(p.exits().isEmpty());
     }
 

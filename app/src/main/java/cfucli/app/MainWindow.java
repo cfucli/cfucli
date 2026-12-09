@@ -76,6 +76,8 @@ public final class MainWindow {
     /** Shrinks the terminal's font while the tab is too small for the host's columns, so lines never wrap (PRP 19). */
     HostFit ownFit;
     boolean ownStarting, ownSized;
+    /** F11: the embedded terminal passes the function keys to the far shell. */
+    boolean shellKeys;
 
     volatile Snapshot snap = Snapshot.EMPTY;
     volatile Conn conn = Conn.EMPTY;
@@ -171,7 +173,7 @@ public final class MainWindow {
         var bar = new HBox(18);
         bar.getStyleClass().add("statusbar");
         keys.setAlignment(Pos.CENTER_LEFT);
-        var check = new Label("Check for updates (F5)");
+        var check = new Label("Check for updates (" + FKey.UPDATE.key() + ")");
         check.getStyleClass().add("link");
         check.setOnMouseClicked(e -> checkUpdates());
         message.getStyleClass().add("warn");
@@ -277,13 +279,17 @@ public final class MainWindow {
             return;
         }
         if (e.isAltDown() || e.isControlDown()) return;
+        // the shell has the function keys (F11): all of them go to the terminal, except F11 itself
+        if (shellKeys && inOwnTerminal(e) && e.getCode() != FKey.SHELL_KEYS.code) return;
         if (inOwnTerminal(e) && !e.getCode().isFunctionKey()) return;
+        var f = FKey.of(e.getCode());
+        if (f.isPresent()) {
+            // a question over the window (the passphrase screens) has its own keys; behind it only F5 still works
+            if (gate.isVisible() && f.get() != FKey.UPDATE) return;
+            if (fkey(f.get())) e.consume();
+            return;
+        }
         switch (e.getCode()) {
-            case F5 -> checkUpdates();
-            case F9 -> spawn("--host");
-            case F10 -> spawn("--join");
-            case F11 -> ExitCfucli.from(this);
-            case F12 -> refresh();
             case ESCAPE -> {
                 // Esc in a box being typed into belongs to the box; elsewhere it hides the window to the tray
                 if (e.getTarget() instanceof TextInputControl) return;
@@ -305,17 +311,51 @@ public final class MainWindow {
                     render();
                     keepKeys();
                     e.consume();
-                } else if (isConn() && e.getCode() == KeyCode.F6) { if (ownTerminalShowing()) matchHost(); else showSessionWindow(); }
-                else if (isConn() && e.getCode() == KeyCode.F8) endSession();
-                else if ("home".equals(outer) && e.getCode() == KeyCode.F3) addContact();
-                else if ("appr".equals(outer) && e.getCode() == KeyCode.F4 && !nudgedLeases().isEmpty()) extend(text(nudgedLeases().get(0), "name"));
-                else if ("set".equals(outer) && e.getCode() == KeyCode.F7) { if (snap.signedInAs() == null) signIn(); else signOut(); }
-                else return;
-                e.consume();
+                }
                 return;
             }
         }
         e.consume();
+    }
+
+    /** The main window's part of the one key map (FKey); false when the key means nothing on this tab. */
+    boolean fkey(FKey f) {
+        switch (f) {
+            case UPDATE -> checkUpdates();
+            case SHARE -> spawn("--host");
+            case CONNECT -> spawn("--join");
+            case ADD_PERSON -> {
+                if (!"home".equals(outer)) return false;
+                addContact();
+            }
+            case SIGN_IN -> {
+                if (!"set".equals(outer)) return false;
+                if (snap.signedInAs() == null) signIn(); else signOut();
+            }
+            case MATCH_HOST -> {
+                if (!ownTerminalShowing()) return false;
+                matchHost();
+            }
+            case END -> {
+                if (!isConn()) return false;
+                endSession();
+            }
+            case SHELL_KEYS -> {
+                if (!ownTerminalShowing()) return false;
+                shellKeys(!shellKeys);
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** F11 in the connection tab, as in the session windows: the far shell gets F1 to F12 (F11 excepted) until F11 again. */
+    void shellKeys(boolean on) {
+        shellKeys = on;
+        message.setText(on ? "the shell has the function keys - F11 takes them back" : "the function keys are the window's again");
+        render();
     }
 
     boolean isConn() {
@@ -562,12 +602,17 @@ public final class MainWindow {
 
     void renderKeys() {
         keys.getChildren().clear();
+        // every key here comes from the one map (FKey), with its own words
         var pairs = switch (outer) {
-            case "home" -> List.of("Enter", "connect", "F3", "add a person", "F9", "share this machine", "F10", "connect by id", "PgDn", "next tab");
-            case "set" -> List.of("Up/Down", "pages", "F7", snap.signedInAs() == null ? "sign in" : "sign out", "F5", "check updates", "PgDn", "next tab");
-            case "appr" -> nudgedLeases().isEmpty() ? List.of("F12", "refresh", "PgDn", "next tab")
-                    : List.of("F4", "extend the lease nearly over", "F12", "refresh", "PgDn", "next tab");
-            default -> List.of("Up/Down", "inner tabs", "F6", ownTerminalShowing() ? "match host size" : "open its window", "F8", "end session", "Ctrl+Down", "next tab");
+            case "home" -> List.of("Enter", "connect", FKey.ADD_PERSON.key(), FKey.ADD_PERSON.does, FKey.SHARE.key(), FKey.SHARE.does,
+                    FKey.CONNECT.key(), FKey.CONNECT.does, "PgDn", "next tab");
+            case "set" -> List.of("Up/Down", "pages", FKey.SIGN_IN.key(), snap.signedInAs() == null ? "sign in" : "sign out",
+                    FKey.UPDATE.key(), FKey.UPDATE.does, "PgDn", "next tab");
+            case "appr" -> List.of("PgDn", "next tab", "PgUp", "previous tab");
+            default -> ownTerminalShowing()
+                    ? List.of(FKey.MATCH_HOST.key(), FKey.MATCH_HOST.does, FKey.END.key(), FKey.END.does,
+                            FKey.SHELL_KEYS.key(), shellKeys ? "take the keys back from the shell" : FKey.SHELL_KEYS.does, "PgDn", "next tab")
+                    : List.of("Up/Down", "inner tabs", FKey.END.key(), FKey.END.does, "PgDn", "next tab");
         };
         for (var i = 0; i + 1 < pairs.size(); i += 2) {
             var k = new Label(pairs.get(i));
@@ -854,9 +899,9 @@ public final class MainWindow {
                 + " · double-click or Enter to connect, Delete to remove"));
         box.getChildren().add(scroll(cards));
         box.getChildren().add(row(10,
-                button("F3 Add person", false, () -> addContact()),
-                button("F9 Share this machine", false, () -> spawn("--host")),
-                button("F10 Connect by session id", false, () -> spawn("--join"))));
+                button(FKey.ADD_PERSON.on("Add person"), false, () -> addContact()),
+                button(FKey.SHARE.on("Share this machine"), false, () -> spawn("--host")),
+                button(FKey.CONNECT.on("Connect by session id"), false, () -> spawn("--join"))));
         return box;
     }
 
@@ -1000,6 +1045,7 @@ public final class MainWindow {
         ownView = null;
         ownFit = null;
         ownStarting = false;
+        shellKeys = false;
         if (view != null) {
             try {
                 view.close();
@@ -1081,9 +1127,9 @@ public final class MainWindow {
         var form = form();
         var who = snap.signedInAs();
         form.addRow(0, dim("Signed in as"), who == null
-                ? row(10, warn("not signed in"), button("F7 Sign in with Google", true, this::signIn))
+                ? row(10, warn("not signed in"), button(FKey.SIGN_IN.on("Sign in with Google"), true, this::signIn))
                 : row(10, avatar(who, text(snap.status(), "picture")), new Label(who), button("Switch user", false, this::switchUser),
-                        button("F7 Sign out", false, this::signOut)));
+                        button(FKey.SIGN_IN.on("Sign out"), false, this::signOut)));
         form.addRow(1, dim("My picture"), row(10, avatar(who == null ? "?" : who, text(snap.status(), "picture")),
                 sub("from your Google account, at sign-in"), who == null ? new Label("") : button("Refresh picture", false, this::switchUser)));
         form.addRow(2, dim("Passphrase"), row(10, button("Change passphrase…", false, this::changePassphrase),
@@ -1167,7 +1213,7 @@ public final class MainWindow {
         box.getChildren().add(h1("Updates"));
         var form = form();
         form.addRow(0, dim("This version"), new Label("cfucli " + version()));
-        form.addRow(1, dim("Check"), button("F5 Check for updates", false, this::checkUpdates));
+        form.addRow(1, dim("Check"), button(FKey.UPDATE.on("Check for updates"), false, this::checkUpdates));
         box.getChildren().add(form);
         return box;
     }
@@ -1196,7 +1242,7 @@ public final class MainWindow {
                 var ends = stamp(until) + (ended ? " (ended)" : "");
                 var left = new Label(ended ? "ended" : timeLeft(until));
                 if (a.path("nudge").asBoolean(false) || ended) left.getStyleClass().add("warn");
-                var extendBtn = button(a.path("nudge").asBoolean(false) && nudgedLeases().get(0) == a ? "F4 Extend" : "Extend", false, () -> extend(name));
+                var extendBtn = button("Extend", a.path("nudge").asBoolean(false) && nudgedLeases().get(0) == a, () -> extend(name));
                 grid.addRow(r++, new Label(name), new Label(stamp(text(a, "granted"))), new Label(ends), left,
                         row(8, extendBtn, button("Withdraw", false, () -> revoke(name)).also("d")));
             }
@@ -1329,7 +1375,7 @@ public final class MainWindow {
         var who = c == null ? outer : connTitle(c);
         var detail = c == null ? "" : Objects.toString(c.detail(), "");
         var head = new HBox(12, avatar(who), new VBox(h1(who), sub(detail)), grow(new Region()),
-                button("F6 Open its window", false, this::showSessionWindow), button("F8 End session", false, this::endSession).also("d"));
+                button("Open its window", false, this::showSessionWindow), button(FKey.END.on("End session"), false, this::endSession).also("d"));
         head.setAlignment(Pos.CENTER_LEFT);
         var silent = silentLine(c);
         return silent == null ? head : new VBox(8, head, silent);
@@ -1371,7 +1417,8 @@ public final class MainWindow {
         var box = content();
         var remote = ownSession.remote();
         var head = new HBox(12, h1("Human-visible terminal"), sub(c == null || c.shell() == null ? "" : c.shell()), grow(new Region()),
-                button("F6 Match host size", false, this::matchHost));
+                button(FKey.MATCH_HOST.on("Match host size"), false, this::matchHost),
+                button(FKey.SHELL_KEYS.on(shellKeys ? "Keys back from the shell" : "Keys to the shell"), shellKeys, () -> shellKeys(!shellKeys)));
         head.setAlignment(Pos.CENTER_LEFT);
         var pane = ownView.pane();
         VBox.setVgrow(pane, Priority.ALWAYS);
@@ -1387,7 +1434,7 @@ public final class MainWindow {
         if (ownView != null && ownHost != null && outer.equals(ownHost.node())) return ownTerminal(c);
         var box = content();
         var head = new HBox(12, h1("Human-visible terminal"), sub(c == null || c.shell() == null ? "" : c.shell()), grow(new Region()),
-                button("F6 Open its window to type", true, this::showSessionWindow));
+                button("Open its window to type", true, this::showSessionWindow));
         head.setAlignment(Pos.CENTER_LEFT);
         var area = new TextArea(conn.terminal());
         area.setEditable(false);

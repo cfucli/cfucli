@@ -31,8 +31,8 @@ public final class HostWindow {
     final FxLabel state = Ui.pill("waiting", "pill-wait");
     final FxLabel where = label("").styleClass("card-detail");
     final FxLabel flags = Ui.pill("", "pill-locked").visible(false);
-    final FxButton lock = button("F2  Lock remote");
-    final FxButton viewOnly = button("F3  View only");
+    final FxButton lock = button(FKey.LOCK.on("Lock remote"));
+    final FxButton viewOnly = button("View only");
     final FxLabel legendTail = label("").styleClass("label");
     final FxLabel logHint = label("").styleClass("label", "hint");
     final FxLabel flash = label("").styleClass("label", "hint");
@@ -64,13 +64,14 @@ public final class HostWindow {
                 where, flags);
         bar.node.getChildren().add(Ui.spacer());
         bar.nodes(
-                button("F4  Copy invite").styleClass("primary").onAction(e -> copyInvite()),
-                button("F1  Details").onAction(e -> details()),
+                button(FKey.COPY_INVITE.on("Copy invite")).styleClass("primary").onAction(e -> copyInvite()),
+                button(FKey.DETAILS.on("Details")).onAction(e -> details()),
                 lock, viewOnly,
-                button("F9  End").styleClass("danger").onAction(e -> endAndClose()));
+                button(FKey.END.on("End")).styleClass("danger").onAction(e -> endAndClose()));
+        // keyless in the one map (FKey): buttons only
+        bar.nodes(SessionButtons.of(() -> Ui.copy(session.sessionId()), d -> Fonts.step(host, view, d, this::refresh), view::clear));
 
-        var legend = Ui.legend("F4", "copy invite", "F5", "copy id", "F6 F7", "font size",
-                "F8", "clear this view", "F12", "activity log", "F11", "keys to shell");
+        var legend = Ui.legend(FKey.legend(FKey.DETAILS, FKey.LOCK, FKey.COPY_INVITE, FKey.END, FKey.LOG, FKey.SHELL_KEYS));
         legend.add(legendTail);
         legend.add(flash);
         legend.add(logHint);
@@ -80,19 +81,14 @@ public final class HostWindow {
         var scene = scene(borderPane().top(bar).center(split).bottom(vbox().nodes(ways, legend)));
         Ui.dress(scene);
         Keys.functionKeys(scene, ownsFunctionKeys::get, Map.of(
-                KeyCode.F1, this::details,
-                KeyCode.F2, () -> session.locked(!session.locked()),
-                KeyCode.F3, () -> session.viewOnly(!session.viewOnly()),
-                KeyCode.F4, this::copyInvite,
-                KeyCode.F5, () -> Ui.copy(session.sessionId()),
-                KeyCode.F6, () -> Fonts.step(host, view, -TerminalView.FONT_STEP, this::refresh),
-                KeyCode.F7, () -> Fonts.step(host, view, TerminalView.FONT_STEP, this::refresh),
-                KeyCode.F8, view::clear,
-                KeyCode.F9, this::endAndClose,
-                KeyCode.F12, this::toggleLog));
+                FKey.DETAILS.code, this::details,
+                FKey.LOCK.code, () -> session.locked(!session.locked()),
+                FKey.COPY_INVITE.code, this::copyInvite,
+                FKey.END.code, this::endAndClose,
+                FKey.LOG.code, this::toggleLog));
         // F11 sits outside that map: it is the one key that must still work when the map is off.
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (!Keys.plain(e, KeyCode.F11)) return;
+            if (!Keys.plain(e, FKey.SHELL_KEYS.code)) return;
             e.consume();
             ownsFunctionKeys.set(!ownsFunctionKeys.get());
             refresh();
@@ -158,8 +154,8 @@ public final class HostWindow {
         state.text(connected ? "live" : "waiting").styleClass("pill", connected ? "pill-live" : "pill-wait");
         where.text(session.pty().command() + "  ·  " + view.columns() + "x" + view.rows()
                    + "  ·  " + Math.round(view.fontSize()) + "pt  ·  " + waitingFor(connected));
-        lock.text(session.locked() ? "F2  Unlock remote" : "F2  Lock remote");
-        viewOnly.text(session.viewOnly() ? "F3  Allow typing" : "F3  View only");
+        lock.text(FKey.LOCK.on(session.locked() ? "Unlock remote" : "Lock remote"));
+        viewOnly.text(session.viewOnly() ? "Allow typing" : "View only");
         var restricted = session.locked() ? "remote locked out" : session.viewOnly() ? "remote is view only" : null;
         flags.visible(restricted != null).text(restricted == null ? "" : restricted)
                 .styleClass("pill", session.locked() ? "pill-locked" : "pill-view");

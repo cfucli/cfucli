@@ -12,11 +12,8 @@ final class SideColumn {
     static VBox of(VBox rail, Runnable exit) {
         var empty = VertBar.dragArea(new Region());
         VBox.setVgrow(empty, Priority.ALWAYS);
-        var key = new Label("F11");
-        key.getStyleClass().add("kbd");
-        var quit = new Button("Exit cfucli", key);
-        quit.setContentDisplay(ContentDisplay.RIGHT);
-        quit.setGraphicTextGap(10);
+        // no key: F11 is the terminals' "keys to the shell" everywhere (FKey), and no other key means only this
+        var quit = new Button("Exit cfucli");
         quit.getStyleClass().add("exit");
         // never focused: it was first in line, and a stray Enter would have quit
         quit.setFocusTraversable(false);

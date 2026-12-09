@@ -56,12 +56,13 @@ public final class ViewerWindow {
                 where, flags);
         bar.node.getChildren().add(Ui.spacer());
         bar.nodes(
-                button("F1  Details").onAction(e -> details()),
-                button("F10  Match host size").onAction(e -> matchHost()),
-                button("F9  Leave").styleClass("danger").onAction(e -> leaveAndClose()));
+                button(FKey.DETAILS.on("Details")).onAction(e -> details()),
+                button(FKey.MATCH_HOST.on("Match host size")).onAction(e -> matchHost()),
+                button(FKey.END.on("Leave")).styleClass("danger").onAction(e -> leaveAndClose()));
+        // keyless in the one map (FKey): buttons only
+        bar.nodes(SessionButtons.of(() -> Ui.copy(session.sessionId()), d -> Fonts.step(host, view, d, this::refresh), view::clear));
 
-        var legend = Ui.legend("F4", "copy id", "F6 F7", "font size", "F8", "clear this view",
-                "F12", "activity log", "F11", "keys to shell");
+        var legend = Ui.legend(FKey.legend(FKey.DETAILS, FKey.MATCH_HOST, FKey.END, FKey.LOG, FKey.SHELL_KEYS));
         legend.add(legendTail);
         legend.add(logHint);
 
@@ -70,16 +71,12 @@ public final class ViewerWindow {
         var scene = scene(borderPane().top(bar).center(split).bottom(vbox().nodes(ways, legend)));
         Ui.dress(scene);
         Keys.functionKeys(scene, ownsFunctionKeys::get, Map.of(
-                KeyCode.F1, this::details,
-                KeyCode.F4, () -> Ui.copy(session.sessionId()),
-                KeyCode.F6, () -> Fonts.step(host, view, -TerminalView.FONT_STEP, this::refresh),
-                KeyCode.F7, () -> Fonts.step(host, view, TerminalView.FONT_STEP, this::refresh),
-                KeyCode.F8, view::clear,
-                KeyCode.F9, this::leaveAndClose,
-                KeyCode.F10, this::matchHost,
-                KeyCode.F12, this::toggleLog));
+                FKey.DETAILS.code, this::details,
+                FKey.MATCH_HOST.code, this::matchHost,
+                FKey.END.code, this::leaveAndClose,
+                FKey.LOG.code, this::toggleLog));
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (!Keys.plain(e, KeyCode.F11)) return;
+            if (!Keys.plain(e, FKey.SHELL_KEYS.code)) return;
             e.consume();
             ownsFunctionKeys.set(!ownsFunctionKeys.get());
             refresh();

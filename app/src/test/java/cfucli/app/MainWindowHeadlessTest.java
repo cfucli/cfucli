@@ -328,7 +328,7 @@ class MainWindowHeadlessTest {
         });
         var page = (String) r[0];
         assertTrue(page.contains("4 days left") || page.contains("5 days left"), page);
-        assertTrue(page.contains("F4 Extend"), "the nudged lease has the F4 action: " + page);
+        assertTrue(page.contains("Extend"), "the nudged lease has its Extend button (a button only in the one key map): " + page);
         assertTrue(((String) r[1]).contains("Carla"), "the status bar reminds: " + r[1]);
         @SuppressWarnings("unchecked") var warned = (List<String>) r[2];
         assertTrue(warned.stream().anyMatch(s -> s.contains("left")), "marked");

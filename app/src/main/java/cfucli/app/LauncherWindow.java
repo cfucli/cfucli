@@ -53,14 +53,15 @@ public final class LauncherWindow {
                 hbox($ -> $.spacing(8)).nodes(
                         label("shell").styleClass("subtitle"),
                         shellBox,
-                        button("F2  Start sharing").styleClass("primary").onAction(e -> host())));
+                        button(FKey.SHARE.on("Start sharing")).styleClass("primary").onAction(e -> host())));
 
         // Said here, before anything is attempted. A copy that shipped without credentials will
         // start a session quite happily and simply be unreachable, and the person finds out only
         // when the far end cannot connect - by which time they are debugging the wrong thing.
         var relayRow = hbox($ -> $.spacing(8)).nodes(
                 relayStatus,
-                button("F5  Relay setup").onAction(e -> relaySetup()));
+                button("Relay setup").onAction(e -> relaySetup()),
+                button("Open the cfucli window").onAction(e -> manager()));
 
         var connect = vbox($ -> $.spacing(7).padding(14).styleClass("bar")).nodes(
                 label("Connect to a shared machine").styleClass("card-title"),
@@ -69,7 +70,7 @@ public final class LauncherWindow {
                 hbox($ -> $.spacing(8)).nodes(
                         label("invite").styleClass("subtitle"), sessionField,
                         label("password").styleClass("subtitle"), passwordField,
-                        button("F3  Connect").styleClass("primary").onAction(e -> join())));
+                        button(FKey.CONNECT.on("Connect")).styleClass("primary").onAction(e -> join())));
 
         var nodeRow = hbox($ -> $.spacing(8)).nodes(
                 label("node name").styleClass("subtitle"),
@@ -86,16 +87,15 @@ public final class LauncherWindow {
         Ui.dress(scene);
         // A downloaded exe run from wherever the browser put it: not on the PATH, no shortcut.
         var installable = SelfInstall.candidate();
+        // the one key map (FKey): share F9, connect F10, install or update F5; the rest are buttons
         var keys = new HashMap<KeyCode, Runnable>(Map.of(
-                KeyCode.F2, this::host,
-                KeyCode.F3, this::join,
-                KeyCode.F4, this::manager,
-                KeyCode.F5, this::relaySetup));
+                FKey.SHARE.code, this::host,
+                FKey.CONNECT.code, this::join));
         if (installable != null) {
             ((javafx.scene.layout.VBox) scene.getRoot()).getChildren().add(hbox($ -> $.spacing(8)).nodes(
                     label("Not installed: \"cfucli\" is not on the PATH and there is no shortcut.").styleClass("card-detail"),
-                    button("F6  Install on this machine").onAction(e -> install(installable))).node);
-            keys.put(KeyCode.F6, () -> install(installable));
+                    button(FKey.UPDATE.on("Install on this machine")).onAction(e -> install(installable))).node);
+            keys.put(FKey.UPDATE.code, () -> install(installable));
         }
         Keys.functionKeys(scene, () -> true, keys);
         Keys.onEscape(scene, stage::close);
@@ -107,10 +107,8 @@ public final class LauncherWindow {
         stage.setOnHidden(e -> Idle.exitIfNothingLeft());
         stage.setScene(scene);
         var legend = installable == null
-                ? Ui.legend("F2", "share this machine", "F3", "connect to one",
-                        "F4", "manager", "F5", "relay setup", "Esc", "close")
-                : Ui.legend("F2", "share this machine", "F3", "connect to one",
-                        "F4", "manager", "F5", "relay setup", "F6", "install", "Esc", "close");
+                ? Ui.legend(FKey.SHARE.key(), FKey.SHARE.does, FKey.CONNECT.key(), "connect to one", "Esc", "close")
+                : Ui.legend(FKey.SHARE.key(), FKey.SHARE.does, FKey.CONNECT.key(), "connect to one", FKey.UPDATE.key(), "install", "Esc", "close");
         ((javafx.scene.layout.VBox) scene.getRoot()).getChildren().add(legend.node);
         stage.show();
     }

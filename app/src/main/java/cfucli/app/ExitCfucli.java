@@ -3,7 +3,7 @@ package cfucli.app;
 import module java.base;
 import javafx.application.Platform;
 
-/** cfucli's one Exit: the rail's button, F11, the tray menu's row, and the window's close when the
+/** cfucli's one Exit: the rail's button, the tray menu's row, and the window's close when the
  *  desktop has no tray all come here. Sessions and background nodes are processes of their own, so
  *  leaving them running or stopping them is the person's choice, asked whenever there is anything
  *  to lose. A session held in the window itself ends with it either way. */
