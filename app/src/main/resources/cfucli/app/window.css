@@ -156,3 +156,13 @@
 .term-out { -fx-fill: #d1d7dd; }
 .term-err { -fx-fill: #ff9492; }
 .term-dim { -fx-fill: #7d8590; }
+/* Choice boxes and the number box (Add a person's lease, Settings' tab count) came out in the light default theme. */
+.combo-box, .spinner { -fx-background-color: #15181c; -fx-background-radius: 0; -fx-border-color: #4a525d; -fx-border-radius: 0; }
+.combo-box .list-cell { -fx-text-fill: #e6e8eb; -fx-background-color: transparent; }
+.combo-box .arrow-button, .spinner .increment-arrow-button, .spinner .decrement-arrow-button { -fx-background-color: transparent; }
+.combo-box .arrow, .spinner .increment-arrow, .spinner .decrement-arrow { -fx-background-color: #949ba5; }
+.combo-box:focused, .spinner:focused { -fx-border-color: #4ea1ff; }
+.combo-box-popup .list-view { -fx-background-color: #262b32; -fx-border-color: #4a525d; }
+.combo-box-popup .list-cell { -fx-background-color: #262b32; -fx-text-fill: #e6e8eb; }
+.combo-box-popup .list-cell:hover, .combo-box-popup .list-cell:selected { -fx-background-color: #1c2c42; }
+.spinner .text-field { -fx-border-color: transparent; }

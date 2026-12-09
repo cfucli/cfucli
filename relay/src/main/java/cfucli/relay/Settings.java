@@ -30,6 +30,8 @@ public final class Settings extends Settings_A {
     /** Whether contacts see this person's name and Google picture beside the machine (the heartbeat carries them). */
     Boolean shareProfile = Boolean.TRUE;
     Boolean presenceAvailable = Boolean.FALSE;
+    /** The person chose to go on without signing in (Upstash or an own relay set): the window stops suggesting it. */
+    Boolean signInWaived = Boolean.FALSE;
     Double terminalFontSize = 13.5;
     /** How many agentic exchanges the window shows as tabs per connection; all are kept regardless. */
     Integer agenticTabs = 100;

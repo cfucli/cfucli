@@ -170,6 +170,15 @@ public final class MainWindow {
         check.getStyleClass().add("link");
         check.setOnMouseClicked(e -> checkUpdates());
         message.getStyleClass().add("warn");
+        // a word about what just happened, not a state: "passphrase set" stayed in the bar all day; something still
+        // going on (ends in "…") stays until it is replaced
+        var fade = new PauseTransition(javafx.util.Duration.seconds(20));
+        fade.setOnFinished(x -> {
+            if (!message.getText().endsWith("…")) message.setText("");
+        });
+        message.textProperty().addListener((o, was, is) -> {
+            if (is != null && !is.isEmpty()) fade.playFromStart();
+        });
         leaseNote.getStyleClass().add("warn");
         for (var l : List.of(usage, version, check, leaseNote)) l.setMinWidth(Region.USE_PREF_SIZE);
         keys.setMinWidth(0);
@@ -227,9 +236,21 @@ public final class MainWindow {
     public void show() {
         approverLinks.start();
         stage.show();
+        onScreen();
         stage.setIconified(false);
         stage.toFront();
         stage.requestFocus();
+    }
+
+    /** Shown again from the tray or a second start, the window came back partly off the screen (seen on a runner):
+     *  it is moved back within the screen it is mostly on. */
+    void onScreen() {
+        var screens = javafx.stage.Screen.getScreensForRectangle(stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight());
+        var b = (screens.isEmpty() ? javafx.stage.Screen.getPrimary() : screens.getFirst()).getVisualBounds();
+        if (stage.getWidth() > b.getWidth()) stage.setWidth(b.getWidth());
+        if (stage.getHeight() > b.getHeight()) stage.setHeight(b.getHeight());
+        stage.setX(Math.clamp(stage.getX(), b.getMinX(), b.getMaxX() - stage.getWidth()));
+        stage.setY(Math.clamp(stage.getY(), b.getMinY(), b.getMaxY() - stage.getHeight()));
     }
 
     void key(KeyEvent e) {
@@ -372,8 +393,8 @@ public final class MainWindow {
         var vault = quiet(() -> c.call("vault", Map.of("do", "status"), CALL));
         // Not let in yet (locked, or this window has not proved the passphrase): asking for contacts would only bring
         // back a refusal written for a terminal, shown behind the unlock screen, or ask another window every 3 s.
-        if (vault != null && vault.path("exists").asBoolean(false)
-                && (!vault.path("unlocked").asBoolean(false) || !vault.path("trusted").asBoolean(true)))
+        if (vault != null && (!vault.path("exists").asBoolean(true)
+                || !vault.path("unlocked").asBoolean(false) || !vault.path("trusted").asBoolean(true)))
             return new Snapshot(nodes, q, status, usage, null, LOCKED, null, LOCKED, null, vault, null, null);
         JsonNode contacts = null, approvals = null, online = null;
         String contactsError = null, approvalsError = null;
@@ -584,7 +605,8 @@ public final class MainWindow {
         var s = cfucli.relay.SettingsStore.load();
         var other = s.restUrl() != null || s.ownRelay() != null;
         if (!other) return Gate.FORCE;
-        return gateWaived ? Gate.NONE : Gate.SUGGEST;
+        // waived once is waived: it came back at every start of the window, one more question each day
+        return gateWaived || Boolean.TRUE.equals(s.signInWaived()) ? Gate.NONE : Gate.SUGGEST;
     }
 
     void renderGate() {
@@ -634,11 +656,14 @@ public final class MainWindow {
                             + "default cfucli relay, lets people find you, and lets each side see who the other really is."),
                     opt("F2", "Sign in with Google", "recommended; opens the browser", true),
                     opt("F3", "Import an Upstash relay file…", "your own relay instead; signing in is still recommended", false));
-            default -> box.getChildren().addAll(h3("Sign in to a cfucli relay?"),
-                    note("Only your Upstash relay is set up. Sign in as well, so cfucli can use the default relay (or your own) "
-                            + "when Upstash is slow or full, people can find you, and each side can see who the other is."),
-                    opt("F2", "Sign in with Google", "strongly recommended", true),
-                    opt("Esc", "Go on with Upstash only", "the other side will see you as anonymous", false));
+            default -> {
+                var mine = cfucli.relay.SettingsStore.load().ownRelay() != null ? "your own relay" : "your Upstash relay";
+                box.getChildren().addAll(h3("Sign in to a cfucli relay?"),
+                        note("Only " + mine + " is set up. Sign in as well, so cfucli can use the default relay "
+                                + "when that one is slow or full, people can find you, and each side can see who the other is."),
+                        opt("F2", "Sign in with Google", "strongly recommended", true),
+                        opt("Esc", "Go on with " + mine + " only", "the other side will see you as anonymous; Settings, Account signs in later", false));
+            }
         }
         gate.getChildren().setAll(box);
         if (g == Gate.SETUP || g == Gate.UNLOCK) {
@@ -714,6 +739,11 @@ public final class MainWindow {
             case ESCAPE -> {
                 if (g == Gate.SUGGEST) {
                     gateWaived = true;
+                    try {
+                        cfucli.relay.SettingsStore.update(x -> x.signInWaived(true));
+                    } catch (RuntimeException ignored) {
+                        // not remembered: asked again at the next start, no worse than before
+                    }
                     renderGate();
                 }
             }
@@ -787,9 +817,15 @@ public final class MainWindow {
             if (snap.contacts() != null && contains(snap.contacts().path("contacts"), id)) continue;
             people.add(card(id, text(o, "node") + " · online", "on", null, null));
         }
+        if (LOCKED.equals(snap.contactsError())) {
+            // the unlock (or first passphrase) screen is over this page; underneath, one quiet line
+            box.getChildren().add(note(snap.vault() != null && !snap.vault().path("exists").asBoolean(true)
+                    ? "Choose your passphrase first: your contacts are kept under it."
+                    : "Your contacts are locked. Unlock cfucli with your passphrase to see them."));
+            return box;
+        }
         if (snap.contactsError() != null) {
-            box.getChildren().add(note(LOCKED.equals(snap.contactsError()) ? "Your contacts are locked. Unlock cfucli with your passphrase to see them."
-                    : "Contacts are locked: " + snap.contactsError() + ". Unlock with your passphrase to see them."));
+            box.getChildren().add(note("Contacts are locked: " + snap.contactsError() + ". Unlock with your passphrase to see them."));
             box.getChildren().add(row(10, button("Unlock…", false, this::unlockDialog)));
         }
         if (people.isEmpty() && snap.contactsError() == null)
