@@ -45,6 +45,9 @@ public final class WindowCmd implements Callable<Integer> {
             + " (or lets itself in over a node already unlocked) without anyone typing it, for a script that restarts the window")
     boolean passphraseStdin;
 
+    @Option(names = "--vault-from", hidden = true, description = "the node to ask for the open vault (set by the window that starts this one)")
+    String vaultFrom;
+
     @Option(names = {"-h", "--help"}, usageHelp = true, description = "usage for this verb; see 'cfucli guide' for the manual")
     boolean help;
 
@@ -73,6 +76,7 @@ public final class WindowCmd implements Callable<Integer> {
         if (shell != null) a.addAll(List.of("--shell", shell));
         if (local) a.add("--local");
         if (passphraseStdin) a.add("--passphrase-stdin");
+        if (vaultFrom != null) a.add(cfucli.node.DelegatedUnlock.ARG + vaultFrom);
         return a;
     }
 }

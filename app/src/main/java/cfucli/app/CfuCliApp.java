@@ -12,6 +12,9 @@ import littlejlib.vertbar.VertBar;
  *  and from the launcher window when a person does. */
 public final class CfuCliApp extends Application {
 
+    /** The node the window that started this one named for the open vault, if any (DelegatedUnlock). */
+    static cfucli.node.NodeInfo vaultFrom;
+
     @Override
     public void start(Stage stage) {
         // Every exit path in this app is explicit, because closing a window has to end a session
@@ -21,6 +24,7 @@ public final class CfuCliApp extends Application {
         // Started with nothing to do (a double-click, the Start menu): the main window with its tray,
         // which is where a person begins. A script names its role.
         var raw = getParameters().getRaw();
+        vaultFrom = cfucli.node.DelegatedUnlock.named(raw).orElse(null);
         open(stage, raw.isEmpty() ? new AppArgs(AppRole.TRAY, AppArgs.DEFAULT_NODE, null, null, null, false) : AppArgs.parse(raw));
     }
 
@@ -49,6 +53,7 @@ public final class CfuCliApp extends Application {
         if (host == null) return;
         var service = host.service();
         service.gate().localApprover(FxApprover.inProcess(service));
+        service.handoverFrom(vaultFrom);
         service.consent(new FxConsentGate(() -> stage.isShowing() ? stage : null));
         service.window(new StageControl(stage));
         // "cfucli node stop" ends the node inside this process. Without this the window stays

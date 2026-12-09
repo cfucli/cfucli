@@ -2,6 +2,7 @@ package cfucli.app;
 
 import module java.base;
 import cfucli.node.DelegatedUnlock;
+import cfucli.node.NodeInfo;
 
 /** Starting another window as its own process, which is what the manager's "share" and "connect"
  *  entries do.
@@ -23,10 +24,10 @@ public final class Relaunch {
         }
     }
 
-    /** {@code handover}: the one-time secret its node gave this window for the new one (null for none), so the new
-     *  window is handed the open vault instead of asking the passphrase (VaultHandover). It goes in the new process's
-     *  environment only; a secret this process was started with is never passed on. */
-    public static Process spawn(String handover, String... args) {
+    /** {@code from}: the node this window is let in to (null for none). The new window is told to ask that node, and
+     *  only that one, for the open vault, and right after it starts the node is told the new process is this window's
+     *  own, so it is handed the vault once instead of asking the passphrase (DelegatedUnlock, re-audit 1 N1). */
+    public static Process spawn(NodeInfo from, String... args) {
         var command = new ArrayList<String>();
         var exe = selfExe();
         if (exe != null) {
@@ -43,11 +44,11 @@ public final class Relaunch {
                     "-XX:+PerfDisableSharedMem", "--enable-native-access=ALL-UNNAMED", "-cp", jar().toString(), Main.class.getName()));
         }
         command.addAll(List.of(args));
+        if (from != null) command.add(DelegatedUnlock.arg(from));
         try {
-            var pb = new ProcessBuilder(command).inheritIO();
-            pb.environment().remove(DelegatedUnlock.ENV);
-            if (handover != null) pb.environment().put(DelegatedUnlock.ENV, handover);
-            return pb.start();
+            var p = new ProcessBuilder(command).inheritIO().start();
+            if (from != null) DelegatedUnlock.started(from, p.pid());
+            return p;
         } catch (IOException e) {
             throw new UncheckedIOException("cannot start another cfucli window", e);
         }

@@ -102,7 +102,7 @@ public final class TrayRole {
         try {
             var args = new ArrayList<>(List.of(role));
             args.addAll(List.of("--node", NodeHost.freeName(AppArgs.DEFAULT_NODE)));
-            Relaunch.spawn(manager == null ? null : manager.handoverSecret(), args.toArray(String[]::new));
+            Relaunch.spawn(manager == null ? null : manager.handoverFrom(), args.toArray(String[]::new));
         } catch (RuntimeException e) {
             tray.balloon("cfucli", Dialogs.reason(e), false, manager::show);
         }

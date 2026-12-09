@@ -325,17 +325,23 @@ public final class NodeService implements AutoCloseable {
         return status;
     }
 
-    /** Asks another running node that has the vault open to hand it over; its window asks the human.
-     *  Still locked afterwards (no such node, no window, refused) means: ask the passphrase. The
-     *  windows that node trusts are trusted here too. */
+    /** The one node this node may ask for the open vault (DelegatedUnlock): named on the command line of a window a
+     *  trusted window started, or the node the window in this process is let in to. None: the passphrase. */
+    volatile NodeInfo handoverFrom;
+
+    public void handoverFrom(NodeInfo from) {
+        handoverFrom = from;
+    }
+
+    /** Asks that node to hand over its open vault. Still locked afterwards (none named, refused) means: ask the
+     *  passphrase. The windows that node trusts are trusted here too, once its key has opened the vault. */
     JsonNode unlockFromAnother() {
         return unlockFromAnother(w -> {});
     }
 
-    /** {@code waiting} hears when that node's window is asking the human, so a window here need not ask too. */
     public JsonNode unlockFromAnother(Consumer<String> waiting) {
         if (vault.open != null || !Vault.exists()) return vault.status();
-        DelegatedUnlock.ask(node, waiting).ifPresent(r -> {
+        DelegatedUnlock.ask(node, handoverFrom, waiting).ifPresent(r -> {
             vault.openWith(Base64.getDecoder().decode(r.path("key").asText()));
             r.path("windows").forEach(w -> gate.windows.vouched(w.path("pid").asLong(), w.path("start").asText()));
             unlocked(vault.status());

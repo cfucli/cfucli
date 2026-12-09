@@ -2,49 +2,59 @@ package cfucli.node;
 
 import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
-import cfucli.relay.Home;
 
-/** The asking side of VaultHandover: every other node of this home that is running, in turn, is asked to hand over its
- *  open vault. Only a window a trusted window started itself gets it, by the one-time secret that window put in its
- *  environment ({@link #ENV}). Empty when none would (all locked, no secret, a used one): the caller then asks the
- *  passphrase as before. */
+/** The asking side of VaultHandover. A trusted window that starts a window names, on that window's command line, the
+ *  one node to ask ({@link #ARG}: its name, pid and process start), and right after starting it tells that node the new
+ *  process is its own ({@link #started}). The new window asks that node and no other, checked to be that process before
+ *  anything is sent; a node file in run/ it was not told about is never contacted (re-audit 1, N1). Nothing secret
+ *  travels: the node hands the vault to the process the system names as the caller. Empty when it would not: the
+ *  window then asks the passphrase. */
 public final class DelegatedUnlock {
 
-    /** Where a window started by a trusted window finds its one-time secret. */
-    public static final String ENV = "CFUCLI_HANDOVER";
+    public static final String ARG = "--vault-from=";
 
-    public static Optional<JsonNode> ask(String self, Consumer<String> onWaiting) {
-        List<NodeInfo> others;
-        try (var files = Files.list(Home.subdir("run"))) {
-            others = files.map(f -> f.getFileName().toString()).filter(n -> n.startsWith("node-") && n.endsWith(".json"))
-                    .map(n -> n.substring(5, n.length() - 5)).filter(n -> !n.equals(self))
-                    .flatMap(n -> NodeInfo.read(n).stream()).filter(i -> i.processAlive() && !i.older()).toList();
-        } catch (IOException e) {
-            return Optional.empty();
-        }
-        var args = new HashMap<String, Object>(Map.of("node", self));
-        var secret = System.getenv(ENV);
-        if (secret != null && !secret.isBlank()) args.put("spawnSecret", secret);
-        for (var info : others) {
+    /** The node named on this command line, if any. */
+    public static Optional<NodeInfo> named(List<String> args) {
+        for (var a : args) {
+            if (!a.startsWith(ARG)) continue;
+            var v = a.substring(ARG.length());
+            var second = v.lastIndexOf(',');
+            var first = second < 0 ? -1 : v.lastIndexOf(',', second - 1);
+            if (first <= 0) return Optional.empty();
             try {
-                var res = NodeCall.exchange(info, Wire.request("vaultKey", args), Duration.ofSeconds(20), onWaiting);
-                if (res.path("ok").asBoolean(false)) return Optional.of(res.get("result"));
-            } catch (RuntimeException ignored) {
+                var node = v.substring(0, first);
+                return Optional.of(new NodeInfo(node, 0, Long.parseLong(v.substring(first + 1, second)), 0, NodeEndpoint.of(node),
+                        Long.parseLong(v.substring(second + 1))));
+            } catch (RuntimeException e) {
+                return Optional.empty();
             }
         }
         return Optional.empty();
     }
 
-    /** A one-time secret from {@code node} (this process must be a window it trusts) for a window about to be started;
-     *  null when it will not give one, and the new window then asks the passphrase. */
-    public static String secretFor(String node) {
+    public static String arg(NodeInfo from) {
+        return ARG + from.node() + "," + from.pid() + "," + from.processStart();
+    }
+
+    /** Asks {@code from} alone to hand over its open vault. */
+    public static Optional<JsonNode> ask(String self, NodeInfo from, Consumer<String> onWaiting) {
+        if (from == null) return Optional.empty();
         try {
-            var info = NodeInfo.read(node).filter(NodeInfo::processAlive).orElse(null);
-            if (info == null) return null;
-            var res = NodeCall.exchange(info, Wire.request("handoverSecret", Map.of()), Duration.ofSeconds(3), w -> {});
-            return res.path("ok").asBoolean(false) ? res.path("result").path("secret").asText(null) : null;
+            var res = NodeCall.exchange(from, Wire.request("vaultKey", Map.of("node", self)), Duration.ofSeconds(20), onWaiting);
+            return res.path("ok").asBoolean(false) ? Optional.of(res.get("result")) : Optional.empty();
         } catch (RuntimeException e) {
-            return null;
+            return Optional.empty();
+        }
+    }
+
+    /** Right after this window (one {@code from} trusts) started a window: names the new process to {@code from}, so it
+     *  is handed the vault once. False when the node would not; the new window then asks the passphrase. */
+    public static boolean started(NodeInfo from, long pid) {
+        try {
+            var res = NodeCall.exchange(from, Wire.request("windowStarted", Map.of("pid", pid)), Duration.ofSeconds(5), w -> {});
+            return res.path("ok").asBoolean(false);
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 

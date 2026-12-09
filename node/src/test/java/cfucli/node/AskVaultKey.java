@@ -2,14 +2,14 @@ package cfucli.node;
 
 import module java.base;
 
-/** A child JVM of the test asking a node for the vault key, as a forged "window started by a trusted window" would
- *  (audit M1): same program as its parent, which the node trusts. Prints "handed" or the refusal's code. */
+/** A child JVM of the test asking for the vault as a window does: only the node its command line names
+ *  (DelegatedUnlock.ARG). Prints "handed" or "refused". */
 public final class AskVaultKey {
 
     public static void main(String[] args) {
-        var res = NodeCall.exchange(NodeInfo.read(args[0]).orElseThrow(), Wire.request("vaultKey", Map.of("node", "forged")),
-                Duration.ofSeconds(20), w -> {});
-        System.out.println(res.path("ok").asBoolean(false) ? "handed" : res.path("code").asText("refused"));
+        var from = DelegatedUnlock.named(List.of(args)).orElse(null);
+        System.out.println(DelegatedUnlock.ask("child", from, w -> {}).isPresent() ? "handed" : "refused");
+        System.exit(0);
     }
 
     private AskVaultKey() {}

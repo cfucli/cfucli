@@ -19,7 +19,7 @@ import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import cfucli.node.NodeClient;
-import cfucli.node.DelegatedUnlock;
+import cfucli.node.NodeInfo;
 import cfucli.node.VaultForget;
 import leasegate.frame.SecretField;
 
@@ -993,6 +993,7 @@ public final class MainWindow {
         ownStarting = true;
         var service = host.service();
         service.gate().localApprover(FxApprover.inProcess(service));
+        service.handoverFrom(handoverFrom());
         service.consent(new FxConsentGate(() -> stage.isShowing() ? stage : null));
         service.window(new StageControl(stage));
         service.alsoOnShutdown(() -> Platform.runLater(() -> dropOwn(host)));
@@ -1563,18 +1564,18 @@ public final class MainWindow {
         });
     }
 
-    /** A one-time secret from the node this window is let in to, for a window it is about to start, so that one is
-     *  handed the open vault instead of asking the passphrase (audit M1). Null when this window is not let in. */
-    String handoverSecret() {
+    /** The node this window is let in to, which hands its open vault to a window this one starts (or to a node in this
+     *  process) instead of the passphrase being asked again. Null when this window is not let in. */
+    NodeInfo handoverFrom() {
         var q = snap.queryNode();
-        return q == null || snap.vaultLocked() || snap.windowNotTrusted() ? null : DelegatedUnlock.secretFor(q);
+        return q == null || snap.vaultLocked() || snap.windowNotTrusted() ? null : NodeInfo.read(q).filter(NodeInfo::processAlive).orElse(null);
     }
 
     void spawn(String... args) {
         try {
             var all = new ArrayList<>(List.of(args));
             all.addAll(List.of("--node", NodeHost.freeName(AppArgs.DEFAULT_NODE)));
-            var started = Relaunch.spawn(handoverSecret(), all.toArray(String[]::new));
+            var started = Relaunch.spawn(handoverFrom(), all.toArray(String[]::new));
             message.setText("starting a new window");
             // a window that dies at once (a command the exe did not understand) must not vanish without a word
             Thread.ofVirtual().start(() -> {
