@@ -81,6 +81,8 @@ public final class MainWindow {
     static final AtomicBoolean STARTED_NODE = new AtomicBoolean();
     /** Why the node the window started on its own did not come up, said on Home rather than only in a log. */
     static volatile String startFailure;
+    /** In place of a node's refusal while this window is not let in yet. */
+    static final String LOCKED = "cfucli is locked";
     /** The sign-in screen over everything, when there is one to show. */
     final StackPane gate = new StackPane();
     /** Set when the person chose to go on with Upstash alone, for as long as this window lives. */
@@ -194,7 +196,9 @@ public final class MainWindow {
         var root = new BorderPane(new StackPane(body, gate, SideColumn.titleBar(stage)));
         root.setBottom(bar);
         root.getStyleClass().add("window");
-        var scene = new Scene(root, 1180, 720);
+        // never larger than the screen: at 1180 wide a 1024x768 screen cut off the tabs on the left
+        var screen = javafx.stage.Screen.getPrimary().getVisualBounds();
+        var scene = new Scene(root, Math.min(1180, screen.getWidth() - 16), Math.min(720, screen.getHeight() - 40));
         scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
         Keys.noMnemonics(root);
         scene.addEventFilter(KeyEvent.KEY_PRESSED, this::key);
@@ -365,6 +369,12 @@ public final class MainWindow {
         var c = new NodeClient(q).asWindow();
         var status = quiet(() -> c.call("status", Map.of(), CALL));
         var usage = quiet(() -> c.call("relayUsage", Map.of(), CALL));
+        var vault = quiet(() -> c.call("vault", Map.of("do", "status"), CALL));
+        // Not let in yet (locked, or this window has not proved the passphrase): asking for contacts would only bring
+        // back a refusal written for a terminal, shown behind the unlock screen, or ask another window every 3 s.
+        if (vault != null && vault.path("exists").asBoolean(false)
+                && (!vault.path("unlocked").asBoolean(false) || !vault.path("trusted").asBoolean(true)))
+            return new Snapshot(nodes, q, status, usage, null, LOCKED, null, LOCKED, null, vault, null, null);
         JsonNode contacts = null, approvals = null, online = null;
         String contactsError = null, approvalsError = null;
         try {
@@ -378,7 +388,6 @@ public final class MainWindow {
             approvalsError = Dialogs.reason(e);
         }
         if (status != null && text(status, "signedInAs") != null) online = quiet(() -> c.call("online", Map.of(), CALL));
-        var vault = quiet(() -> c.call("vault", Map.of("do", "status"), CALL));
         var presence = contacts == null ? null : quiet(() -> c.call("presence", Map.of(), CALL));
         var leases = quiet(() -> c.call("leases", Map.of("do", "list"), CALL));
         return new Snapshot(nodes, q, status, usage, contacts, contactsError, approvals, approvalsError, online, vault, presence, leases);
@@ -779,7 +788,8 @@ public final class MainWindow {
             people.add(card(id, text(o, "node") + " · online", "on", null, null));
         }
         if (snap.contactsError() != null) {
-            box.getChildren().add(note("Contacts are locked: " + snap.contactsError() + ". Unlock with your passphrase to see them."));
+            box.getChildren().add(note(LOCKED.equals(snap.contactsError()) ? "Your contacts are locked. Unlock cfucli with your passphrase to see them."
+                    : "Contacts are locked: " + snap.contactsError() + ". Unlock with your passphrase to see them."));
             box.getChildren().add(row(10, button("Unlock…", false, this::unlockDialog)));
         }
         if (people.isEmpty() && snap.contactsError() == null)
@@ -1114,7 +1124,8 @@ public final class MainWindow {
         box.getChildren().add(bold("Given here"));
         box.getChildren().add(sub("contacts who may connect to this machine without asking"));
         if (snap.approvalsError() != null) {
-            box.getChildren().add(note("Locked: " + snap.approvalsError()));
+            box.getChildren().add(note(LOCKED.equals(snap.approvalsError()) ? "Locked: unlock cfucli with your passphrase to see them."
+                    : "Locked: " + snap.approvalsError()));
             box.getChildren().add(row(10, button("Unlock…", false, this::unlockDialog)));
         } else if (snap.approvals() == null || snap.approvals().path("approvals").isEmpty()) {
             box.getChildren().add(note(snap.queryNode() == null ? "No node is running." : "Nobody has a lease or a standing approval here."));
