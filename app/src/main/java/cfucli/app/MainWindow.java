@@ -196,6 +196,7 @@ public final class MainWindow {
         bar.widthProperty().addListener((o, was, is) -> fitKeys());
         message.widthProperty().addListener((o, was, is) -> fitKeys());
         usage.widthProperty().addListener((o, was, is) -> fitKeys());
+        rec.widthProperty().addListener((o, was, is) -> fitKeys());
         this.statusBar = bar;
 
         var body = new HBox(SideColumn.of(rail, () -> ExitCfucli.from(this)), centre);
@@ -631,7 +632,7 @@ public final class MainWindow {
     void fitKeys() {
         if (statusBar == null) return;
         var room = statusBar.getWidth() - statusBar.getPadding().getLeft() - statusBar.getPadding().getRight()
-                - message.getWidth() - leaseNote.getWidth() - usage.getWidth() - version.getWidth() - 230 - 5 * 18;
+                - message.getWidth() - leaseNote.getWidth() - usage.getWidth() - version.getWidth() - (rec.getText().isEmpty() ? 0 : rec.getWidth() + 18) - 230 - 5 * 18;
         var used = 0.0;
         for (var n : keys.getChildren()) {
             n.setVisible(true);
@@ -1139,7 +1140,7 @@ public final class MainWindow {
                 sub("the one that locks your sign-in, contacts and approvals")));
         var s = cfucli.relay.SettingsStore.load();
         var label = new TextField(Objects.toString(s.machineLabel(), ""));
-        label.setPromptText(computerName() + " (the computer name; a code name is fine)");
+        label.setPromptText("none: contacts see no machine name (a code name is fine)");
         label.setMaxWidth(380);
         label.setOnAction(e -> {
             cfucli.relay.SettingsStore.update(x -> x.machineLabel(label.getText().isBlank() ? null : label.getText().strip()));

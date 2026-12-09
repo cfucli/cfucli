@@ -15,7 +15,8 @@ import cfucli.video.RecordingMarker;
  *  verb, the same one `cfucli record` uses. */
 final class RecordControl {
 
-    static final Duration CALL = Duration.ofSeconds(90);
+    /** Longer than the far side's own wait for its person to answer (VideoFar.ANSWER). */
+    static final Duration CALL = Duration.ofSeconds(120);
 
     /** F7 records this screen or stops; on a viewer, a second button records both screens. */
     static Node buttons(NodeCard c, Consumer<String> say, Runnable refresh) {

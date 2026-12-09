@@ -43,7 +43,8 @@ public final class JoinCmd implements Callable<Integer> {
         var args = new LinkedHashMap<String, Object>(Map.of("sessionId", id, "password", pw));
         if (hideIp != null) args.put("hideIp", hideIp);
         if (record) args.putAll(Recording.args(recordTitle));
-        var r = opts.client().call("join", args, Duration.ofMinutes(2));
+        // with --record the person there is asked about the recording too, for up to 90 s more
+        var r = opts.client().call("join", args, Duration.ofSeconds(120 + (record ? 90 : 0)));
         if (opts.json) {
             Out.json(r);
             return 0;

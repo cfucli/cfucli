@@ -12,7 +12,8 @@ public final class VideoRecorder {
     final CompletableFuture<VideoResult> finished = new CompletableFuture<>();
     final Thread thread;
     volatile boolean stopping;
-    volatile Layer title, caption;
+    volatile Layer caption;
+    volatile TitleCard title;
     volatile int width, height;
     volatile long startNanos;
     Path marker;
@@ -84,7 +85,8 @@ public final class VideoRecorder {
             try {
                 screen.grab(full);
                 if (half) Pixels.half(full, out);
-                for (var layer : new Layer[]{caption, title}) if (layer != null) layer.blend(out, now);
+                var card = title;
+                for (var layer : new Layer[]{caption, card == null ? null : card.at(now)}) if (layer != null) layer.blend(out, now);
                 encoder.frame(out, now);
                 result.frames(result.frames() + 1).seconds(now / 1e9);
                 failures = 0;
@@ -146,10 +148,10 @@ public final class VideoRecorder {
         return result;
     }
 
-    /** A card over the whole frame for {@code seconds} from now. */
+    /** A card over the whole frame for {@code seconds}, counted from the first frame it is in (D9). */
     public void title(String text, Integer seconds) {
-        var until = (System.nanoTime() - startNanos) + Duration.ofSeconds(seconds == null ? 5 : seconds).toNanos();
-        title = text == null || text.isBlank() ? null : Encoding.words(() -> Words.title(text, width, height, until));
+        var layer = text == null || text.isBlank() ? null : Encoding.words(() -> Words.title(text, width, height, Long.MAX_VALUE));
+        title = layer == null ? null : new TitleCard(layer, Duration.ofSeconds(seconds == null ? 5 : seconds));
     }
 
     /** The bar along the bottom; blank removes it. */

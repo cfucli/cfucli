@@ -66,6 +66,12 @@ public final class FxConsentGate implements ConsentGate {
         }
     }
 
+    /** The far side asks to record this screen: the record prompt, over the window this gate belongs to. */
+    @Override
+    public cfucli.node.RecordConsent record(String who, String detail) {
+        return RecordPrompt.ask(owner, who, detail);
+    }
+
     void dismiss() {
         var s = open.getAndSet(null);
         if (s != null) s.close();

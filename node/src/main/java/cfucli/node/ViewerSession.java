@@ -13,7 +13,7 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
     final Store db;
     final String sessionId;
     volatile RelayLink link;
-    volatile String password;
+    volatile Pairing pairing;
     volatile ViewerWarren warren;
     final Recorder recorder;
     final Settings settings;
@@ -46,16 +46,21 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
 
     public static ViewerSession join(RelayTransport transport, Store db, String sessionId, String password,
                                      String transportName, Settings settings) {
+        return join(transport, db, sessionId, Pairing.password(password, sessionId), transportName, settings);
+    }
+
+    public static ViewerSession join(RelayTransport transport, Store db, String sessionId, Pairing pairing,
+                                     String transportName, Settings settings) {
         var warren = ViewerWarren.wanted(transport, sessionId, settings);
         // taken before joining: a distant host can answer before the first read, and its state would be lost
         var from = transport.lastId(Channels.stream(sessionId, Direction.HOST_TO_VIEWER));
-        var keys = Handshake.join(transport, sessionId, password, warren);
+        var keys = Handshake.join(transport, sessionId, pairing, warren);
         var status = Sessions.status(transport, sessionId);
         var recorder = Recorder.open(db, sessionId, "viewer", status.hostName(), status.shell(), transportName,
                 settings == null || !Boolean.FALSE.equals(settings.recordOutput()));
         var link = new RelayLink(transport, sessionId, Role.VIEWER, keys, from);
         var s = new ViewerSession(transport, db, sessionId, link, recorder, settings);
-        s.password = password;
+        s.pairing = pairing;
         link.start(s::onFrame, e -> recorder.error("relay: " + e));
         recorder.control("joined session " + Ids.prettySessionId(sessionId)
                          + " on " + (status.hostName() == null ? "the host" : status.hostName()));
@@ -70,7 +75,7 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
      *  missed however quickly the host answers. */
     synchronized void moveTo(RelayTransport t) {
         var cursor = t.lastId(Channels.stream(sessionId, Direction.HOST_TO_VIEWER));
-        var keys = Handshake.join(t, sessionId, password, false);
+        var keys = Handshake.join(t, sessionId, pairing, false);
         var fresh = new RelayLink(t, sessionId, Role.VIEWER, keys, cursor);
         var answered = new CountDownLatch(1);
         fresh.start(f -> {

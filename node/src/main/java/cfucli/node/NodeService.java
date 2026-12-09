@@ -287,7 +287,8 @@ public final class NodeService implements AutoCloseable {
             hn.put("directLink", h.directLink());
             // Only when asked for. It is the host's own machine and their own password, but it
             // should never land in a transcript just because someone ran status.
-            if (Wire.bool(a, "showPassword", false)) {
+            if (h.keyed()) hn.put("keyed", true);
+            else if (Wire.bool(a, "showPassword", false)) {
                 hn.put("password", h.password());
                 hn.put("prettyPassword", Ids.prettyPassword(h.password()));
             }
@@ -349,22 +350,34 @@ public final class NodeService implements AutoCloseable {
     /** {@code gate} and {@code contactHideIp} come only from inside the node (a contact's approved
      *  knock), never from a request: a shell reaching the node must not be able to skip consent. */
     JsonNode startHost(JsonNode a, ConsentGate gate, Boolean contactHideIp) {
+        return startHost(a, gate, contactHideIp, false);
+    }
+
+    /** {@code keyed}: for a machine whose knock is answered sealed (audit M4); the answer then carries the session's
+     *  pairing and key instead of a password ({@link KnockAnswer}), and nothing returned here can open it by password. */
+    JsonNode startHost(JsonNode a, ConsentGate gate, Boolean contactHideIp, boolean keyed) {
         if (host != null) throw new IllegalStateException("this node is already hosting session " + host.sessionId());
         hostContact = null;
         var shell = Wire.str(a, "shell", settings.defaultShell());
         var cwd = Wire.str(a, "cwd", null);
-        var localOnly = Wire.bool(a, "local", false);
+        var localOnly = Wire.bool(a, "local", false) && !keyed;
         var relay = localOnly ? null : relay();
         host = HostSession.start(store.db(), node, shell, cwd == null ? null : Paths.get(cwd), relay,
-                localOnly ? null : transportName(), HideIp.apply(settings, hideIp(a), contactHideIp), gate);
+                localOnly ? null : transportName(), HideIp.apply(settings, hideIp(a), contactHideIp), gate, keyed);
         host.onExpiry(why -> expired(why));
         host.onVideoRequest(video.far::handle, video::state);
         sessionChanged();
         var n = Wire.obj();
         n.put("sessionId", host.sessionId());
         n.put("prettyId", Ids.prettySessionId(host.sessionId()));
-        n.put("password", host.password());
-        n.put("prettyPassword", Ids.prettyPassword(host.password()));
+        if (keyed) {
+            var p = host.pairing();
+            var enc = Base64.getEncoder();
+            n.put("pairing", enc.encodeToString(p.secret())).put("hostKey", enc.encodeToString(p.hostKey()));
+        } else {
+            n.put("password", host.password());
+            n.put("prettyPassword", Ids.prettyPassword(host.password()));
+        }
         n.put("shell", shell);
         n.put("local", localOnly);
         n.put("transport", HostSession.describe(localOnly ? null : transportName()));
@@ -385,13 +398,15 @@ public final class NodeService implements AutoCloseable {
         replaceSilentViewer();
         if (viewer != null) throw new IllegalStateException("this node is already viewing session " + viewer.sessionId());
         var sessionId = Ids.normalise(Wire.str(a, "sessionId", ""));
-        var password = Ids.normalise(Wire.str(a, "password", ""));
         if (!Ids.isSessionId(sessionId)) throw new IllegalArgumentException("session id must be nine digits");
+        // a sealed answer's pairing (KnockAnswer), or the password a person read out
+        var pairing = a.hasNonNull("pairing") ? Pairing.keyed(Wire.str(a, "pairing", ""), Wire.str(a, "hostKey", ""))
+                : Pairing.password(Ids.normalise(Wire.str(a, "password", "")), sessionId);
         var s = HideIp.apply(settings, hideIp(a), contactHideIp);
         var choice = TransportFactory.forViewer(s, sessionId);
         viewerTransport = choice;
         try {
-            viewer = ViewerSession.join(choice.transport(), store.db(), sessionId, password, choice.description(),
+            viewer = ViewerSession.join(choice.transport(), store.db(), sessionId, pairing, choice.description(),
                     s);
         } catch (RuntimeException e) {
             closeViewerTransport();
@@ -457,14 +472,22 @@ public final class NodeService implements AutoCloseable {
         if (target.isBlank()) throw new IllegalArgumentException("request needs --identity <name> - see 'online'");
         var me = requireIdentity();
         var wait = Duration.ofMillis(Wire.l(a, "waitMs", Duration.ofSeconds(60).toMillis()));
-        var once = KeyExchange.newKeyPair();
-        var requestId = Presence.sendRequest(relay(), target, me, node, once.getPublic());
-        var reply = Presence.awaitReply(relay(), me, requestId, once.getPrivate(), wait);
+        var v = vault.require();
+        // No reply key is published any more: whoever holds the Upstash credentials could swap it (audit H5). The
+        // answer is their machine key, and the session comes from a sealed knock on it (FirstContact).
+        var requestId = Presence.sendRequest(relay(), target, me, node);
+        var reply = Presence.awaitFields(relay(), me, requestId, wait);
         if (reply == null) throw new IllegalStateException(target + " did not answer within " + wait.toSeconds()
                 + "s - they may be offline, or not available for requests right now");
-        if (!reply.accepted()) throw new IllegalStateException(target + " declined"
-                + (reply.reason() != null && !reply.reason().isBlank() ? ": " + reply.reason() : ""));
-        return join(Wire.obj().put("sessionId", reply.sessionId()).put("password", reply.password()));
+        var card = reply.get("card");
+        if (card == null && ("1".equals(reply.get("accepted")) || Presence.OLDER.equals(reply.get("reason"))))
+            throw new IllegalStateException(FirstContact.olderPeer(target));
+        if (card == null) throw new IllegalStateException(target + " declined"
+                + (reply.get("reason") != null && !reply.get("reason").isBlank() ? ": " + reply.get("reason") : ""));
+        var knocked = FirstContact.visit(relay(), v.machineKey(), node, requestId, target, card, ContactPins.of(v), FirstContact.KNOCK_WAIT);
+        var shown = FirstContact.moveShown(knocked, Wire.obj());
+        var joined = join(knocked);
+        return joined instanceof com.fasterxml.jackson.databind.node.ObjectNode o ? o.setAll(shown) : joined;
     }
 
     /** Live, on demand - not cached, so there is nothing here that can go stale between one call
@@ -487,20 +510,18 @@ public final class NodeService implements AutoCloseable {
      *  neither side ever has to read either one aloud. */
     JsonNode approve(JsonNode a) {
         var found = findPending(a);
-        if (Presence.replyKey(relay(), found.requesterIdentity(), found.requestId()).isEmpty()) {
-            Presence.reply(relay(), found.requesterIdentity(), found.requestId(), new Presence.Reply(false, Presence.OLDER, null, null));
-            throw new IllegalStateException("declined " + found.requesterIdentity() + ": " + Presence.OLDER);
-        }
-        var hostArgs = Wire.obj();
-        var shell = Wire.str(a, "shell", null);
-        if (shell != null) hostArgs.put("shell", shell);
-        var cwd = Wire.str(a, "cwd", null);
-        if (cwd != null) hostArgs.put("cwd", cwd);
-        var started = startHost(hostArgs);
-        Presence.reply(relay(), found.requesterIdentity(), found.requestId(),
-                new Presence.Reply(true, null, started.path("sessionId").asText(), started.path("password").asText()));
-        return Wire.obj().put("approved", true).put("requesterIdentity", found.requesterIdentity())
-                .set("session", started);
+        var who = found.requesterIdentity();
+        var v = vault.require();
+        var me = v.machineKey();
+        var t = relay();
+        var cursor = t.lastId(Knock.knocks(Knock.mailbox(me.publicKeyText())));
+        // to a cfucli 0.8.6 requester this reads as a refusal that says to update; nothing is sealed to its reply key,
+        // which anyone holding the Upstash credentials could have put there (audit H5)
+        Presence.replyCard(t, who, found.requestId(), FirstContact.UPDATE, me.publicKeyText());
+        var hostArgs = DirectoryVerbs.hostArgs(a);
+        var hosted = FirstContact.host(t, me, cursor, found.requestId(), who, ContactPins.of(v), FirstContact.KNOCK_WAIT,
+                () -> startHost(hostArgs, consent, null, true));
+        return FirstContact.moveShown(hosted, Wire.obj().put("approved", true).put("requesterIdentity", who)).set("session", hosted);
     }
 
     JsonNode decline(JsonNode a) {

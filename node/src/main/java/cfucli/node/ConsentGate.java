@@ -17,6 +17,12 @@ public interface ConsentGate {
         return allow("", detail) ? Grant.ONCE : Grant.DENY;
     }
 
+    /** The far side asks to record this screen: asked every time, yes or no, in a window. Without one nobody can be
+     *  asked, and nothing is recorded. */
+    default RecordConsent record(String who, String detail) {
+        return RecordConsent.NOBODY;
+    }
+
     ConsentGate PASSWORD_IS_CONSENT = (sessionId, detail) -> true;
 
     ConsentGate DENY = (sessionId, detail) -> false;

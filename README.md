@@ -85,7 +85,7 @@ cfucli run-script build.ps1 release "with a space" --node far
 
 That is put, exec and delete. The job appears in `jobs` exactly as an `exec` would, the script exit code is the command exit code, `--keep` leaves the file behind, `--shell` overrides the interpreter chosen from the extension, and when the session is on this machine nothing is staged because there is nowhere to send it.
 
-Sign in with Google to find people instead of reading out an id and a password. Groups are joined only by an invite code someone in the group gives you; you ask a person to connect, and whichever of their machines answers first opens the session:
+Sign in with Google to find people instead of reading out an id and a password. Groups are joined only by an invite code someone in the group gives you; you ask a person to connect, and whichever of their machines answers first opens the session. Both machines need cfucli unlocked, and the first time two machines meet this way each prints both key fingerprints to compare with the other person (see Security):
 
 ```
 cfucli login                     opens the browser; --no-browser prints the link for a phone
@@ -141,8 +141,19 @@ The credential is shared by every machine that folder reached, so it is worth ke
 
 ## Security
 
-A one-time password per session authenticates an X25519 exchange rather than being the key, so each visit has its own traffic key and a password recovered later opens nothing recorded from the relay. Frames are AES-256-GCM. The rendezvous carries routing and liveness only — never command text and never output.
+A one-time password per session authenticates an X25519 exchange rather than being the key, so each visit has its own traffic key and a password recovered later opens nothing recorded from the relay. Frames are AES-256-GCM. The rendezvous carries routing and liveness only — never command text, never output, and never a session password.
 
-The host prompts before admitting a viewer, refuses on silence, and can lock or restrict the remote end at any moment without ending the session. Closing the window ends it for good. Everything either side does is written to a local recording the owner of the machine can read, scrub or delete.
+The host prompts before admitting a viewer, refuses on silence, and can lock or restrict the remote end at any moment without ending the session. Closing the window ends it for good. Everything either side does is written to a local recording the owner of the machine can read, scrub or delete. Recording the other side's screen asks the person there every time, and refuses when no cfucli window there can ask.
+
+### What whoever runs the relay can and cannot do
+
+"The relay" here is the shared Cloudflare Worker (its operator, or anyone who takes over that Worker or its account), your own copy of it, or anyone holding the Upstash credentials when Upstash is the rendezvous.
+
+- Between contacts (`cfucli connect`, a machine whose key you pinned): the relay is not trusted. The knock and its answer are sealed under the two pinned machine keys, and the session is keyed by 256 random bits inside that sealed answer, with the host's session key checked against it. The relay sees two public keys and when they talk; it cannot read, join or sit in the middle of the session. (When the other machine still runs cfucli 0.8.6, the answer carries the old one-time password instead, still sealed; see the next point for what that leaves.)
+- By id and password read aloud (`cfucli host`, `cfucli join`): the password never goes through the relay, but the relay holds the host's tag made from it. Someone running the relay who is willing to spend about 280 GPU-days on one session (a few hours on a rented fleet of a thousand GPUs) could guess the 40-bit password while the session is open and put itself in the middle. Read the password over a channel you trust; a host with a window still asks before anyone is let in.
+- By email or by name (`cfucli request`, `cfucli approve`): no session password and no pairing secret go through the relay; it carries the question and the approver's machine key, and the session comes from a sealed knock between the two machines. The first time two machines meet this way, the relay could hand each side a key of its own: both sides print their two key fingerprints, and you compare them with the other person on a call. After that first time each side has pinned the other, and a different key for the same person is refused. With cfucli 0.8.6 on the other side, nothing is joined: an older approver would send its password through the relay, so a newer requester refuses it, and an older requester is told to update.
+- In every case the relay knows who is signed in, who is online to whom, and that someone asked someone (requests live two minutes); a machine's presence beat shows its contacts the machine name the person chose, if any, and their name and picture unless switched off. A machine with no contacts publishes nothing.
+
+cfucli protects you from the relay and from the network. It does not protect you from a program already running as you on your own machine: such a program can read process memory, replace the installed cfucli, or draw a fake window. The approval windows are a seat belt against careless or misled agents, not a wall against malware.
 
 A shared session also ends on its own: fifteen minutes idle, four hours absolute, both configurable. A channel into someone's machine that never closes itself is a backdoor whatever it was built for. A local-only console is exempt, because nothing about it is reachable from off that machine. Recordings are swept on a timer too, so a transcript is not left indefinitely as somewhere for a password to sit.

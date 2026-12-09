@@ -2,6 +2,7 @@ package cfucli.node;
 
 import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import cfucli.relay.*;
 
 /** The presence verbs for a signed-in machine, answered by the rendezvous directory instead of the
@@ -35,16 +36,25 @@ final class DirectoryVerbs {
         ).toList());
     }
 
+    /** Asks through the directory; the answer is their machine key, never a session (audit H5): the session comes from
+     *  a sealed knock on that key ({@link FirstContact}). An answer that carries a password comes from cfucli 0.8.6 and
+     *  is not used. */
     JsonNode request(JsonNode a) {
         var to = Wire.str(a, "identity", "").trim();
         if (to.isBlank()) throw new IllegalArgumentException("request needs the email of the person to ask - see 'online'");
         var wait = Duration.ofMillis(Wire.l(a, "waitMs", Duration.ofSeconds(60).toMillis()));
+        var v = svc.vault.require();
         var sent = link.directory().call("request", Wire.obj().put("to", to));
-        var reply = link.awaitReply(sent.path("requestId").asText(), wait);
+        var requestId = sent.path("requestId").asText();
+        var reply = link.awaitReply(requestId, wait);
         if (reply == null) throw new IllegalStateException(to + " did not answer within " + wait.toSeconds() + "s");
-        if (!reply.path("accepted").asBoolean()) throw new IllegalStateException(to + " declined"
-                + (reply.hasNonNull("reason") ? ": " + reply.path("reason").asText() : ""));
-        return svc.join(Wire.obj().put("sessionId", reply.path("sessionId").asText()).put("password", reply.path("password").asText()));
+        if (reply.path("accepted").asBoolean() || reply.hasNonNull("password")) throw new IllegalStateException(FirstContact.olderPeer(to));
+        var card = FirstContact.card(reply.path("reason").asText(null));
+        if (card.isEmpty()) throw new IllegalStateException(to + " declined" + (reply.hasNonNull("reason") ? ": " + reply.path("reason").asText() : ""));
+        var knocked = FirstContact.visit(svc.relay(), v.machineKey(), svc.node, requestId, to, card.get(), ContactPins.of(v), FirstContact.KNOCK_WAIT);
+        var shown = FirstContact.moveShown(knocked, Wire.obj());
+        var joined = svc.join(knocked);
+        return joined instanceof ObjectNode o ? o.setAll(shown) : joined;
     }
 
     JsonNode requests() {
@@ -57,24 +67,31 @@ final class DirectoryVerbs {
         ).toList());
     }
 
-    /** Starts hosting first, so the answer can carry the session; if another of this person's
-     *  machines answered in the meantime, the session just started is ended again. */
+    /** The answer through the directory is this machine's key only (to a cfucli 0.8.6 requester it reads as a refusal
+     *  that says to update); the session starts when their machine knocks with the request id, and the sealed answer to
+     *  that knock carries it (audit H5). Another of this person's machines answering first makes the directory refuse
+     *  this answer, and nothing was started. */
     JsonNode approve(JsonNode a) {
         var from = pendingFrom(a);
+        var requestId = Wire.str(a, "requestId", "");
+        var v = svc.vault.require();
+        var me = v.machineKey();
+        var t = svc.relay();
+        var cursor = t.lastId(Knock.knocks(Knock.mailbox(me.publicKeyText())));
+        link.directory().call("answer", Wire.obj().put("requestId", requestId).put("accept", false).put("reason", FirstContact.cardReason(me)));
+        var hostArgs = hostArgs(a);
+        var hosted = FirstContact.host(t, me, cursor, requestId, from, ContactPins.of(v), FirstContact.KNOCK_WAIT,
+                () -> svc.startHost(hostArgs, svc.consent, null, true));
+        return FirstContact.moveShown(hosted, Wire.obj().put("approved", true).put("requesterIdentity", from)).set("session", hosted);
+    }
+
+    static ObjectNode hostArgs(JsonNode a) {
         var hostArgs = Wire.obj();
         var shell = Wire.str(a, "shell", null);
         if (shell != null) hostArgs.put("shell", shell);
         var cwd = Wire.str(a, "cwd", null);
         if (cwd != null) hostArgs.put("cwd", cwd);
-        var started = svc.startHost(hostArgs);
-        try {
-            link.directory().call("answer", Wire.obj().put("requestId", Wire.str(a, "requestId", "")).put("accept", true)
-                    .put("sessionId", started.path("sessionId").asText()).put("password", started.path("password").asText()));
-        } catch (RuntimeException e) {
-            svc.end();
-            throw e;
-        }
-        return Wire.obj().put("approved", true).put("requesterIdentity", from).set("session", started);
+        return hostArgs;
     }
 
     JsonNode decline(JsonNode a) {

@@ -30,7 +30,8 @@ public final class ConnectCmd implements Callable<Integer> {
         if (hideIp != null) args.put("hideIp", hideIp);
         if (record) args.putAll(Recording.args(recordTitle));
         Out.err("Knocking on " + name + "...");
-        var r = opts.client().call("connect", args, Duration.ofSeconds(waitSeconds + 60));
+        // with --record the person there is asked about the recording too, for up to 90 s more
+        var r = opts.client().call("connect", args, Duration.ofSeconds(waitSeconds + 60 + (record ? 90 : 0)));
         if (opts.json) {
             Out.json(r);
             return 0;

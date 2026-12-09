@@ -15,4 +15,9 @@ public interface Approver {
     default Grant knock(String contact, String detail) {
         return Grant.DENY;
     }
+
+    /** The far side of a session asks to record this screen (audit M5). */
+    default RecordConsent record(String who, String detail) {
+        return RecordConsent.NOBODY;
+    }
 }

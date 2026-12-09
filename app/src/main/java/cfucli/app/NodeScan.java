@@ -79,7 +79,8 @@ public final class NodeScan {
     }
 
     public static String pill(NodeCard c) {
-        return (Boolean.TRUE.equals(c.recording()) ? "● REC · " : "") + state(c);
+        // the far side recording its own screen shows here too, so the REC mark is on both sides (audit M5)
+        return (Boolean.TRUE.equals(c.recording()) ? "● REC · " : c.farRecording() != null ? "● REC there · " : "") + state(c);
     }
 
     static String state(NodeCard c) {
