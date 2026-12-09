@@ -9,7 +9,8 @@ import leasegate.core.win.PeerIdentity;
 /** Another cfucli process (a node, a host or join window) asks this node, which has the vault open,
  *  to hand it over, so the human need not type the passphrase again (user, 2026-12-06: "new process
  *  should ask password only if there is no daemon/ui running to approve remotely"). A window that a
- *  trusted window started itself gets it unasked (user, 2026-12-07: unlock once, at start); anything
+ *  trusted window started itself, or that window asking for a node in its own process, gets it unasked
+ *  (user, 2026-12-07: unlock once, at start); anything
  *  else is asked in the window, every time, and never covered by a lease: once handed over, the key stays with that
  *  process. With no window to ask, refused at once, and the asker falls back to the passphrase. The
  *  answer also names the windows this node trusts, so they can approve for the new holder too. */
@@ -19,7 +20,9 @@ final class VaultHandover {
         var gate = service.gate;
         var vault = service.vault.open;
         if (vault == null) return Wire.fail("this node is locked too").put("code", "locked");
-        if (startedByTrustedWindow(gate, peer.pid())) return key(gate, vault);
+        // The trusted window itself asks for the node it runs in its own process (Home's connect, 0.8.6): it proved
+        // the passphrase here and may already do everything, so asking the human again was only noise (2026-12-09).
+        if (gate.windows.covers(peer) || startedByTrustedWindow(gate, peer.pid())) return key(gate, vault);
         var approver = gate.current();
         if (approver == null) return Wire.fail("no cfucli window is open to approve this").put("code", Verdict.PASSPHRASE);
         waiting.run();
