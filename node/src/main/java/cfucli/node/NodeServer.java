@@ -105,6 +105,7 @@ public final class NodeServer implements AutoCloseable {
             // A window reads this to know whether it must ask the passphrase once to be let in.
             if (verb.equals("vault") && result instanceof ObjectNode o)
                 o.put("trusted", service.gate.trustedWindow(a.peer()));
+            if (verb.equals("vault") && Wire.str(args, "do", "").equals("verify")) service.gate.proved(a.peer());
             if (verb.equals("unlock") && !Wire.str(args, "passphrase", "").isEmpty())
                 service.gate.unlockedBy(a.peer(), raw.get(), Wire.bool(lease, "window", false));
             return Wire.ok(result);
@@ -121,7 +122,7 @@ public final class NodeServer implements AutoCloseable {
                     .put("code", Verdict.PASSPHRASE)));
             return;
         }
-        var remote = new RemoteApprover(io);
+        var remote = new RemoteApprover(io, since -> service.gate.provedSince(a.peer(), since));
         service.gate.approver(remote);
         try {
             io.writeFrame(Wire.line(Wire.ok(Wire.obj().put("approver", true))));

@@ -105,6 +105,41 @@ class RemoteApproverTest {
         assertTrue(decision.get(10, TimeUnit.SECONDS).isEmpty());
     }
 
+    /** Re-audit 1, N4: a request the node marked "passphrase" is taken only when the window proved the passphrase to the
+     *  node after it was asked; an older window that approves it on F2 alone gets nothing. */
+    @Test
+    void aPassphraseRequestNeedsAProofMadeAfterTheQuestion() throws Exception {
+        var proofAt = new AtomicReference<Instant>(Instant.EPOCH);
+        var toW = new LinkedBlockingQueue<String>();
+        var toN = new LinkedBlockingQueue<String>();
+        var win = new End(toW, toN);
+        var strict = new RemoteApprover(new End(toN, toW), since -> !proofAt.get().isBefore(since));
+        Thread.ofPlatform().daemon().start(strict::run);
+        Function<Function<JsonNode, JsonNode>, JsonNode> answer = f -> {
+            try {
+                var ask = Wire.parse(toW.poll(10, TimeUnit.SECONDS));
+                win.writeFrame(Wire.line(f.apply(ask)));
+                return ask;
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        var marked = new Approval.Request<>(Approval.Kind.ATTESTED, me, chain, tree,
+                new CfuScope(VerbClass.FULL, "cfucli exec", null, true), "cfucli exec", null, null);
+        var hop = 1;
+        var onF2 = async(() -> strict.attest(marked));
+        answer.apply(a -> ApprovalWire.approved(ApprovalWire.id(a), chain.get(hop).pid(), 30));
+        assertTrue(onF2.get(10, TimeUnit.SECONDS).isEmpty(), "approved without the passphrase: nothing");
+        var withIt = async(() -> strict.attest(marked));
+        answer.apply(a -> {
+            proofAt.set(Instant.now());
+            return ApprovalWire.approved(ApprovalWire.id(a), chain.get(hop).pid(), 30);
+        });
+        var d = withIt.get(10, TimeUnit.SECONDS);
+        Assumptions.assumeTrue(d.isPresent(), "the parent may not be selectable on this machine");
+        assertEquals(chain.get(hop).pid(), d.get().anchor().pid());
+    }
+
     @Test
     void trustIsCutToItsMaximum() throws Exception {
         var target = chain.get(1);

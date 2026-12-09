@@ -9,7 +9,9 @@ import leasegate.transport.FrameIo;
  *  request, the window shows leasegate's window and answers. The answer is checked here before
  *  anything is granted: the anchor must be in the caller's chain, belong to this user and be
  *  selectable, and the minutes are cut to the node's own cap, so a window that misbehaves can never
- *  grant more than the human could have chosen. */
+ *  grant more than the human could have chosen. A request the node marked "passphrase" is taken only when this
+ *  window proved the passphrase to the node after the question was put to it (re-audit 1, N4): an older window,
+ *  which does not know the mark, cannot approve it on F2. */
 final class RemoteApprover implements Approver {
 
     static final Duration LONGEST = NodeClient.APPROVAL_WAIT.plusMinutes(1);
@@ -19,13 +21,22 @@ final class RemoteApprover implements Approver {
     final AtomicLong ids = new AtomicLong();
     final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
 
+    /** Whether this window proved the passphrase to the node since the given moment. */
+    final Predicate<Instant> provedSince;
+
     RemoteApprover(FrameIo io) {
+        this(io, since -> false);
+    }
+
+    RemoteApprover(FrameIo io, Predicate<Instant> provedSince) {
         this.io = io;
+        this.provedSince = provedSince;
     }
 
     @Override public Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r) {
         var id = ids.incrementAndGet();
-        return ask(id, ApprovalWire.attest(id, r)).flatMap(a -> {
+        var asked = Instant.now();
+        return ask(id, ApprovalWire.attest(id, r)).filter(a -> !r.requested().passphrase() || provedSince.test(asked)).flatMap(a -> {
             var chain = r.chain();
             for (var hop = 0; hop < chain.size(); hop++) {
                 var n = chain.get(hop);

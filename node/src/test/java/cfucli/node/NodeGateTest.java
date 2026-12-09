@@ -230,6 +230,19 @@ class NodeGateTest {
         assertTrue(gate.engine.activeGrants().getFirst().expiresAt().isBefore(Instant.now().plus(Duration.ofMinutes(31))), "FULL: 30 minutes");
     }
 
+    /** N4: only a trusted window's passphrase proof counts, and only one made after the moment asked about. */
+    @Test
+    void aProofCountsForTheTrustedWindowThatMadeItAfterTheQuestion() throws Exception {
+        var before = Instant.now();
+        gate.proved(me);
+        assertFalse(gate.provedSince(me, before), "not a trusted window: its proof is not kept");
+        gate.windows.add(me);
+        gate.proved(me);
+        assertTrue(gate.provedSince(me, before));
+        Thread.sleep(5);
+        assertFalse(gate.provedSince(me, Instant.now()), "made before the question");
+    }
+
     /** Audit L2: run/keyed-apps.json is not read any more; a corrupt one stopped the node from starting. */
     @Test
     void aCorruptKeyedAppsFileDoesNotStopTheNode() throws IOException {

@@ -144,6 +144,19 @@ public final class NodeGate {
         return windows.covers(p);
     }
 
+    /** When each trusted window last proved the passphrase to this node ({@code vault verify}): the approval window's
+     *  passphrase prompt does that, so an approval the node marked "passphrase" counts only with such a proof (N4). */
+    final Map<Long, Instant> proved = new ConcurrentHashMap<>();
+
+    void proved(PeerIdentity p) {
+        if (windows.covers(p)) proved.put(p.pid(), Instant.now());
+    }
+
+    boolean provedSince(PeerIdentity p, Instant since) {
+        var at = proved.get(p.pid());
+        return at != null && !at.isBefore(since) && windows.covers(p);
+    }
+
     /** {@code waiting} runs once, just before the call blocks on a human, so the client can say so. */
     public Verdict admit(PeerIdentity peer, Supplier<List<ProcessTree.RawLink>> rawChain, String verb, JsonNode args,
                          JsonNode lease, Runnable waiting) {
