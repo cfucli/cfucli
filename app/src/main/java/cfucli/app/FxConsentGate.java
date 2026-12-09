@@ -75,6 +75,7 @@ public final class FxConsentGate implements ConsentGate {
         var stage = new Stage(StageStyle.UTILITY);
         open.set(stage);
         var left = new AtomicLong(limit.toSeconds());
+        var opened = new AtomicLong(System.nanoTime());
         var countdown = label("").styleClass("subtitle");
 
         var root = vbox($ -> $.spacing(12).padding(18)).nodes(
@@ -82,23 +83,23 @@ public final class FxConsentGate implements ConsentGate {
                 label(detail).styleClass("subtitle"),
                 label("session " + Ids.prettySessionId(sessionId)).styleClass("mono"),
                 wrapped("They will see this shell and be able to type into it. You keep typing too, "
-                        + "and F2 locks them out at any moment."),
+                        + "and F2 in the session window locks them out at any moment. Here F2 allows, Esc refuses."),
                 countdown,
                 hbox($ -> $.spacing(10)).nodes(
-                        button("Allow  (Y)").styleClass("primary").onAction(e -> decide(stage, answer, true)),
-                        button("Refuse  (N)").styleClass("danger").onAction(e -> decide(stage, answer, false))));
+                        button("F2  Allow").styleClass("primary").onAction(e -> {
+                            if (System.nanoTime() - opened.get() >= ContactPrompt.DEAF.toNanos()) decide(stage, answer, true);
+                        }),
+                        button("Esc  Refuse").styleClass("danger").onAction(e -> decide(stage, answer, false))));
 
         var scene = scene(root);
         Ui.dress(scene);
-        // A pure menu with no text input, which is the one case bare letters are legitimate.
+        // It opens over the window being typed into: a "y" or an Enter meant for the shell let someone in. So it hears
+        // nothing for its first moments, allows only on F2, and refuses on Esc or N (a stray refusal costs nothing).
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (Keys.plain(e, KeyCode.Y) || Keys.plain(e, KeyCode.ENTER)) {
-                e.consume();
-                decide(stage, answer, true);
-            } else if (Keys.plain(e, KeyCode.N) || Keys.plain(e, KeyCode.ESCAPE)) {
-                e.consume();
-                decide(stage, answer, false);
-            }
+            e.consume();
+            if (System.nanoTime() - opened.get() < ContactPrompt.DEAF.toNanos()) return;
+            if (Keys.plain(e, KeyCode.F2)) decide(stage, answer, true);
+            else if (Keys.plain(e, KeyCode.N) || Keys.plain(e, KeyCode.ESCAPE)) decide(stage, answer, false);
         });
 
         var w = owner.get();
@@ -128,6 +129,7 @@ public final class FxConsentGate implements ConsentGate {
             answer.complete(false);
         });
         stage.show();
+        opened.set(System.nanoTime());
     }
 
     void decide(Stage stage, CompletableFuture<Boolean> answer, boolean allowed) {
