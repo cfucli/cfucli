@@ -54,7 +54,20 @@ public final class SettingsStore {
             $redisUrl, "REDIS_URL", $restUrl, "UPSTASH_REDIS_REST_URL", $restToken, "UPSTASH_REDIS_REST_TOKEN");
     static final List<Field_I<Settings, ?>> OTHER = List.of($rendezvousUrl, $transportPreference, $defaultShell,
             $idleTimeoutMinutes, $maxSessionHours, $logRetentionDays, $recordOutput, $largeFileExchangeDir,
-            $largeFileThresholdBytes, $relayFileCapMb, $wormholeMailboxUrl, $wormholeTransitRelay, $ownRelay, $relayPolicy, $terminalFontSize, $appJar, $lanDirect, $warren, $hideIp, $identityName, $presenceAvailable);
+            $largeFileThresholdBytes, $relayFileCapMb, $wormholeMailboxUrl, $wormholeTransitRelay, $ownRelay, $relayPolicy, $terminalFontSize, $appJar, $lanDirect, $warren, $hideIp, $identityName, $presenceAvailable,
+            // these four were missing, so the machine name, the profile choice and the tab count were never written, and
+            // any other change wiped a hand-written machineLabel (2026-12-09)
+            $machineLabel, $shareProfile, $agenticTabs, $signInWaived);
+
+    /** OTHER, then any field it forgot: a field left out of both lists was silently dropped from the file. */
+    static List<Field_I<Settings, ?>> others() {
+        var out = new ArrayList<Field_I<Settings, ?>>(OTHER);
+        var named = new HashSet<String>();
+        OTHER.forEach(f -> named.add(f.name()));
+        CREDENTIALS.keySet().forEach(f -> named.add(f.name()));
+        for (var f : Settings.FIELDS) if (named.add(f.name())) out.add(f);
+        return out;
+    }
 
     /** A key absent from the file leaves the field at its default; a number that does not parse is
      *  treated as absent rather than stopping the node. */
@@ -92,7 +105,7 @@ public final class SettingsStore {
         lines.add("");
         CREDENTIALS.forEach((f, key) -> put(lines, key, s.getPropertyByName(f.name())));
         lines.add("");
-        OTHER.forEach(f -> put(lines, f.name(), s.getPropertyByName(f.name())));
+        others().forEach(f -> put(lines, f.name(), s.getPropertyByName(f.name())));
         try {
             Files.writeString(path(), String.join(System.lineSeparator(), lines) + System.lineSeparator(),
                     StandardCharsets.UTF_8);
