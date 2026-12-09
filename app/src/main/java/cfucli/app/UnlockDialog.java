@@ -20,13 +20,19 @@ final class UnlockDialog {
         if (service.dispatch("vault", com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()).path("unlocked").asBoolean()) then.run();
         else if (!Vault.exists()) new UnlockDialog(owner, service).stage.setOnHidden(e -> then.run());
         else {
-            // an open cfucli window usually answers at once; the box appears only if it does not
-            var handed = CompletableFuture.supplyAsync(() -> service.dispatch("unlock",
-                    com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("delegate", true)).path("unlocked").asBoolean());
+            // an open cfucli window usually answers at once; the box appears only if it does not. While that window is
+            // asking the human, the box waits for the answer: one question at a time, not a popup with a box on top
+            var asking = new java.util.concurrent.atomic.AtomicBoolean();
+            var handed = CompletableFuture.supplyAsync(() -> service.unlockFromAnother(w -> asking.set(true)).path("unlocked").asBoolean());
             Thread.ofPlatform().daemon().name("unlock-wait").start(() -> {
                 var open = false;
                 try {
                     open = handed.get(3, TimeUnit.SECONDS);
+                } catch (TimeoutException late) {
+                    try {
+                        if (asking.get()) open = handed.get(cfucli.node.NodeClient.APPROVAL_WAIT.toSeconds(), TimeUnit.SECONDS);
+                    } catch (Exception ignored) {
+                    }
                 } catch (Exception ignored) {
                 }
                 var unlocked = open;

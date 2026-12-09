@@ -323,8 +323,13 @@ public final class NodeService implements AutoCloseable {
      *  Still locked afterwards (no such node, no window, refused) means: ask the passphrase. The
      *  windows that node trusts are trusted here too. */
     JsonNode unlockFromAnother() {
+        return unlockFromAnother(w -> {});
+    }
+
+    /** {@code waiting} hears when that node's window is asking the human, so a window here need not ask too. */
+    public JsonNode unlockFromAnother(Consumer<String> waiting) {
         if (vault.open != null || !Vault.exists()) return vault.status();
-        DelegatedUnlock.ask(node, w -> {}).ifPresent(r -> {
+        DelegatedUnlock.ask(node, waiting).ifPresent(r -> {
             vault.openWith(Base64.getDecoder().decode(r.path("key").asText()));
             r.path("windows").forEach(w -> gate.windows.vouched(w.path("pid").asLong(), w.path("start").asText()));
             unlocked(vault.status());
