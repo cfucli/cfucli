@@ -25,7 +25,32 @@ final class NodeKnocks implements AutoCloseable {
     /** Called once the vault is open; a second call does nothing. */
     synchronized void open() {
         if (door != null || closed) return;
+        openedAt = System.nanoTime();
         door = Thread.ofVirtual().name("knock door").start(this::watch);
+    }
+
+    static final Duration LINK_WAIT = Duration.ofSeconds(10);
+    volatile long openedAt = System.nanoTime();
+
+    /** The window that will ask, waiting a moment for it. A window links a few seconds after it is let in, and the door
+     *  opens with the vault, before that: a knock already waiting was read in that gap and refused, "no cfucli window is
+     *  linked to ask" (1 runner run in 3, 2026-12-08). While a trusted window is alive, or the vault opened just now, the
+     *  knock waits for the link; the knocker waits two minutes anyway. */
+    Approver linkedSoon() {
+        var gate = service.gate;
+        var deadline = System.nanoTime() + LINK_WAIT.toNanos();
+        var w = gate.linked();
+        while (w == null && System.nanoTime() < deadline && !closed
+                && (!gate.windows.live().isEmpty() || System.nanoTime() - openedAt < LINK_WAIT.toNanos())) {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            w = gate.linked();
+        }
+        return w;
     }
 
     final Object answering = new Object();
@@ -113,7 +138,7 @@ final class NodeKnocks implements AutoCloseable {
             var why = "contact " + contact.name() + " (" + contact.fingerprint() + ", node " + node + ") wants to connect";
             var covered = Approvals.covering(v.data(), k.from(), Instant.now()).isPresent();
             var own = service.consent != ConsentGate.PASSWORD_IS_CONSENT;
-            var window = service.gate.linked();
+            var window = covered || own ? service.gate.linked() : linkedSoon();
             var interactive = own || window != null;
             var grant = covered ? Grant.ONCE : own ? service.consent.decide(contact.name(), why)
                     : window != null ? window.knock(contact.name(), why) : Grant.DENY;

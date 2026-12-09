@@ -652,6 +652,7 @@ public final class MainWindow {
             String error = null;
             try {
                 new NodeClient(node).asWindow().call("unlock", Map.of("passphrase", p, "create", create), java.time.Duration.ofMinutes(1));
+                approverLinks.kick();
             } catch (RuntimeException e) {
                 error = Dialogs.reason(e);
             }
@@ -1505,6 +1506,7 @@ public final class MainWindow {
         askPassphrase("Unlock cfucli", "Your sign-in, contacts and approvals are kept locked under your passphrase.", p ->
                 act("Unlocking", () -> {
                     new NodeClient(node()).asWindow().call("unlock", Map.of("passphrase", p, "create", false), CALL);
+                    approverLinks.kick();
                     return "unlocked";
                 }));
     }

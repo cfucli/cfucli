@@ -21,8 +21,16 @@ final class ApproverLink {
         this.node = node;
     }
 
+    volatile Thread thread;
+
     void start() {
-        if (started.compareAndSet(false, true)) Thread.ofPlatform().name("approver-link").daemon().start(this::loop);
+        if (started.compareAndSet(false, true)) thread = Thread.ofPlatform().name("approver-link").daemon().start(this::loop);
+    }
+
+    /** Try again now rather than at the next turn: the window was just let in. */
+    void kick() {
+        var t = thread;
+        if (t != null && !connected) java.util.concurrent.locks.LockSupport.unpark(t);
     }
 
     boolean connected() {
@@ -36,11 +44,8 @@ final class ApproverLink {
             } catch (RuntimeException e) {
                 connected = false;
             }
-            try {
-                Thread.sleep(3000);
-            } catch (InterruptedException e) {
-                return;
-            }
+            java.util.concurrent.locks.LockSupport.parkNanos(3_000_000_000L);
+            if (Thread.interrupted()) return;
         }
     }
 

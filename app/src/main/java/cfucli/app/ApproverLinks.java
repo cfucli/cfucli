@@ -12,8 +12,18 @@ final class ApproverLinks {
     final Map<String, ApproverLink> links = new ConcurrentHashMap<>();
     final AtomicBoolean started = new AtomicBoolean();
 
+    volatile Thread watcher;
+
     void start() {
-        if (started.compareAndSet(false, true)) Thread.ofPlatform().name("approver-links").daemon().start(this::watch);
+        if (started.compareAndSet(false, true)) watcher = Thread.ofPlatform().name("approver-links").daemon().start(this::watch);
+    }
+
+    /** The window was just let in: look for nodes and link to them now, so a contact knocking at this moment is asked
+     *  here instead of being refused for want of a window. */
+    void kick() {
+        var w = watcher;
+        if (w != null) java.util.concurrent.locks.LockSupport.unpark(w);
+        links.values().forEach(ApproverLink::kick);
     }
 
     void watch() {
@@ -29,11 +39,8 @@ final class ApproverLinks {
                         }));
             } catch (IOException | RuntimeException ignored) {
             }
-            try {
-                Thread.sleep(3000);
-            } catch (InterruptedException e) {
-                return;
-            }
+            java.util.concurrent.locks.LockSupport.parkNanos(3_000_000_000L);
+            if (Thread.interrupted()) return;
         }
     }
 
