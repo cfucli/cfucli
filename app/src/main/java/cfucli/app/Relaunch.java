@@ -35,8 +35,9 @@ public final class Relaunch {
             // javaw rather than java: a window started from a tray menu must not drag a console along.
             var launcher = Paths.get(System.getProperty("java.home"), "bin", "javaw.exe");
             var java = Files.exists(launcher) ? launcher : Paths.get(System.getProperty("java.home"), "bin", "java");
-            command.addAll(List.of(java.toString(), "-Duser.home=" + System.getProperty("user.home"), "--enable-native-access=ALL-UNNAMED",
-                    "-cp", jar().toString(), Main.class.getName()));
+            command.addAll(List.of(java.toString(), "-Duser.home=" + System.getProperty("user.home")));
+            command.addAll(cfucli.relay.Platform.JVM_HARDENING);
+            command.addAll(List.of("--enable-native-access=ALL-UNNAMED", "-cp", jar().toString(), Main.class.getName()));
         }
         command.addAll(List.of(args));
         try {

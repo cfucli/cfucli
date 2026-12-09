@@ -25,6 +25,7 @@ public final class Launch {
             cmd.add("window");
         } else {
             cmd.add(java(true).toString());
+            cmd.addAll(cfucli.relay.Platform.JVM_HARDENING);
             cmd.addAll(dock());
             cmd.addAll(List.of("-cp", jar.toString(), AppJar.MAIN));
         }

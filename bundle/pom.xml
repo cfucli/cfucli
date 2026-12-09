@@ -231,6 +231,10 @@
                             <vmArg>-Dsun.net.useExclusiveBind=false</vmArg>
                             <vmArg>-Xlog:aot*=off</vmArg>
                             <vmArg>-XX:+DisplayVMOutputToStderr</vmArg>
+                            <!-- no attach API (jcmd, agents) into a process that holds the open vault, and no
+                                 hsperfdata file advertising it (audit H3); the same list as Platform.JVM_HARDENING -->
+                            <vmArg>-XX:+DisableAttachMechanism</vmArg>
+                            <vmArg>-XX:+PerfDisableSharedMem</vmArg>
                         </vmArgs>
                         <!-- With -Djr.source=url the plugin also writes the whole release into
                              target/jr/release: cfucli.exe, cfucli-win-<sha8>.jar (the bytes it hashed),
