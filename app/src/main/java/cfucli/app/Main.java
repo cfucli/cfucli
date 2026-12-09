@@ -11,6 +11,7 @@ public final class Main {
         var rest = StdinPassphrase.strip(args);
         // the main window is already open in another process: it shows itself, and this start has nothing to do
         if (OneWindow.isMain(rest) && OneWindow.showOther()) System.exit(0);
+        cfucli.node.IdleTrimmer.start();
         CfuCliApp.main(rest);
     }
 
