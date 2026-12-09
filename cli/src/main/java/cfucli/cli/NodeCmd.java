@@ -6,7 +6,7 @@ import cfucli.node.NodeInfo;
 import picocli.CommandLine.*;
 
 @Command(name = "node", description = "Start or stop the resident half by hand.",
-        subcommands = {NodeStartCmd.class, NodeStopCmd.class})
+        subcommands = {NodeStartCmd.class, NodeStopCmd.class, NodeRunCmd.class})
 public final class NodeCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
@@ -37,6 +37,20 @@ final class NodeStartCmd implements Callable<Integer> {
         }
         Self.ensureNode(c);
         Out.line("node '" + opts.node + "' started on port " + NodeInfo.read(opts.node).orElseThrow().port());
+        return 0;
+    }
+}
+
+/** The node itself, in this process: what "node start" (and any verb that needs a node) runs in the background
+ *  through cfucli.exe, so the node carries the exe's name and flags. Hidden: nobody types it. */
+@Command(name = "run", hidden = true, description = "Run a node in this process, in the foreground.")
+final class NodeRunCmd implements Callable<Integer> {
+
+    @Mixin CommonOpts opts;
+
+    @Override
+    public Integer call() {
+        cfucli.node.Node.main(new String[] {"--node", opts.node});
         return 0;
     }
 }

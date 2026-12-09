@@ -8,7 +8,7 @@
 # --enable-native-access=ALL-UNNAMED is required, not merely tidy: JavaFX loads its natives through
 # System.load and pty4j reaches the Windows pseudo-console through JNA. Without it the JDK warns on
 # every call and will block them in a later release, which would take the terminal with it.
-vm.args=--enable-native-access=ALL-UNNAMED -Dsun.net.useExclusiveBind=false -Xlog:aot*=off
+vm.args=--enable-native-access=ALL-UNNAMED -Dsun.net.useExclusiveBind=false -Xlog:aot*=off -XX:+DisableAttachMechanism -XX:+PerfDisableSharedMem -XX:+UseSerialGC -Xms16m -Xmx512m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:-ShrinkHeapInSteps
 
 # Relative to this folder, so the folder can be copied anywhere.
 java.args=-jar cfucli-app.jar

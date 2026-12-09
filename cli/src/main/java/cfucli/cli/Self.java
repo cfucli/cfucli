@@ -59,7 +59,9 @@ public final class Self {
     static List<String> jvmCommand(Path p, String... args) {
         var cmd = new ArrayList<String>();
         if (p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")) {
-            cmd.addAll(List.of(Launch.java(false).toString(), "-jar", p.toString()));
+            cmd.add(cfucli.relay.SelfJvm.java(null, false).toString());
+            cmd.addAll(cfucli.relay.SelfJvm.FLAGS);
+            cmd.addAll(List.of("-jar", p.toString()));
         } else {
             cmd.add(p.toString());
         }

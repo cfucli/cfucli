@@ -44,12 +44,5 @@ public final class Window {
         return Files.isRegularFile(p) ? Optional.of(p) : Optional.empty();
     }
 
-    /** The leading jr options for an exe this process starts. While this run is creating the AOT
-     *  cache (the first run of a new jar), a second process started now would find no cache either
-     *  and try to create the same file - jr has no lock for that - so it runs without one. */
-    public static List<String> jrArgs() {
-        return "creating".equals(System.getenv("JR_AOT_STATE")) ? List.of("-Xjr:aot=false") : List.of();
-    }
-
     private Window() {}
 }
