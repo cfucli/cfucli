@@ -48,7 +48,8 @@ final class LeasesCmd implements Callable<Integer> {
         for (var l : r.path("leases"))
             Out.line(l.path("id").asText().substring(0, 8) + "  " + l.path("tier").asText().toLowerCase() + "  until "
                     + l.path("expiresAt").asText() + "  anchored at " + l.path("anchor").asText() + " (" + l.path("anchorPid").asLong()
-                    + ")  for " + l.path("client").asText() + "  [" + l.path("detail").asText() + "]");
+                    + ")  for " + l.path("client").asText() + "  [" + l.path("detail").asText() + "]"
+                    + (l.hasNonNull("node") ? "  (given by node " + l.path("node").asText() + ")" : ""));
         for (var w : r.path("windows"))
             Out.line("window  pid " + w.path("pid").asLong() + "  " + w.path("image").asText() + "  (trusted while it runs)");
     }

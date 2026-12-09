@@ -31,6 +31,51 @@ public final class NodeGate {
         engine.trustApproval(r -> ask(a -> a.trust(r)));
     }
 
+    /** This node's name and its open vault, so its leases count in every node of this home (SharedLeases). */
+    volatile String node;
+    volatile Supplier<cfucli.relay.Vault> vault = () -> null;
+
+    void share(String node, Supplier<cfucli.relay.Vault> vault) {
+        this.node = node;
+        this.vault = vault;
+    }
+
+    volatile long epochSeen = -1;
+
+    void publish() {
+        if (node != null) SharedLeases.publish(node, engine, vault.get());
+    }
+
+    /** What another node took back ends here too: a clear (a new epoch) ends this node's leases, a withdrawal its one. */
+    void sync() {
+        var v = vault.get();
+        if (node == null || v == null) return;
+        var epoch = SharedLeases.epoch(v);
+        if (epochSeen >= 0 && epoch != epochSeen) engine.revokeAllNow();
+        epochSeen = epoch;
+        SharedLeases.revoked(v).forEach(engine::revokeGrant);
+    }
+
+    boolean sharedCovers(PeerIdentity peer, List<ProcessTree.RawLink> raw, VerbClass tier) {
+        return node != null && SharedLeases.covering(vault.get(), peer, raw, tier).isPresent();
+    }
+
+    /** {@code cfucli leases} prints the first 8 characters of an id; those are enough to withdraw it. */
+    String fullId(String given) {
+        var ids = new HashSet<String>();
+        engine.activeGrants().forEach(g -> ids.add(g.id()));
+        SharedLeases.live(vault.get()).forEach(e -> ids.add(e.getValue().path("id").asText()));
+        var hits = ids.stream().filter(i -> !given.isEmpty() && i.startsWith(given)).toList();
+        return hits.size() == 1 ? hits.getFirst() : given;
+    }
+
+    /** Leases other nodes of this home gave (or this node in an earlier run), which count here too. */
+    List<Map.Entry<String, JsonNode>> sharedOnly() {
+        if (node == null) return List.of();
+        var mine = engine.activeGrants().stream().map(g -> g.id()).collect(Collectors.toSet());
+        return SharedLeases.live(vault.get()).stream().filter(e -> !mine.contains(e.getValue().path("id").asText())).toList();
+    }
+
     public void approver(Approver a) {
         approver = a;
     }
@@ -75,7 +120,8 @@ public final class NodeGate {
         if (tier == VerbClass.OPEN || windows.covers(peer) || !vaultExists.getAsBoolean()) return ALLOW;
         var raw = rawChain.get();
         var detail = "cfucli " + verb;
-        if (engine.existing(peer, raw, new CfuScope(tier, detail, null)).isPresent()) return ALLOW;
+        sync();
+        if (engine.existing(peer, raw, new CfuScope(tier, detail, null)).isPresent() || sharedCovers(peer, raw, tier)) return ALLOW;
         var pass = Wire.str(lease, "passphrase", Wire.str(args, "passphrase", null));
         if (pass != null) return byPassphrase(peer, raw, detail, pass.toCharArray(), Wire.bool(lease, "window", false));
         if (current() == null) return new Refuse(PASSPHRASE, "no cfucli window is open to approve this");
@@ -85,7 +131,10 @@ public final class NodeGate {
                 ? engine.trust(peer, raw, CfuScope.full(detail, PassphraseLease.AGENT_MINUTES), detail, null)
                 : engine.attest(peer, raw, new CfuScope(tier, detail, null), detail);
         return switch (out) {
-            case Outcome.Allowed<?> ok -> ALLOW;
+            case Outcome.Allowed<?> ok -> {
+                publish();
+                yield ALLOW;
+            }
             case Outcome.Refused<?> r -> new Refuse(NOT_APPROVED, "not approved in the cfucli window: " + r.error());
         };
     }
@@ -99,7 +148,10 @@ public final class NodeGate {
             Arrays.fill(pass, '\0');
         }
         if (window) windows.add(peer);
-        else PassphraseLease.grant(engine, rules, peer, raw, detail + " (passphrase)");
+        else {
+            PassphraseLease.grant(engine, rules, peer, raw, detail + " (passphrase)");
+            publish();
+        }
         return ALLOW;
     }
 
@@ -107,21 +159,32 @@ public final class NodeGate {
      *  anything else gets the same lease the passphrase would have given it. */
     void unlockedBy(PeerIdentity peer, List<ProcessTree.RawLink> raw, boolean window) {
         if (window) windows.add(peer);
-        else PassphraseLease.grant(engine, rules, peer, raw, "cfucli unlock (passphrase)");
+        else {
+            PassphraseLease.grant(engine, rules, peer, raw, "cfucli unlock (passphrase)");
+            publish();
+        }
     }
 
-    /** Ends every lease and window trust: the next call asks again. */
+    /** Ends every lease, in every node of this home, and this node's window trust: the next call asks again. */
     public void revokeAll() {
         engine.revokeAllNow();
         windows.clear();
+        SharedLeases.clearAll(vault.get());
+        sync();
     }
 
     JsonNode op(JsonNode a) {
+        sync();
         switch (Wire.str(a, "do", "list")) {
-            case "revoke" -> engine.revokeGrant(Wire.str(a, "id", ""));
+            case "revoke" -> {
+                var id = fullId(Wire.str(a, "id", ""));
+                engine.revokeGrant(id);
+                SharedLeases.revoke(vault.get(), id);
+                publish();
+            }
             case "clear" -> revokeAll();
             default -> {}
         }
-        return Leases.list(engine, windows, current() != null);
+        return Leases.list(engine, windows, current() != null, sharedOnly());
     }
 }

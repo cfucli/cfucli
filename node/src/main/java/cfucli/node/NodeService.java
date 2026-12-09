@@ -37,6 +37,7 @@ public final class NodeService implements AutoCloseable {
     public NodeService(String node, Settings settings) {
         this.node = node;
         this.settings = settings;
+        gate.share(node, () -> vault.open);
         FirewallCheck.spareStandardUserThePrompt(settings);
         this.store = RecordDb.open(node);
         this.housekeeping = Housekeeping.start(this::sweep);
