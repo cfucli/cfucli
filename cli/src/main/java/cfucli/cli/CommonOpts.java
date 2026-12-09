@@ -38,10 +38,12 @@ public final class CommonOpts {
 
     /** The node's client, set up to ask the passphrase here when no window can approve the call. */
     public NodeClient existing() {
+        var forced = askPassphrase || "1".equals(System.getenv("CFUCLI_ASK_PASSPHRASE"));
         return new NodeClient(node)
-                .forcePassphrase(askPassphrase || "1".equals(System.getenv("CFUCLI_ASK_PASSPHRASE")))
+                .forcePassphrase(forced)
                 .passphrases(why -> {
-                    Out.err("cfucli: " + why + ".");
+                    // asked for (--ask-passphrase): no reason to give; otherwise said as what happens, not as an error
+                    if (!forced) Out.err("cfucli: " + why + ", so the passphrase is asked here.");
                     return Passphrase.ask("Passphrase (lets this terminal use cfucli for a while): ", stdin);
                 })
                 .onWaiting(w -> Out.err("cfucli: waiting for " + w + " (F2 there approves). If no window appears,"

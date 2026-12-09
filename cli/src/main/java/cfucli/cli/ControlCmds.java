@@ -11,7 +11,8 @@ final class EndCmd implements Callable<Integer> {
     @Override
     public Integer call() {
         var r = opts.existing().call("end", Map.of());
-        if (opts.json) Out.json(r); else Out.line("session ended");
+        if (opts.json) Out.json(r);
+        else Out.line(r.path("ended").asBoolean(true) ? "session ended" : r.path("detail").asText("no session on this node: nothing to end"));
         return 0;
     }
 }

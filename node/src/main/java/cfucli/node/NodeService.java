@@ -701,9 +701,10 @@ public final class NodeService implements AutoCloseable {
             hostContact = null;
             n.put("hostClosed", true);
         }
-        if (n.isEmpty()) throw new IllegalStateException("no session on this node");
+        // nothing to end is not a failure: a script that cleans up asks "end" without knowing (video agent's D8)
+        if (n.isEmpty()) return n.put("ended", false).put("detail", "no session on this node: nothing to end");
         sessionChanged();
-        return n;
+        return n.put("ended", true);
     }
 
     /** Ends the session this node hosts when nobody is connected to it, so an approved contact can have

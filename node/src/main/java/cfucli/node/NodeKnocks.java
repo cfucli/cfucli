@@ -94,7 +94,9 @@ final class NodeKnocks implements AutoCloseable {
         while (!closed) {
             try {
                 var v = service.vault.require();
-                if (v.data().contacts().isEmpty() || !holdsDoor()) {
+                // With no contacts the door still answers on the cfucli relay, so a visitor whose key was removed hears
+                // "has not pinned your key" instead of silence (video agent's D5); on Upstash every read is counted
+                if (v.data().contacts().isEmpty() && service.relayIsUpstash() || !holdsDoor()) {
                     Thread.sleep(RETRY);
                     continue;
                 }
@@ -297,7 +299,9 @@ final class NodeKnocks implements AutoCloseable {
                 return name + " is not listening: their cfucli is closed, locked or not signed in, has not added anyone yet, "
                         + "or they have a new key (ask for their card again). Their key here: " + c.fingerprint();
             }
-            return name + " is online but did not let you in: nobody approved the request on their screen";
+            // a fresh door beat says the door listened lately, not that anybody saw a prompt (video agent's D5)
+            return name + "'s cfucli was online in the last minute but did not answer: it may have been locked or closed since,"
+                    + " it may no longer know your key, or nobody answered on their screen";
         } catch (RuntimeException e) {
             return name + " did not answer, and the relay could not say whether they are online: " + e.getMessage();
         }

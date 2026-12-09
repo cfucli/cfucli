@@ -1546,7 +1546,8 @@ public final class MainWindow {
             try {
                 var r = nodeCall.apply(node, verb);
                 msg = r != null && r.path("window").isBoolean() && !r.path("window").asBoolean()
-                        ? r.path("detail").asText("that node has no window") : said;
+                        ? r.path("detail").asText("that node has no window")
+                        : r != null && r.path("ended").isBoolean() && !r.path("ended").asBoolean() ? r.path("detail").asText(said) : said;
             } catch (RuntimeException e) {
                 msg = Dialogs.reason(e);
             }

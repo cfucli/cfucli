@@ -109,6 +109,14 @@ class NodeGateTest {
         assertEquals(0, asked.get());
     }
 
+    /** --ask-passphrase with no window open: the reason is that it was asked for, not that a window is missing (D6). */
+    @Test
+    void askingForThePassphraseSaysSoEvenWithNoWindow() {
+        var v = call("exec", Map.of(), Map.of("force", true));
+        assertEquals(Verdict.PASSPHRASE, code(v));
+        assertTrue(((Verdict.Refuse) v).message().contains("asked for"), ((Verdict.Refuse) v).message());
+    }
+
     @Test
     void aWindowThatProvesThePassphraseIsTrustedForItsLife() {
         assertFalse(gate.trustedWindow(me));
