@@ -2060,6 +2060,10 @@ public final class MainWindow {
     static GridPane form() {
         var g = new GridPane();
         g.getStyleClass().add("form");
+        // the labels keep their width and the values give way: at 1020 wide the labels were cut to "Si…", "Pa…" (macOS runner)
+        var labels = new ColumnConstraints();
+        labels.setMinWidth(Region.USE_PREF_SIZE);
+        g.getColumnConstraints().add(labels);
         return g;
     }
 
