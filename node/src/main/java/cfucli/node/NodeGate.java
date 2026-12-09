@@ -2,7 +2,6 @@ package cfucli.node;
 
 import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
-import cfucli.relay.Home;
 import leasegate.core.*;
 import leasegate.core.access.*;
 import leasegate.core.win.PeerIdentity;
@@ -32,8 +31,22 @@ public final class NodeGate {
         this.vaultState = vaultState;
         this.prove = prove;
         this.engine = new LeaseEngine<>(rules, r -> ask(a -> a.attest(r)).filter(d -> d.anchor() == null || PassphraseLease.notAboveAgent(r.chain(), d.anchor().pid())),
-                new KeyedAppStore<>(Home.subdir("run").resolve("keyed-apps.json"), rules));
+                noKeyedApps(rules));
         engine.trustApproval(r -> ask(a -> a.trust(r)));
+    }
+
+    /** cfucli has no keyed apps (keyedMaxMinutes is 0 and nothing calls LeaseEngine.keyed), so the store the engine needs
+     *  reads a file nobody can have written: run/keyed-apps.json was plain JSON any program could write, and a corrupt one
+     *  stopped the node from starting (audit L2). */
+    static KeyedAppStore<CfuScope> noKeyedApps(CfuRules rules) {
+        try {
+            var dir = Files.createTempDirectory("cfucli-keyed");
+            var store = new KeyedAppStore<>(dir.resolve("none.json"), rules);
+            Files.deleteIfExists(dir);
+            return store;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** This node's name and its open vault, so its leases count in every node of this home (SharedLeases). */

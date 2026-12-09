@@ -206,6 +206,18 @@ class NodeGateTest {
         assertEquals("allowed", code(call(raw, "sessions")), "at the agent it is");
     }
 
+    /** Audit L2: run/keyed-apps.json is not read any more; a corrupt one stopped the node from starting. */
+    @Test
+    void aCorruptKeyedAppsFileDoesNotStopTheNode() throws IOException {
+        var f = cfucli.relay.Home.subdir("run").resolve("keyed-apps.json");
+        Files.writeString(f, "{ not json");
+        try {
+            assertDoesNotThrow(() -> new NodeGate(() -> VaultState.PRESENT, p -> Vault.open(p)));
+        } finally {
+            Files.delete(f);
+        }
+    }
+
     @Test
     void aCommandsOwnPassphraseCountsAsTheProof() {
         assertEquals("allowed", code(call("contact", Map.of("do", "add", "passphrase", PASS), Map.of())));
