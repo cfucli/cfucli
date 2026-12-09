@@ -35,6 +35,7 @@ class MainWindowHeadlessTest {
         }
         // Closing the last shown window must not end the toolkit under the next test.
         Platform.setImplicitExit(false);
+        KeysByHand.device();
         assertTrue(up.await(30, TimeUnit.SECONDS));
     }
 

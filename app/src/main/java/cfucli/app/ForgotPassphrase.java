@@ -32,7 +32,7 @@ final class ForgotPassphrase {
         box.getChildren().addAll(unlockedNow ? unlocked(dlg) : confirm(dlg, reset, done));
         box.getStyleClass().add("dlgwin");
         box.setPrefWidth(560);
-        var scene = new Scene(box);
+        var scene = Physical.guard(new Scene(box));
         scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
         Keys.noMnemonics(box);
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
@@ -84,7 +84,9 @@ final class ForgotPassphrase {
                 }
             });
         };
-        go.setOnAction(e -> submit.run());
+        go.setOnAction(e -> {
+            if (Physical.byHand(e)) submit.run();
+        });
         typed.setOnAction(e -> submit.run());
         return List.of(
                 note("Nobody can recover it, not even the makers of cfucli. What you can do is start again: cfucli puts this machine's vault aside and you choose a new passphrase."),

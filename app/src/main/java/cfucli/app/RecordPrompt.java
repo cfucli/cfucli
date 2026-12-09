@@ -54,10 +54,10 @@ final class RecordPrompt {
                 countdown,
                 hbox($ -> $.spacing(10)).nodes(
                         button("F2  Allow recording").styleClass("primary").onAction(e -> {
-                            if (armed()) decide(RecordConsent.YES);
+                            if (Physical.byHand(e) && armed()) decide(RecordConsent.YES);
                         }),
                         button("Esc  Refuse").styleClass("danger").onAction(e -> decide(RecordConsent.NO))));
-        var scene = scene(root);
+        var scene = Physical.guard(scene(root));
         Ui.dress(scene);
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             e.consume();

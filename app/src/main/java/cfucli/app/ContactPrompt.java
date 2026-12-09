@@ -103,7 +103,7 @@ final class ContactPrompt {
         var box = new VBox(10, text(contact + (unverified ? " (not verified) wants to connect" : " wants to connect"), "h3"), said, warn,
                 text("For how long", "bold"), once, time, standing, hint, pass, refuse, close);
         box.getStyleClass().add("dlgwin");
-        var scene = new Scene(box, 560, 420);
+        var scene = Physical.guard(new Scene(box, 560, 420));
         scene.getStylesheets().add(ContactPrompt.class.getResource("/cfucli/app/window.css").toExternalForm());
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (pass.isVisible()) {

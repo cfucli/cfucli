@@ -24,6 +24,12 @@ public final class Dialogs {
      *  option is the safe one and takes the focus, so Enter never does the destructive thing. */
     public static int choose(Window owner, String title, String message, List<String> options,
                              javafx.scene.paint.Color accent) {
+        return choose(owner, title, message, options, accent, false);
+    }
+
+    /** {@code byHand}: only this computer's own keys and clicks answer (Physical), for a question that commits. */
+    public static int choose(Window owner, String title, String message, List<String> options,
+                             javafx.scene.paint.Color accent, boolean byHand) {
         var answer = new AtomicInteger(-1);
         var stage = new Stage(StageStyle.UTILITY);
         var buttons = hbox($ -> $.spacing(9));
@@ -31,6 +37,7 @@ public final class Dialogs {
         for (var i = 0; i < options.size(); i++) {
             var index = i;
             var b = button(options.get(i)).styleClass(i == 0 ? "primary" : "").onAction(e -> {
+                if (byHand && !Physical.byHand(e)) return;
                 answer.set(index);
                 stage.close();
             });
@@ -42,6 +49,7 @@ public final class Dialogs {
                 FxConsentGate.wrapped(message),
                 buttons);
         var scene = scene(root);
+        if (byHand) Physical.guard(scene);
         Ui.dress(scene);
         Keys.onEscape(scene, stage::close);
         if (owner != null) {

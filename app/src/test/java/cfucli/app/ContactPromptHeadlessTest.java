@@ -26,6 +26,7 @@ class ContactPromptHeadlessTest {
             up.countDown();
         }
         Platform.setImplicitExit(false);
+        KeysByHand.device();
         assertTrue(up.await(30, TimeUnit.SECONDS));
     }
 
@@ -54,6 +55,24 @@ class ContactPromptHeadlessTest {
 
     static void settle() throws Exception {
         Thread.sleep(ContactPrompt.DEAF.toMillis() + 300);
+    }
+
+    /** leasegate 0.5's rule for cfucli's own questions: a program's F2 or F3 lets nobody in. */
+    @Test
+    void aProgramsKeysAnswerNothing() throws Exception {
+        var p = open(Duration.ofSeconds(60));
+        settle();
+        try {
+            KeysByHand.from(leasegate.frame.InputOrigin.PROGRAM);
+            press(p, KeyCode.F2);
+            press(p, KeyCode.F3);
+            assertFalse(p.answer.isDone(), "a program's keys reached the prompt");
+            assertTrue(onFx(() -> leasegate.frame.PhysicalInput.ignored(p.stage.getScene())) >= 2);
+        } finally {
+            KeysByHand.device();
+        }
+        press(p, KeyCode.F2);
+        assertEquals(Grant.ONCE, p.answer.get(5, TimeUnit.SECONDS), "a key by hand does");
     }
 
     @Test

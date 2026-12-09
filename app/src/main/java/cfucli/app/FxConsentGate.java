@@ -99,11 +99,11 @@ public final class FxConsentGate implements ConsentGate {
                 countdown,
                 hbox($ -> $.spacing(10)).nodes(
                         button("F2  Allow").styleClass("primary").onAction(e -> {
-                            if (System.nanoTime() - opened.get() >= ContactPrompt.DEAF.toNanos()) decide(stage, answer, true);
+                            if (Physical.byHand(e) && System.nanoTime() - opened.get() >= ContactPrompt.DEAF.toNanos()) decide(stage, answer, true);
                         }),
                         button("Esc  Refuse").styleClass("danger").onAction(e -> decide(stage, answer, false))));
 
-        var scene = scene(root);
+        var scene = Physical.guard(scene(root));
         Ui.dress(scene);
         // It opens over the window being typed into: a "y" or an Enter meant for the shell let someone in. So it hears
         // nothing for its first moments, allows only on F2, and refuses on Esc or N (a stray refusal costs nothing).

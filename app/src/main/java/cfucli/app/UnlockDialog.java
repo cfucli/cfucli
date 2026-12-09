@@ -69,6 +69,7 @@ final class UnlockDialog {
             try {
                 var a = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("passphrase", p).put("create", create);
                 service.dispatch("unlock", a);
+                CfuPresence.typed(pass);
                 stage.close();
             } catch (RuntimeException e) {
                 if (!create && !Vault.exists()) {
@@ -93,7 +94,7 @@ final class UnlockDialog {
                 com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("do", "forget").put("confirm", "RESET")),
                 r -> reopen(owner, service));
         if (!create) root.add(button("F4  Forgot passphrase").onAction(e -> forgot.run()));
-        var scene = scene(root);
+        var scene = Physical.guard(scene(root));
         Ui.dress(scene);
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (Keys.plain(e, KeyCode.ESCAPE)) {

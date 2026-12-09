@@ -61,6 +61,8 @@ public final class MainWindow {
     Runnable refreshAfter = this::refresh;
     /** One short reminder while any lease is past 90% of its time. */
     final Label leaseNote = new Label("");
+    /** Whether F2 approves without the passphrase now (leasegate 0.5 presence, CfuPresence). */
+    final Label presenceLine = new Label("");
     final Label rec = RecordControl.indicator();
     HBox statusBar;
 
@@ -191,11 +193,11 @@ public final class MainWindow {
             if (is != null && !is.isEmpty()) fade.playFromStart();
         });
         leaseNote.getStyleClass().add("warn");
-        for (var l : List.of(usage, version, check, leaseNote)) l.setMinWidth(Region.USE_PREF_SIZE);
+        for (var l : List.of(usage, version, check, leaseNote, presenceLine)) l.setMinWidth(Region.USE_PREF_SIZE);
         keys.setMinWidth(0);
         keys.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(keys, Priority.ALWAYS);
-        bar.getChildren().addAll(keys, rec, message, leaseNote, usage, version, check);
+        bar.getChildren().addAll(keys, rec, message, leaseNote, presenceLine, usage, version, check);
         bar.widthProperty().addListener((o, was, is) -> fitKeys());
         message.widthProperty().addListener((o, was, is) -> fitKeys());
         usage.widthProperty().addListener((o, was, is) -> fitKeys());
@@ -529,6 +531,7 @@ public final class MainWindow {
         leaseNote.setText(nudged.isEmpty() ? "" : nudged.size() == 1
                 ? "a lease for " + text(nudged.get(0), "name") + " is nearly over: extend it in Approvals and leases"
                 : nudged.size() + " leases are nearly over: extend them in Approvals and leases");
+        presenceLine.setText(snap.queryNode() == null || snap.vaultLocked() ? "" : CfuPresence.line());
         renderKeys();
     }
 
@@ -635,7 +638,7 @@ public final class MainWindow {
     void fitKeys() {
         if (statusBar == null) return;
         var room = statusBar.getWidth() - statusBar.getPadding().getLeft() - statusBar.getPadding().getRight()
-                - message.getWidth() - leaseNote.getWidth() - usage.getWidth() - version.getWidth() - (rec.getText().isEmpty() ? 0 : rec.getWidth() + 18) - 230 - 5 * 18;
+                - message.getWidth() - leaseNote.getWidth() - presenceLine.getWidth() - usage.getWidth() - version.getWidth() - (rec.getText().isEmpty() ? 0 : rec.getWidth() + 18) - 230 - 5 * 18;
         var used = 0.0;
         for (var n : keys.getChildren()) {
             n.setVisible(true);
@@ -1634,6 +1637,12 @@ public final class MainWindow {
 
     /** Asks the passphrase in a small window of its own, then hands it over. */
     Stage askPassphrase(String title, String why, Consumer<String> ok) {
+        return askPassphrase(title, why, (p, field) -> ok.accept(p));
+    }
+
+    /** Only this computer's own keys and clicks commit it (Physical); {@code ok} also gets the field, so a caller whose
+     *  node then finds the passphrase right can start presence with it (CfuPresence.typed). */
+    Stage askPassphrase(String title, String why, BiConsumer<String, SecretField> ok) {
         var dlg = new Stage();
         if (stage.isShowing()) {
             dlg.initOwner(stage);
@@ -1648,13 +1657,15 @@ public final class MainWindow {
             var p = field.getText();
             if (p.isEmpty()) return;
             dlg.close();
-            ok.accept(p);
+            ok.accept(p, field);
         };
-        go.setOnAction(e -> submit.run());
+        go.setOnAction(e -> {
+            if (Physical.byHand(e)) submit.run();
+        });
         Secrets.onEnter(field, () -> submit.run());
         var box = new VBox(10, h3(title), note(why), field, row(10, go, cancel));
         box.getStyleClass().add("dlgwin");
-        var scene = new Scene(box, 460, 210);
+        var scene = Physical.guard(new Scene(box, 460, 210));
         scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -1701,9 +1712,10 @@ public final class MainWindow {
     }
 
     void unlockDialog() {
-        askPassphrase("Unlock cfucli", "Your sign-in, contacts and approvals are kept locked under your passphrase.", p ->
+        askPassphrase("Unlock cfucli", "Your sign-in, contacts and approvals are kept locked under your passphrase.", (p, field) ->
                 act("Unlocking", () -> {
                     new NodeClient(node()).asWindow().call("unlock", Map.of("passphrase", p, "create", false), CALL);
+                    Platform.runLater(() -> CfuPresence.typed(field));
                     approverLinks.kick();
                     return "unlocked";
                 }));

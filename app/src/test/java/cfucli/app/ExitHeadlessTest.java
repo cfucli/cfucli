@@ -36,6 +36,7 @@ class ExitHeadlessTest {
             up.countDown();
         }
         Platform.setImplicitExit(false);
+        KeysByHand.device();
         assertTrue(up.await(30, TimeUnit.SECONDS));
     }
 

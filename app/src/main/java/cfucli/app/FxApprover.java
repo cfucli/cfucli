@@ -21,9 +21,11 @@ public final class FxApprover implements Approver {
     final FxApproval<CfuScope> approval;
     final FxTrust<CfuScope> trust;
 
-    public FxApprover(Predicate<String> passphrase) {
+    /** {@code who}: the node the passphrase is checked against; every approval window of this process shares one
+     *  presence (CfuPresence). */
+    public FxApprover(String who, Predicate<String> passphrase) {
         var rules = new CfuRules();
-        var gate = PassphraseGate.external(passphrase);
+        var gate = CfuPresence.checkedBy(who, passphrase);
         approval = new FxApproval<>(gate, rules, BRAND);
         trust = new FxTrust<>(gate, rules, BRAND);
     }
@@ -50,7 +52,7 @@ public final class FxApprover implements Approver {
 
     /** For a node in this same process: the passphrase checked against its open vault. */
     public static FxApprover inProcess(NodeService service) {
-        return new FxApprover(p -> {
+        return new FxApprover("in-process " + service.nodeName(), p -> {
             try {
                 service.dispatch("vault", Wire.request("vault", Map.of("do", "verify", "passphrase", p)).get("args"));
                 return true;

@@ -29,7 +29,7 @@ class ApprovalWindowHeadlessTest {
     final PeerIdentity me = PeerIdentity.resolve(ProcessHandle.current().pid());
     final ProcessTree tree = ProcessTree.snapshot();
     final List<AncestryNode> chain = tree.chainFrom(me.pid());
-    final FxApprover fx = new FxApprover(PASS::equals);
+    final FxApprover fx = new FxApprover("test", PASS::equals);
 
     @BeforeAll
     static void start() throws Exception {
@@ -42,6 +42,7 @@ class ApprovalWindowHeadlessTest {
             up.countDown();
         }
         Platform.setImplicitExit(false);
+        KeysByHand.device();
         assertTrue(up.await(30, TimeUnit.SECONDS));
     }
 

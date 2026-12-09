@@ -54,9 +54,9 @@ final class ApproverLink {
         if (name == null) return;
         var info = NodeInfo.read(name).filter(NodeInfo::processAlive).filter(i -> !i.older());
         if (info.isEmpty()) return;
-        var fx = new FxApprover(p -> verify(name, p));
+        var fx = new FxApprover(name, p -> verify(name, p));
         try (var io = NodeEndpoint.connect(info.get())) {
-            io.writeFrame(Wire.line(Wire.request("approver", Map.of())));
+            io.writeFrame(Wire.line(Wire.request("approver", Map.of("proofs", true))));
             var first = io.readFrame();
             if (first == null || !Wire.parse(first).path("ok").asBoolean(false)) return;
             connected = true;

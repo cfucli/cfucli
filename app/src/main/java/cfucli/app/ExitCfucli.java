@@ -80,7 +80,7 @@ final class ExitCfucli {
     /** Over the window, shown first when Exit came from the tray. */
     static int ask(MainWindow w, String question, List<String> options) {
         if (!w.stage.isShowing()) w.show();
-        return Dialogs.choose(w.stage, "Exit cfucli?", question, options, Icons.TRAY_ACCENT);
+        return Dialogs.choose(w.stage, "Exit cfucli?", question, options, Icons.TRAY_ACCENT, true);
     }
 
     static void stopThenExit(MainWindow w, List<NodeCard> nodes) {
