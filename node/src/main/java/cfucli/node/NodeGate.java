@@ -128,7 +128,7 @@ public final class NodeGate {
         if (Wire.bool(lease, "force", false)) return new Refuse(PASSPHRASE, "the passphrase was asked for instead of the window");
         waiting.run();
         var out = PassphraseLease.agentAbove(raw)
-                ? engine.trust(peer, raw, CfuScope.full(detail, PassphraseLease.AGENT_MINUTES), detail, null)
+                ? engine.trust(peer, raw, CfuScope.full(detail, PassphraseLease.AGENT_TRUST_OFFER), detail, null)
                 : engine.attest(peer, raw, new CfuScope(tier, detail, null), detail);
         return switch (out) {
             case Outcome.Allowed<?> ok -> {

@@ -14,6 +14,10 @@ final class PassphraseLease {
 
     static final int AGENT_MINUTES = 8 * 60;
 
+    /** What the trust window offers first for an agent: a day. The human still picks, with the passphrase, and the trust
+     *  ends when that agent process exits; 8 hours asked again in the middle of a long agent session (2026-12-09). */
+    static final int AGENT_TRUST_OFFER = 24 * 60;
+
     static void grant(LeaseEngine<CfuScope> engine, CfuRules rules, PeerIdentity peer, List<ProcessTree.RawLink> raw, String detail) {
         var tree = ProcessTree.snapshot();
         var chain = tree.decorate(raw);
