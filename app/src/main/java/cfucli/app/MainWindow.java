@@ -19,6 +19,7 @@ import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import cfucli.node.NodeClient;
+import cfucli.node.VaultForget;
 import leasegate.frame.SecretField;
 
 /** The cfucli window (PRP 000V), built to the design approved in PRP 000R (design/, sketch round 5).
@@ -1858,7 +1859,7 @@ public final class MainWindow {
     /** Forgot passphrase (PRP 0018): the vault is put aside and the passphrase screen asks a new one. */
     void forgotPassphrase() {
         ForgotPassphrase.show(stage, snap.windowNotTrusted(),
-                () -> new NodeClient(node()).asWindow().call("vault", Map.of("do", "forget", "confirm", "RESET"), java.time.Duration.ofMinutes(1)),
+                VaultForget::fromThisProcess,
                 r -> {
                     pass1.clear();
                     pass2.clear();

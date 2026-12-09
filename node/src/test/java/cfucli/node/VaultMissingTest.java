@@ -85,6 +85,7 @@ class VaultMissingTest {
             assertEquals("allowed", admit(n, "ping", Map.of()));
             assertEquals("allowed", admit(n, "vault", Map.of("do", "status")));
             assertEquals("allowed", admit(n, "unlock", Map.of("create", true)));
+            assertEquals(Verdict.NO_VAULT, admit(n, "vault", Map.of("do", "forget", "confirm", "RESET")));
             n.dispatch("unlock", Wire.request("unlock", Map.of("passphrase", "a brand new phrase", "create", true)).get("args"));
             assertEquals(Verdict.PASSPHRASE, admit(n, "exec", Map.of()), "a new vault: the gate asks as usual");
         }

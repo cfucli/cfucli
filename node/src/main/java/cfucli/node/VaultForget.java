@@ -11,15 +11,20 @@ import cfucli.relay.*;
  *  {@code forget} is for a passphrase nobody knows: no passphrase, the word RESET instead, and only while no cfucli
  *  process holds the vault open. One that does keeps the old contacts and key in memory and would go on knocking and
  *  answering with them. Locked nodes hold nothing of the vault: they keep running, sessions by one-time code included,
- *  and let nothing past their gate but the OPEN verbs until a new vault is made ({@link VaultState#GONE}). */
-final class VaultForget {
+ *  and let nothing past their gate but the OPEN verbs until a new vault is made ({@link VaultState#GONE}).
+ *  <p>
+ *  Who may ask (audit M2): as a node verb it is FULL, so a local program cannot do it with the word alone. The person at
+ *  an unlock screen does it from the window's own process ({@link #fromThisProcess}, F4 in the window), and a terminal
+ *  only where a person types the word ({@code cfucli vault reset --forgot}). It moves a file this user could move
+ *  anyway; what the gate stops is a program that may only run cfucli. */
+public final class VaultForget {
 
     static final String CONFIRM = "RESET";
 
     static JsonNode op(NodeService s, JsonNode a) {
         return switch (Wire.str(a, "do", "")) {
             case "forget" -> forget(s, a);
-            case "reset" -> stopHolders(s, (ObjectNode) s.vault.op(a), Wire.str(a, "passphrase", null));
+            case "reset" -> stopHolders(s.node, (ObjectNode) s.vault.op(a), Wire.str(a, "passphrase", null));
             default -> s.vault.op(a);
         };
     }
@@ -27,24 +32,33 @@ final class VaultForget {
     static JsonNode forget(NodeService s, JsonNode a) {
         if (!CONFIRM.equalsIgnoreCase(Wire.str(a, "confirm", "").strip()))
             throw new IllegalArgumentException("to start again without the passphrase, confirm with the word " + CONFIRM);
-        if (!Vault.exists()) throw new IllegalStateException("there is no vault to reset: the next unlock creates one");
         if (s.vault.open != null) throw new IllegalStateException("cfucli is unlocked right now, so the passphrase was typed since it started."
                 + " With it, cfucli vault reset --yes starts again. If nobody knows it any more, restart the computer so cfucli"
                 + " starts locked, then reset. Nothing was changed.");
-        var open = holders(s.node);
-        if (!open.isEmpty()) throw new IllegalStateException("cfucli is unlocked right now in " + String.join(", ", open)
-                + ", which still hold the old vault: close those cfucli windows (or restart the computer), then try again. Nothing was changed.");
-        var out = Wire.obj().put("reset", true).put("movedTo", Vault.reset().toString());
+        var out = moveAside(s.node);
         // unlocked in the moment between the look and the move: it must not keep the old vault either
         s.vault.drop();
-        return stopHolders(s, out, null);
+        return stopHolders(s.node, out, null);
+    }
+
+    /** The same from a window or terminal process that asks no node to do it: the word was typed there by a person. */
+    public static JsonNode fromThisProcess() {
+        return stopHolders(null, moveAside(null), null);
+    }
+
+    static ObjectNode moveAside(String self) {
+        if (!Vault.exists()) throw new IllegalStateException("there is no vault to reset: the next unlock creates one");
+        var open = holders(self);
+        if (!open.isEmpty()) throw new IllegalStateException("cfucli is unlocked right now in " + String.join(", ", open)
+                + ", which still hold the old vault: close those cfucli windows (or restart the computer), then try again. Nothing was changed.");
+        return Wire.obj().put("reset", true).put("movedTo", Vault.reset().toString());
     }
 
     /** A node that held the vault stays closed once its file is gone (audit C1), so the stop carries the passphrase that
      *  was just proved for the reset; it is checked there against the vault that node still holds. */
-    static JsonNode stopHolders(NodeService s, ObjectNode out, String passphrase) {
+    static JsonNode stopHolders(String self, ObjectNode out, String passphrase) {
         var stopped = out.putArray("stoppedNodes");
-        for (var n : holders(s.node)) {
+        for (var n : holders(self)) {
             try {
                 var req = Wire.request("shutdown", Map.of());
                 if (passphrase != null) req.putObject("lease").put("passphrase", passphrase);
@@ -59,8 +73,8 @@ final class VaultForget {
         return out;
     }
 
-    /** The other running nodes of this home that have the vault open. One that does not answer cannot serve anyone
-     *  either, so it is not counted. */
+    /** The running nodes of this home but {@code self} that have the vault open. One that does not answer cannot serve
+     *  anyone either, so it is not counted. */
     static List<String> holders(String self) {
         try (var files = Files.list(Home.subdir("run"))) {
             return files.map(f -> f.getFileName().toString()).filter(n -> n.startsWith("node-") && n.endsWith(".json"))

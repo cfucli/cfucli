@@ -19,7 +19,7 @@ public enum VerbClass {
         var what = Wire.str(args, "do", "");
         return switch (verb) {
             case "status" -> Wire.bool(args, "showPassword", false) ? FULL : OPEN;
-            case "vault" -> what.isEmpty() || what.equals("status") || what.equals("forget") ? OPEN : FULL;
+            case "vault" -> what.isEmpty() || what.equals("status") ? OPEN : FULL;
             case "contact", "approvals", "leases" -> what.isEmpty() || what.equals("list") ? READ : FULL;
             case "account" -> what.isEmpty() || what.equals("status") ? READ : FULL;
             default -> OPEN_VERBS.contains(verb) ? OPEN : READ_VERBS.contains(verb) ? READ : FULL;

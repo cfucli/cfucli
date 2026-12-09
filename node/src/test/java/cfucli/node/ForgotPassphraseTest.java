@@ -83,8 +83,7 @@ class ForgotPassphraseTest {
         var b = serve("fb");
         try {
             new NodeClient("fa").asWindow().call("unlock", Map.of("passphrase", PASS), Duration.ofMinutes(1));
-            var e = assertThrows(NodeException.class, () -> new NodeClient("fb").call("vault",
-                    Map.of("do", "forget", "confirm", "RESET"), Duration.ofMinutes(1)), "forget is an OPEN verb: no approval needed to ask");
+            var e = assertThrows(IllegalStateException.class, VaultForget::fromThisProcess, "the window's F4 and the terminal's word");
             assertTrue(e.getMessage().contains("fa"), "names the cfucli that holds it: " + e.getMessage());
             assertTrue(Vault.exists(), "nothing changed");
             assertTrue(a.service.vault.status().path("unlocked").asBoolean());
@@ -117,10 +116,24 @@ class ForgotPassphraseTest {
         }
     }
 
+    /** Audit M2: no local program may start again with the word alone. As a node verb it needs a lease, a trusted window
+     *  or an approval; the window's F4 and a terminal where a person types the word do it in their own process. */
     @Test
-    void verbIsOpenOnlyForForget() {
-        var args = Wire.request("vault", Map.of("do", "forget")).get("args");
-        assertEquals(VerbClass.OPEN, VerbClass.of("vault", args));
+    void aLocalProgramCannotForgetWithTheWordAlone() {
+        assertEquals(VerbClass.FULL, VerbClass.of("vault", Wire.request("vault", Map.of("do", "forget")).get("args")));
         assertEquals(VerbClass.FULL, VerbClass.of("vault", Wire.request("vault", Map.of("do", "reset")).get("args")));
+        Vault.create(PASS.toCharArray());
+        var b = serve("fb");
+        try {
+            var e = assertThrows(NodeException.class, () -> new NodeClient("fb").call("vault",
+                    Map.of("do", "forget", "confirm", "RESET"), Duration.ofMinutes(1)));
+            assertEquals(Verdict.PASSPHRASE, e.code, e.getMessage());
+            assertTrue(Vault.exists(), "nothing changed");
+            var r = VaultForget.fromThisProcess();
+            assertTrue(r.path("reset").asBoolean(), "from this process, as the window's F4 does it");
+            assertFalse(Vault.exists());
+        } finally {
+            b.close();
+        }
     }
 }
