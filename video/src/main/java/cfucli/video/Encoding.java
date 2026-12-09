@@ -35,13 +35,14 @@ final class Encoding {
         throw new IllegalStateException("no encoder could open a file: " + String.join("; ", tried));
     }
 
-    /** Draws on a thread of its own and waits five seconds at most; a font system that hangs (it has happened to AWT
+    /** Draws on a thread of its own and waits fifteen seconds at most (the first font load on macOS takes several, D9);
+     *  a font system that hangs (it has happened to AWT
      *  inside other toolkits) costs the words of this recording, never the recording. */
     static Layer words(Supplier<Layer> draw) {
         if (wordsBroken) return null;
         var f = WORDS.submit(draw::get);
         try {
-            return f.get(5, TimeUnit.SECONDS);
+            return f.get(15, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
             wordsBroken = true;
             System.err.println("[video] drawing the caption took too long; this recording goes on without words");
