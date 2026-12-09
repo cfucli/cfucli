@@ -35,7 +35,7 @@ class NodeGateTest {
 
     @BeforeEach
     void fresh() {
-        gate = new NodeGate(Vault::exists, p -> Vault.open(p));
+        gate = new NodeGate(() -> VaultState.PRESENT, p -> Vault.open(p));
     }
 
     Verdict call(String verb, Map<String, Object> args, Map<String, Object> lease) {
@@ -73,7 +73,7 @@ class NodeGateTest {
 
     @Test
     void noVaultYetMeansNothingToProve() {
-        var open = new NodeGate(() -> false, p -> fail("nothing to prove against"));
+        var open = new NodeGate(() -> VaultState.NONE_YET, p -> fail("nothing to prove against"));
         assertEquals("allowed", code(open.admit(me, () -> ProcessTree.rawChain(me.pid()), "exec", null, null, () -> {})));
     }
 
@@ -127,30 +127,119 @@ class NodeGateTest {
         assertFalse(gate.trustedWindow(other), "the same pid with another start time is another process");
     }
 
-    /** Under an AI agent (this runs under one when an agent runs the tests; skipped otherwise): the window's ordinary
-     *  approval (F2 alone, no passphrase) for everything, a day offered, never the passphrase trust window. */
-    @Test
-    void anAgentIsApprovedInTheOrdinaryWindowForEverything() {
-        Assumptions.assumeTrue(PassphraseLease.agentAbove(ProcessTree.rawChain(me.pid())), "no AI agent above this test");
-        var seen = new AtomicReference<Approval.Request<CfuScope>>();
-        var trusts = new AtomicInteger();
-        gate.approver(new Approver() {
+    /** The chain of this test with hop 2 dressed as an AI agent (its pid and start kept), so the agent rules can be
+     *  checked whether or not an agent runs the tests. */
+    static List<ProcessTree.RawLink> underAnAgent(PeerIdentity me) {
+        var raw = new ArrayList<>(ProcessTree.rawChain(me.pid()));
+        Assumptions.assumeTrue(raw.size() >= 4, "too short a process chain");
+        var h = raw.get(2);
+        raw.set(2, new ProcessTree.RawLink(h.pid(), Path.of(h.imagePath()).resolveSibling("claude.exe").toString(), h.startInstant()));
+        return raw;
+    }
+
+    Verdict call(List<ProcessTree.RawLink> raw, String verb) {
+        return gate.admit(me, () -> raw, verb, json(verb, Map.of()), json(verb, Map.of()), () -> {});
+    }
+
+    Approver anchoringAt(int hop, AtomicReference<Approval.Request<CfuScope>> seen) {
+        return new Approver() {
             public Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r) {
                 seen.set(r);
-                var hop = PassphraseLease.agentHop(r.chain());
-                return Optional.of(new Approval.Decision<>(r.chain().get(hop), 60, 1440, r.requested()));
+                asked.incrementAndGet();
+                return Optional.of(new Approval.Decision<>(r.chain().get(hop), 30, 30, r.requested()));
             }
 
             public Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r) {
-                trusts.incrementAndGet();
+                return fail("never the trust window");
+            }
+        };
+    }
+
+    /** Audit H2 and the user's decision (PRP 001B): no more "a day on F2 alone" for an agent. It asks for its own tier;
+     *  status and lists on F2, recorded content and everything else with the passphrase as well (until presence). */
+    @Test
+    void anAgentAsksForItsOwnTierAndThePassphraseForMoreThanLists() {
+        var raw = underAnAgent(me);
+        var seen = new AtomicReference<Approval.Request<CfuScope>>();
+        gate.approver(anchoringAt(2, seen));
+        assertEquals("allowed", code(call(raw, "sessions")));
+        assertEquals(VerbClass.READ, seen.get().requested().tier());
+        assertFalse(seen.get().requested().passphrase(), "status and lists: F2");
+        assertEquals(null, seen.get().requested().requestedMinutes(), "no day offered");
+        assertEquals("allowed", code(call(raw, "grep")));
+        assertEquals(VerbClass.CONTENT, seen.get().requested().tier());
+        assertTrue(seen.get().requested().passphrase(), "what was recorded: the passphrase as well");
+        assertEquals("allowed", code(call(raw, "exec")));
+        assertEquals(VerbClass.FULL, seen.get().requested().tier());
+        assertTrue(seen.get().requested().passphrase());
+        assertEquals(3, asked.get());
+        assertEquals("allowed", code(call(raw, "tail")), "the FULL approval covers what was recorded too");
+        assertEquals(3, asked.get());
+    }
+
+    @Test
+    void withoutAnAgentAnApprovalIsF2Alone() {
+        var raw = new ArrayList<>(ProcessTree.rawChain(me.pid()));
+        Assumptions.assumeFalse(PassphraseLease.agentAbove(raw), "an AI agent runs these tests");
+        var seen = new AtomicReference<Approval.Request<CfuScope>>();
+        gate.approver(anchoringAt(1, seen));
+        assertEquals("allowed", code(call(raw, "exec")));
+        assertFalse(seen.get().requested().passphrase());
+    }
+
+    /** Audit M3: a lease anchored above an agent (a terminal's, given before the agent started there) does not cover the
+     *  agent's calls, and the window cannot anchor an agent's request above it. */
+    @Test
+    void aLeaseAboveTheAgentDoesNotCoverIt() {
+        var raw = underAnAgent(me);
+        var tree = ProcessTree.snapshot();
+        var chain = tree.decorate(raw);
+        gate.engine.grant(me.imagePath(), chain.get(3), 30, CfuScope.full("terminal", null));
+        assertEquals(Verdict.PASSPHRASE, code(call(raw, "sessions")), "the shell's lease does not reach the agent");
+        var real = ProcessTree.rawChain(me.pid());
+        if (PassphraseLease.notAboveAgent(tree.decorate(real), chain.get(3).pid()))
+            assertEquals("allowed", code(call(real, "sessions")), "it still covers the chain it was given for");
+        var seen = new AtomicReference<Approval.Request<CfuScope>>();
+        gate.approver(anchoringAt(3, seen));
+        assertEquals(Verdict.NOT_APPROVED, code(call(raw, "sessions")), "an answer anchored above the agent is not taken");
+        gate.approver(anchoringAt(2, seen));
+        assertEquals("allowed", code(call(raw, "sessions")), "at the agent it is");
+    }
+
+    /** Whatever an approver answers, a grant lasts no longer than its tier allows (H4): a window asking a day gets 30 minutes. */
+    @Test
+    void anApprovalIsCutToItsTiersCeiling() {
+        gate.approver(new Approver() {
+            public Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r) {
+                return Optional.of(new Approval.Decision<>(r.chain().get(1), 1440, 1440, CfuScope.full("widened", null)));
+            }
+
+            public Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r) {
                 return Optional.empty();
             }
         });
+        var raw = ProcessTree.rawChain(me.pid());
+        Assumptions.assumeFalse(PassphraseLease.agentAbove(raw) && !PassphraseLease.notAboveAgent(ProcessTree.snapshot().decorate(raw),
+                raw.get(1).pid()), "hop 1 above an agent");
         assertEquals("allowed", code(call("sessions", Map.of(), Map.of())));
-        assertEquals(0, trusts.get(), "no trust window, so no passphrase");
-        assertEquals(VerbClass.FULL, seen.get().requested().tier());
-        assertEquals(PassphraseLease.AGENT_TRUST_OFFER, seen.get().requested().requestedMinutes());
-        assertEquals("allowed", code(call("exec", Map.of(), Map.of())), "the same approval covers commands");
+        var g = gate.engine.activeGrants().getFirst();
+        assertTrue(g.expiresAt().isBefore(Instant.now().plus(Duration.ofMinutes(241))), "READ: at most 4 hours");
+        assertEquals(VerbClass.READ, g.scope().tier(), "the node's own scope, not the one the window sent back");
+        gate.revokeAll();
+        assertEquals("allowed", code(call("exec", Map.of(), Map.of())));
+        assertTrue(gate.engine.activeGrants().getFirst().expiresAt().isBefore(Instant.now().plus(Duration.ofMinutes(31))), "FULL: 30 minutes");
+    }
+
+    /** Audit L2: run/keyed-apps.json is not read any more; a corrupt one stopped the node from starting. */
+    @Test
+    void aCorruptKeyedAppsFileDoesNotStopTheNode() throws IOException {
+        var f = cfucli.relay.Home.subdir("run").resolve("keyed-apps.json");
+        Files.writeString(f, "{ not json");
+        try {
+            assertDoesNotThrow(() -> new NodeGate(() -> VaultState.PRESENT, p -> Vault.open(p)));
+        } finally {
+            Files.delete(f);
+        }
     }
 
     @Test

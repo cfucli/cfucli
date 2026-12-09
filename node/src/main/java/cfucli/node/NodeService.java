@@ -23,7 +23,7 @@ public final class NodeService implements AutoCloseable {
     final NodeKnocks knocks = new NodeKnocks(this);
     final NodeAccount account = new NodeAccount(vault);
     final NodeVideo video = new NodeVideo(this);
-    final NodeGate gate = new NodeGate(Vault::exists, pass -> {
+    final NodeGate gate = new NodeGate(vault::state, pass -> {
         if (vault.prove(pass)) unlocked(vault.status());
     });
 

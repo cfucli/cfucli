@@ -6,7 +6,8 @@ import javafx.application.Platform;
 /** cfucli's one Exit: the rail's button, the tray menu's row, and the window's close when the
  *  desktop has no tray all come here. Sessions and background nodes are processes of their own, so
  *  leaving them running or stopping them is the person's choice, asked whenever there is anything
- *  to lose. A session held in the window itself ends with it either way. */
+ *  to lose. A session held in the window itself ends with it either way. Every approval ends with Exit, in
+ *  every node (audit M8); a crash or a restart keeps them. */
 final class ExitCfucli {
 
     static final int CANCEL = 0, KEEP = 1, STOP = 2;
@@ -43,6 +44,7 @@ final class ExitCfucli {
         var own = w.ownHost == null ? null : w.ownHost.node();
         var others = nodes.stream().filter(n -> !n.node().equals(own)).toList();
         if (others.isEmpty() && own == null) {
+            endLeases(w);
             w.exit.run();
             return;
         }
@@ -50,7 +52,18 @@ final class ExitCfucli {
         var options = others.isEmpty() ? ASK_OWN : ASK;
         var choice = w.askExit.applyAsInt(question(sessions, own != null, others.isEmpty()), options);
         if (choice == STOP && !others.isEmpty()) stopThenExit(w, others);
-        else if (choice > CANCEL) w.exit.run();
+        else if (choice > CANCEL) {
+            endLeases(w);
+            w.exit.run();
+        }
+    }
+
+    static void endLeases(MainWindow w) {
+        try {
+            w.endLeases.run();
+        } catch (RuntimeException e) {
+            System.err.println("[cfucli-app] ending the approvals: " + Dialogs.reason(e));
+        }
     }
 
     static String question(int sessions, boolean own, boolean onlyOwn) {
@@ -77,6 +90,7 @@ final class ExitCfucli {
         w.message.setText("stopping...");
         Thread.ofPlatform().name("window-exit").start(() -> {
             nodes.forEach(n -> stop(w, n));
+            endLeases(w);
             Platform.runLater(w.exit);
         });
     }

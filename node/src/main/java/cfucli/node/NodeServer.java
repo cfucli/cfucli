@@ -3,7 +3,6 @@ package cfucli.node;
 import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import cfucli.relay.Vault;
 import leasegate.core.ConsumerServer;
 import leasegate.core.access.ProcessTree;
 import leasegate.transport.FrameIo;
@@ -76,8 +75,11 @@ public final class NodeServer implements AutoCloseable {
                 return;
             }
             if (frame.contains("\"vaultKey\"") && "vaultKey".equals(Wire.parse(frame).path("verb").asText())) {
-                io.writeFrame(Wire.line(VaultHandover.answer(service, a.peer(), Wire.parse(frame).get("args"),
-                        () -> io.writeFrame(Wire.line(Wire.obj().put("waiting", "approval in the cfucli window"))))));
+                io.writeFrame(Wire.line(VaultHandover.answer(service, a.peer(), Wire.parse(frame).get("args"))));
+                return;
+            }
+            if (frame.contains("\"handoverSecret\"") && "handoverSecret".equals(Wire.parse(frame).path("verb").asText())) {
+                io.writeFrame(Wire.line(VaultHandover.secret(service, a.peer())));
                 return;
             }
             io.writeFrame(Wire.line(handle(a, frame, io)));
@@ -102,7 +104,7 @@ public final class NodeServer implements AutoCloseable {
             var result = service.dispatch(verb, args);
             // A window reads this to know whether it must ask the passphrase once to be let in.
             if (verb.equals("vault") && result instanceof ObjectNode o)
-                o.put("trusted", service.gate.trustedWindow(a.peer()) || !Vault.exists());
+                o.put("trusted", service.gate.trustedWindow(a.peer()));
             if (verb.equals("unlock") && !Wire.str(args, "passphrase", "").isEmpty())
                 service.gate.unlockedBy(a.peer(), raw.get(), Wire.bool(lease, "window", false));
             return Wire.ok(result);

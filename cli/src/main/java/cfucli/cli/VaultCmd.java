@@ -2,6 +2,7 @@ package cfucli.cli;
 
 import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
+import cfucli.node.VaultForget;
 import picocli.CommandLine.*;
 
 @Command(name = "vault", description = "This machine's vault: status, its public key, or reset.",
@@ -69,7 +70,7 @@ final class VaultPassphraseCmd implements Callable<Integer> {
         "Start again with a new vault: your sign-in, contacts (with the access passwords and approvals you gave them) and this machine's key are lost.",
         "After it this machine has a NEW key, so every contact must add it again before you can reach each other. Settings, recorded sessions and other files stay.",
         "The old vault is moved aside, still locked under the old passphrase, not deleted. cfucli unlock then creates a new one.",
-        "With the passphrase: cfucli vault reset --yes. Passphrase forgotten: cfucli vault reset --forgot --yes (no passphrase; only while no cfucli on this machine is unlocked). The window's unlock screen does the same (F4  Forgot passphrase)."})
+        "With the passphrase: cfucli vault reset --yes. Passphrase forgotten: cfucli vault reset --forgot --yes in a terminal, where you type the word reset (no passphrase; only while no cfucli on this machine is unlocked). The window's unlock screen does the same (F4  Forgot passphrase)."})
 final class VaultResetCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
@@ -88,8 +89,20 @@ final class VaultResetCmd implements Callable<Integer> {
             return Exits.USAGE;
         }
         JsonNode r;
-        if (forgot) r = opts.client().call("vault", Map.of("do", "forget", "confirm", "RESET"), Duration.ofMinutes(1));
-        else {
+        if (forgot) {
+            // A person types the word here (audit M2): a program that may only run cfucli cannot start again for them.
+            var c = System.console();
+            if (c == null || !c.isTerminal() || opts.stdin) {
+                Out.err("cfucli: starting again without the passphrase is done where a person types: in a terminal, or with F4 on the cfucli window's unlock screen.");
+                return Exits.USAGE;
+            }
+            var word = c.readLine("Type reset to start again without the passphrase: ");
+            if (word == null || !word.strip().equalsIgnoreCase("reset")) {
+                Out.err("cfucli: not reset; nothing changed.");
+                return Exits.USAGE;
+            }
+            r = VaultForget.fromThisProcess();
+        } else {
             var pass = Passphrase.ask("Passphrase: ", opts.stdin);
             if (pass == null) return Exits.USAGE;
             r = opts.client().call("vault", Map.of("do", "reset", "passphrase", new String(pass)), Duration.ofMinutes(1));

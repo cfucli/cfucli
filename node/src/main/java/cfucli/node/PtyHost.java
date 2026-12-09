@@ -30,6 +30,7 @@ public final class PtyHost implements AutoCloseable {
         try {
             var env = new HashMap<>(System.getenv());
             env.put("TERM", "xterm-256color");
+            env.remove(DelegatedUnlock.ENV);
             var argv = Argv.split(shell);
             var p = new PtyProcessBuilder()
                     .setCommand(argv)

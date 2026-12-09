@@ -75,6 +75,19 @@ final class SharedLeaseState {
         });
     }
 
+    /** Ends every lease of this home without the vault's key (Exit, audit M8): with no state no shared lease counts, a
+     *  node that had seen one ends its own at its next check, and the next lease sealed starts a fresh random epoch. */
+    static void drop() {
+        locked(() -> {
+            try {
+                Files.deleteIfExists(file());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            return null;
+        });
+    }
+
     static long freshEpoch() {
         return RANDOM.nextLong() & Long.MAX_VALUE;
     }

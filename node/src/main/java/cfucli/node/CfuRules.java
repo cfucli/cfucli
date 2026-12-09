@@ -5,15 +5,25 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import leasegate.core.access.*;
 
-/** cfucli's own part of leasegate's rules: the two tiers in words, and no passphrase for an
- *  ordinary approval (F2 is enough; the trust window for an agent asks it, as leasegate's does). */
+/** cfucli's own part of leasegate's rules: the three tiers in words, how long each may be approved for, and when the
+ *  passphrase is asked as well as F2. */
 public final class CfuRules implements LeaseRules<CfuScope> {
 
     public static final String PRODUCT = "cfucli";
 
     static final String
-            READ_TEXT = "read: sessions and their output, activity, contacts and approvals lists",
-            FULL_TEXT = "everything: run commands and send keys in sessions, move files, connect, change contacts, stop the node";
+            READ_TEXT = "read: status, sessions, contacts and approvals lists",
+            CONTENT_TEXT = "read what was recorded: sessions' output, typed keys and commands, the screen",
+            FULL_TEXT = "everything: run commands and send keys in sessions, move files, connect, change contacts, hide the window, stop the node";
+
+    /** The user's decision of 2026-12-09 (PRP 001B): the passphrase proves a person is there; approvals are short and may
+     *  be asked again. Status and lists up to 4 hours (his choice for a terminal), recorded content and everything else
+     *  at most 30 minutes per approval, for any caller, an AI agent or not (audit H4, M3). */
+    static final int READ_FROM_A_TERMINAL = 4 * 60, SHORT = 30;
+
+    static int longest(VerbClass tier) {
+        return tier == VerbClass.READ ? READ_FROM_A_TERMINAL : SHORT;
+    }
 
     @Override public String product() {
         return PRODUCT;
@@ -23,43 +33,67 @@ public final class CfuRules implements LeaseRules<CfuScope> {
         return 0;
     }
 
+    /** The node decides it per request ({@link CfuScope#passphrase}): F2 is not proof of a person, so a request that must
+     *  not be approved by a program pressing keys carries it (NodeGate). */
     @Override public boolean needsPassphrase(CfuScope scope) {
-        return false;
+        return scope.passphrase();
     }
 
-    static final int READ_FROM_A_TERMINAL = 4 * 60, AGENT = 24 * 60;
+    @Override public boolean needsPassphrase(CfuScope scope, int minutes) {
+        return scope.passphrase();
+    }
 
-    /** The user's choices of 2026-12-09, through leasegate 0.4's hook: a terminal's read-only approval lasts up to 4 hours
-     *  instead of 30 minutes (anything that changes things is capped as before); an AI agent's session can be approved
-     *  for up to a day with F2 alone in the open window, as long as the agent runs (its own shells and tools are not
-     *  breadth, so the live-descendant cap does not cut it to 30 minutes or nothing). Session roots and terminal hosts
-     *  are never asked here: leasegate keeps them at 0. */
+    @Override public String passphraseReason(CfuScope scope) {
+        return "An AI agent asks for this, and a program can press F2 as well as a person can.";
+    }
+
+    /** Each tier's own ceiling, whatever leasegate's structural caps allow. A terminal's read-only approval is raised to
+     *  4 hours (a shell too broad to anchor stays at 0); an AI agent's session gets its tier's ceiling even with its own
+     *  tools running under it (they are not breadth). Session roots and terminal hosts stay at 0: leasegate keeps them. */
     @Override public DurationCaps.Result capByScope(DurationCaps.Result base, CfuScope s, AnchorCategory category) {
-        if (category == AnchorCategory.SHELL_OR_TAB && s.tier() == VerbClass.READ && base.minutes() > 0 && base.minutes() < READ_FROM_A_TERMINAL)
-            return new DurationCaps.Result(READ_FROM_A_TERMINAL, "cfucli, read-only from a terminal");
-        if (category == AnchorCategory.AGENT_SESSION && base.minutes() < AGENT)
-            return new DurationCaps.Result(AGENT, "cfucli, an AI agent's session");
-        return base;
+        var cap = longest(s.tier());
+        if (category == AnchorCategory.SHELL_OR_TAB && s.tier() == VerbClass.READ && base.minutes() > 0 && base.minutes() < cap)
+            return new DurationCaps.Result(cap, "cfucli, read-only from a terminal");
+        if (category == AnchorCategory.AGENT_SESSION && base.minutes() != cap)
+            return new DurationCaps.Result(cap, "cfucli, an AI agent's session");
+        return base.minutes() > cap ? new DurationCaps.Result(cap, reason(s.tier())) : base;
+    }
+
+    static String reason(VerbClass tier) {
+        return switch (tier) {
+            case READ -> "cfucli, read-only";
+            case CONTENT -> "cfucli, what was recorded";
+            default -> "cfucli, anything that changes things";
+        };
     }
 
     @Override public List<ScopeLine> describe(CfuScope s) {
-        var tier = s.tier() == VerbClass.READ ? ScopeLine.narrow(READ_TEXT) : ScopeLine.wide(FULL_TEXT);
+        var tier = switch (s.tier()) {
+            case READ -> ScopeLine.narrow(READ_TEXT);
+            case CONTENT -> ScopeLine.narrow(CONTENT_TEXT);
+            default -> ScopeLine.wide(FULL_TEXT);
+        };
         return s.detail() == null ? List.of(tier) : List.of(tier, ScopeLine.note("asked for by: " + s.detail()));
     }
 
     @Override public ScopeLine summary(CfuScope s) {
-        return s.tier() == VerbClass.READ ? ScopeLine.narrow("read") : ScopeLine.wide("everything");
+        return switch (s.tier()) {
+            case READ -> ScopeLine.narrow("read");
+            case CONTENT -> ScopeLine.narrow("recorded");
+            default -> ScopeLine.wide("everything");
+        };
     }
 
     @Override public void writeScope(ObjectNode into, CfuScope s) {
         into.put("tier", s.tier().name());
         if (s.detail() != null) into.put("detail", s.detail());
         if (s.requestedMinutes() != null) into.put("minutes", s.requestedMinutes());
+        if (s.passphrase()) into.put("passphrase", true);
     }
 
     @Override public CfuScope readScope(JsonNode from) {
         return new CfuScope(VerbClass.valueOf(Wire.str(from, "tier", "FULL")), Wire.str(from, "detail", null),
-                Wire.boxedInt(from, "minutes"));
+                Wire.boxedInt(from, "minutes"), Wire.bool(from, "passphrase", false));
     }
 
     @Override public CfuScope stored(CfuScope s) {

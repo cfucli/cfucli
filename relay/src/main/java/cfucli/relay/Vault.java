@@ -46,6 +46,27 @@ public final class Vault {
         return Files.exists(path());
     }
 
+    static final String MADE = "vault.made";
+
+    /** Whether a vault was ever made in this home (audit C1): the file itself, one a reset put aside, or the mark left
+     *  when one was made or opened. Only a home with none of them is new, where nobody has a passphrase to prove. */
+    public static boolean everMade() {
+        if (exists() || Files.exists(Home.file(MADE))) return true;
+        try (var files = Files.list(Home.dir())) {
+            return files.map(f -> f.getFileName().toString()).anyMatch(n -> n.startsWith(FILE + ".") && n.endsWith(".old"));
+        } catch (IOException e) {
+            return true;
+        }
+    }
+
+    static void markMade() {
+        try {
+            var mark = Home.file(MADE);
+            if (!Files.exists(mark)) Files.writeString(mark, "a cfucli vault was made in this home\n");
+        } catch (IOException | RuntimeException ignored) {
+        }
+    }
+
     /** The rule for a new passphrase (user, 2026-12-05): at least 6 characters and not too easy to
      *  guess (littlejlib-weakpass: not blank, no repeats, runs, keyboard walks or common passwords);
      *  no composition rules, so it can be simple and memorable. */
@@ -100,6 +121,7 @@ public final class Vault {
     static Vault loaded(byte[] key, byte[] salt, VaultKdf kdf, JsonNode n) throws IOException, GeneralSecurityException {
         var v = new Vault(key, salt, kdf, VaultFile.decrypt(n, key));
         v.nonce = VaultFile.nonce(n);
+        markMade();
         return v;
     }
 
@@ -201,6 +223,7 @@ public final class Vault {
     void save() {
         try {
             hold(data, VaultFile.write(key, salt, kdf, data));
+            markMade();
         } catch (IOException | GeneralSecurityException e) {
             throw new IllegalStateException("cannot write " + path() + ": " + e.getMessage(), e);
         }

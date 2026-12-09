@@ -2,7 +2,6 @@ package cfucli.node;
 
 import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
-import cfucli.relay.Home;
 import leasegate.core.*;
 import leasegate.core.access.*;
 import leasegate.core.win.PeerIdentity;
@@ -11,24 +10,43 @@ import static cfucli.node.Verdict.*;
 /** Who may make this node do what (PRP 000W). The caller is named by the kernel; its words count
  *  for nothing. OPEN verbs pass; a trusted window passes; a lease that covers the call passes;
  *  otherwise a window asks the human (F2), or, with no window or when the caller insists, the
- *  caller proves the passphrase from its own terminal. Before any vault exists there is no
- *  passphrase to prove, and the node answers as it did before leases. */
+ *  caller proves the passphrase from its own terminal. Before any vault was ever made there is no
+ *  passphrase to prove, and the node answers as it did before leases; a vault that went missing
+ *  later lets nothing in ({@link VaultState}). */
 public final class NodeGate {
+
+    static final String NO_VAULT_TEXT = "there is no vault any more (it was reset or removed): nothing is let in until a new"
+            + " passphrase is chosen, with cfucli unlock or in the cfucli window";
 
     final CfuRules rules = new CfuRules();
     final LeaseEngine<CfuScope> engine;
     final TrustedWindows windows = new TrustedWindows();
-    final BooleanSupplier vaultExists;
+    final SpawnSecrets spawns = new SpawnSecrets();
+    final Supplier<VaultState> vaultState;
     final Consumer<char[]> prove;
     /** The main window over its connection; the window in this process, if any, when none is connected. */
     volatile Approver approver, local;
 
-    NodeGate(BooleanSupplier vaultExists, Consumer<char[]> prove) {
-        this.vaultExists = vaultExists;
+    NodeGate(Supplier<VaultState> vaultState, Consumer<char[]> prove) {
+        this.vaultState = vaultState;
         this.prove = prove;
-        this.engine = new LeaseEngine<>(rules, r -> ask(a -> a.attest(r)),
-                new KeyedAppStore<>(Home.subdir("run").resolve("keyed-apps.json"), rules));
+        this.engine = new LeaseEngine<>(rules, r -> ask(a -> a.attest(r)).filter(d -> d.anchor() == null || PassphraseLease.notAboveAgent(r.chain(), d.anchor().pid())),
+                noKeyedApps(rules));
         engine.trustApproval(r -> ask(a -> a.trust(r)));
+    }
+
+    /** cfucli has no keyed apps (keyedMaxMinutes is 0 and nothing calls LeaseEngine.keyed), so the store the engine needs
+     *  reads a file nobody can have written: run/keyed-apps.json was plain JSON any program could write, and a corrupt one
+     *  stopped the node from starting (audit L2). */
+    static KeyedAppStore<CfuScope> noKeyedApps(CfuRules rules) {
+        try {
+            var dir = Files.createTempDirectory("cfucli-keyed");
+            var store = new KeyedAppStore<>(dir.resolve("none.json"), rules);
+            Files.deleteIfExists(dir);
+            return store;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** This node's name and its open vault, so its leases count in every node of this home (SharedLeases). */
@@ -61,8 +79,16 @@ public final class NodeGate {
         SharedLeases.revoked(v).forEach(engine::revokeGrant);
     }
 
-    boolean sharedCovers(PeerIdentity peer, List<ProcessTree.RawLink> raw, VerbClass tier) {
-        return node != null && SharedLeases.covering(vault.get(), peer, raw, tier).isPresent();
+    /** A lease of this node, or one another node of this home gave, that covers this call: the same program (or a trust),
+     *  its anchor in the caller's chain and not above an AI agent there (PassphraseLease.notAboveAgent), a wide enough
+     *  tier. Each grant is looked at, not only the first that matches the program. */
+    boolean covered(PeerIdentity peer, List<ProcessTree.RawLink> raw, VerbClass tier) {
+        var chain = ProcessTree.snapshot().decorate(raw);
+        var want = new CfuScope(tier, null, null);
+        if (engine.activeGrants().stream().anyMatch(g -> g.coversClient(peer.imagePath()) && g.anchorStillPresent(chain)
+                && g.scope().covers(want) && PassphraseLease.notAboveAgent(chain, g.anchorPid()))) return true;
+        return node != null && SharedLeases.covering(vault.get(), peer, raw, tier)
+                .filter(g -> PassphraseLease.notAboveAgent(chain, g.path("anchorPid").asLong())).isPresent();
     }
 
     /** {@code cfucli leases} prints the first 8 characters of an id; those are enough to withdraw it. */
@@ -122,28 +148,40 @@ public final class NodeGate {
     public Verdict admit(PeerIdentity peer, Supplier<List<ProcessTree.RawLink>> rawChain, String verb, JsonNode args,
                          JsonNode lease, Runnable waiting) {
         var tier = VerbClass.of(verb, args);
-        if (tier == VerbClass.OPEN || windows.covers(peer) || !vaultExists.getAsBoolean()) return ALLOW;
+        if (tier == VerbClass.OPEN || windows.covers(peer)) return ALLOW;
+        switch (vaultState.get()) {
+            case NONE_YET -> { return ALLOW; }
+            case GONE -> { return new Refuse(NO_VAULT, NO_VAULT_TEXT); }
+            case PRESENT -> {}
+        }
         var raw = rawChain.get();
         var detail = "cfucli " + verb;
         sync();
-        if (engine.existing(peer, raw, new CfuScope(tier, detail, null)).isPresent() || sharedCovers(peer, raw, tier)) return ALLOW;
+        if (covered(peer, raw, tier)) return ALLOW;
         var pass = Wire.str(lease, "passphrase", Wire.str(args, "passphrase", null));
         if (pass != null) return byPassphrase(peer, raw, detail, pass.toCharArray(), Wire.bool(lease, "window", false));
         if (Wire.bool(lease, "force", false)) return new Refuse(PASSPHRASE, "the passphrase was asked for instead of the window");
         if (current() == null) return new Refuse(PASSPHRASE, "no cfucli window is open to approve this");
         waiting.run();
-        // An agent (user, 2026-12-09): approved in the open window with F2 alone, no passphrase (leasegate's approval
-        // window and its 2 s guard, not the trust window that always asks it), for everything, a day offered, anchored at
-        // the agent the window suggests; the approval ends when the agent exits.
-        var out = engine.attest(peer, raw, PassphraseLease.agentAbove(raw)
-                ? CfuScope.full(detail, PassphraseLease.AGENT_TRUST_OFFER) : new CfuScope(tier, detail, null), detail);
-        return switch (out) {
-            case Outcome.Allowed<?> ok -> {
-                publish();
-                yield ALLOW;
-            }
-            case Outcome.Refused<?> r -> new Refuse(NOT_APPROVED, "not approved in the cfucli window: " + r.error());
-        };
+        // Approvals are short (CfuRules: 4 h for status and lists, 30 minutes for the rest). An AI agent's request for
+        // recorded content or for everything is approved with the passphrase as well as F2, since a program can press F2
+        // (audit H2; user, PRP 001B), until cfucli knows that a person is at the machine.
+        return asked(peer, raw, new CfuScope(tier, detail, null, PassphraseLease.agentAbove(raw) && tier != VerbClass.READ));
+    }
+
+    /** The human in the window, asked directly rather than through LeaseEngine.attest: that one first takes any grant
+     *  that matches, including one anchored above an AI agent, which must not count for it (M3). An answer anchored
+     *  above the agent is not taken either. */
+    Verdict asked(PeerIdentity peer, List<ProcessTree.RawLink> raw, CfuScope scope) {
+        var tree = ProcessTree.snapshot();
+        var chain = tree.decorate(raw);
+        var d = ask(a -> a.attest(new Approval.Request<>(Approval.Kind.ATTESTED, peer, chain, tree, scope, scope.detail(), null, null)))
+                .filter(x -> x.anchor() != null && x.anchor().startInstant().isPresent() && PassphraseLease.notAboveAgent(chain, x.anchor().pid()));
+        if (d.isEmpty()) return new Refuse(NOT_APPROVED, "not approved in the cfucli window: the request was declined or its window closed");
+        var minutes = Math.clamp(d.get().durationMinutes(), 1, CfuRules.longest(scope.tier()));
+        engine.grant(peer.imagePath(), d.get().anchor(), minutes, rules.stored(scope));
+        publish();
+        return ALLOW;
     }
 
     Verdict byPassphrase(PeerIdentity peer, List<ProcessTree.RawLink> raw, String detail, char[] pass, boolean window) {

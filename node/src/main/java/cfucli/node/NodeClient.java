@@ -97,7 +97,7 @@ public final class NodeClient {
         // user.home goes along, so a node started from a test copy with its own home stays in it
         // instead of opening the real one (seen 2026-12-05).
         var cmd = new ArrayList<String>(List.of(java.toString(), "-Duser.home=" + System.getProperty("user.home"),
-                "--enable-native-access=ALL-UNNAMED", "-cp", jar.toString(), "cfucli.node.Node", "--node", node));
+                "-XX:+DisableAttachMechanism", "-XX:+PerfDisableSharedMem", "--enable-native-access=ALL-UNNAMED", "-cp", jar.toString(), "cfucli.node.Node", "--node", node));
         try {
             var log = cfucli.relay.Home.subdir("run").resolve("node-" + node + ".log").toFile();
             new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log).start();

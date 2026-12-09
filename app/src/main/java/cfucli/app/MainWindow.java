@@ -19,6 +19,8 @@ import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import cfucli.node.NodeClient;
+import cfucli.node.DelegatedUnlock;
+import cfucli.node.VaultForget;
 import leasegate.frame.SecretField;
 
 /** The cfucli window (PRP 000V), built to the design approved in PRP 000R (design/, sketch round 5).
@@ -46,6 +48,7 @@ public final class MainWindow {
     /** Seams for ExitCfucli, so it can be tried without nodes or a dialog. */
     Supplier<List<NodeCard>> nodesNow = NodeScan::scan;
     ToIntBiFunction<String, List<String>> askExit = (q, options) -> ExitCfucli.ask(this, q, options);
+    Runnable endLeases = cfucli.node.EndLeases::everywhere;
     final VBox rail = new VBox();
     final StackPane centre = new StackPane();
     final HBox keys = new HBox(14);
@@ -1560,11 +1563,18 @@ public final class MainWindow {
         });
     }
 
+    /** A one-time secret from the node this window is let in to, for a window it is about to start, so that one is
+     *  handed the open vault instead of asking the passphrase (audit M1). Null when this window is not let in. */
+    String handoverSecret() {
+        var q = snap.queryNode();
+        return q == null || snap.vaultLocked() || snap.windowNotTrusted() ? null : DelegatedUnlock.secretFor(q);
+    }
+
     void spawn(String... args) {
         try {
             var all = new ArrayList<>(List.of(args));
             all.addAll(List.of("--node", NodeHost.freeName(AppArgs.DEFAULT_NODE)));
-            var started = Relaunch.spawn(all.toArray(String[]::new));
+            var started = Relaunch.spawn(handoverSecret(), all.toArray(String[]::new));
             message.setText("starting a new window");
             // a window that dies at once (a command the exe did not understand) must not vanish without a word
             Thread.ofVirtual().start(() -> {
@@ -1859,7 +1869,7 @@ public final class MainWindow {
     /** Forgot passphrase (PRP 0018): the vault is put aside and the passphrase screen asks a new one. */
     void forgotPassphrase() {
         ForgotPassphrase.show(stage, snap.windowNotTrusted(),
-                () -> new NodeClient(node()).asWindow().call("vault", Map.of("do", "forget", "confirm", "RESET"), java.time.Duration.ofMinutes(1)),
+                VaultForget::fromThisProcess,
                 r -> {
                     pass1.clear();
                     pass2.clear();

@@ -19,9 +19,16 @@ class VerbClassTest {
         assertEquals(FULL, of("status", Map.of("showPassword", true)), "the session password is not for anyone who asks");
         assertEquals(OPEN, of("vault", Map.of()));
         assertEquals(OPEN, of("vault", Map.of("do", "status")));
+        assertEquals(FULL, of("vault", Map.of("do", "forget", "confirm", "RESET")), "audit M2");
         assertEquals(FULL, of("vault", Map.of("do", "passphrase")));
         assertEquals(OPEN, of("unlock", Map.of()));
         assertEquals(READ, of("sessions", Map.of()));
+        assertEquals(CONTENT, of("grep", Map.of()), "recorded content: its own tier (M3)");
+        assertEquals(CONTENT, of("tail", Map.of()));
+        assertEquals(CONTENT, of("screen", Map.of()));
+        assertEquals(CONTENT, of("wait", Map.of()));
+        assertEquals(READ, of("show", Map.of()));
+        assertEquals(FULL, of("hide", Map.of()), "hiding the window hides the REC mark (M3)");
         assertEquals(READ, of("contact", Map.of()));
         assertEquals(READ, of("contact", Map.of("do", "list")));
         assertEquals(FULL, of("contact", Map.of("do", "rename")));

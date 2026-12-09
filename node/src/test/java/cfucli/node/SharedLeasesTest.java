@@ -43,7 +43,7 @@ class SharedLeasesTest {
     }
 
     NodeGate gate(String name) {
-        var g = new NodeGate(Vault::exists, p -> Vault.open(p));
+        var g = new NodeGate(() -> VaultState.PRESENT, p -> Vault.open(p));
         g.share(name, () -> vault);
         return g;
     }
@@ -153,6 +153,36 @@ class SharedLeasesTest {
         Files.write(SharedLeaseState.file(), before);
         assertFalse(allowed(call(b)), "the older sealed copy put back does not bring the lease back");
         assertFalse(allowed(call(a)));
+    }
+
+    /** Audit H1: whoever has the vault key can seal an entry; one that ends further out than any approval may last is
+     *  ignored when it is checked (the audit sealed ten years of FULL for any program). */
+    @Test
+    void aSealedEntryLongerThanAnyApprovalCountsForNothing() throws IOException {
+        a.approver(approving());
+        assertTrue(allowed(call(a)));
+        a.approver(null);
+        assertTrue(allowed(call(b)));
+        var file = Wire.JSON.readTree(Files.readString(SharedLeases.file("na")));
+        var g = (com.fasterxml.jackson.databind.node.ObjectNode) file.path("grants").get(0);
+        g.put("expiresAt", Instant.now().plus(Duration.ofDays(3650)).toString());
+        g.put("mac", SharedLeases.mac(SharedLeases.key(vault), SharedLeases.entryText("na", g)));
+        Files.writeString(SharedLeases.file("na"), Wire.JSON.writeValueAsString(file));
+        assertTrue(SharedLeases.sealed(SharedLeases.key(vault), "na", g), "properly sealed with the vault's key");
+        assertFalse(allowed(call(b)), "ten years: no node honours it");
+    }
+
+    /** Audit M8: Exit ends every approval in every node, the one that gave it too, with no key needed. */
+    @Test
+    void exitEndsEveryLeaseEverywhere() {
+        a.approver(approving());
+        assertTrue(allowed(call(a)));
+        a.approver(null);
+        assertTrue(allowed(call(b)));
+        EndLeases.everywhere();
+        assertFalse(allowed(call(b)), "shared: gone");
+        assertFalse(allowed(call(a)), "and the node that gave it ends its own");
+        assertTrue(SharedLeases.live(vault).isEmpty());
     }
 
     static JsonNode list(NodeGate g) {

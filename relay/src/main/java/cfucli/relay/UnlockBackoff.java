@@ -6,12 +6,15 @@ import module java.base;
  *  at speed through the unlock prompt or a node verb. The first 3 wrong tries cost nothing; after
  *  that each one doubles the wait before the next may be tried: 2 s, 4 s, 8 s ... up to an hour. A
  *  right passphrase clears it. Kept in a file, so restarting a node or using another one does not
- *  reset it. It does nothing against someone who has copied the vault file itself: that is what the
- *  slow key derivation in {@link Vault} is for. */
+ *  reset it, and in this process as well, the larger of the two counting: deleting the file does not
+ *  undo the wait (audit L3). It does nothing against someone who has copied the vault file itself:
+ *  that is what the slow key derivation in {@link Vault} is for. */
 public final class UnlockBackoff {
 
     static final int FREE = 3;
     static final long MAX_SECONDS = 3600;
+    /** This process's own count and the time of its last wrong try. */
+    static final long[] HERE = {0, 0};
 
     static Path file() {
         return Home.subdir("run").resolve("unlock-backoff.txt");
@@ -28,10 +31,14 @@ public final class UnlockBackoff {
 
     public static synchronized void failed() {
         var s = read();
-        write(s[0] + 1, System.currentTimeMillis());
+        HERE[0] = s[0] + 1;
+        HERE[1] = System.currentTimeMillis();
+        write(HERE[0], HERE[1]);
     }
 
     public static synchronized void succeeded() {
+        HERE[0] = 0;
+        HERE[1] = 0;
         try {
             Files.deleteIfExists(file());
         } catch (IOException ignored) {
@@ -48,6 +55,11 @@ public final class UnlockBackoff {
     }
 
     static long[] read() {
+        var disk = fromFile();
+        return disk[0] >= HERE[0] ? disk : HERE.clone();
+    }
+
+    static long[] fromFile() {
         try {
             var parts = Files.readString(file()).strip().split("\s+");
             return new long[] {Long.parseLong(parts[0]), Long.parseLong(parts[1])};

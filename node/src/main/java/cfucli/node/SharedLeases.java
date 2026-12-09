@@ -86,7 +86,16 @@ final class SharedLeases {
         return SharedLeaseState.read(key).map(st -> current(key, st, files())).orElse(List.of());
     }
 
-    /** Sealed with this vault's key, of the current epoch, not withdrawn, not over. */
+    /** No approval of a tier lasts longer than its ceiling (CfuRules.longest; audit H1): an entry that ends later was not
+     *  sealed by a node following the rules (a key read out of a process could seal ten years), and counts for nothing.
+     *  A minute of slack for clocks. */
+    static boolean withinCap(JsonNode g, Instant now) {
+        var ends = Instant.parse(g.path("expiresAt").asText());
+        var longest = Duration.ofMinutes(CfuRules.longest(VerbClass.valueOf(g.path("tier").asText("FULL"))) + 1);
+        return now.isBefore(ends) && !ends.isAfter(now.plus(longest));
+    }
+
+    /** Sealed with this vault's key, of the current epoch, not withdrawn, not over, and no longer than any approval may be. */
     static List<Map.Entry<String, JsonNode>> current(byte[] key, SharedLeaseState st, List<Path> files) {
         var now = Instant.now();
         var out = new ArrayList<Map.Entry<String, JsonNode>>();
@@ -96,7 +105,7 @@ final class SharedLeases {
             try {
                 for (var g : Wire.JSON.readTree(Files.readString(f)).path("grants"))
                     if (g instanceof ObjectNode o && sealed(key, node, o) && o.path("epoch").asLong(-1) == st.epoch
-                            && !st.revoked.contains(o.path("id").asText()) && now.isBefore(Instant.parse(o.path("expiresAt").asText())))
+                            && !st.revoked.contains(o.path("id").asText()) && withinCap(o, now))
                         out.add(Map.entry(node, o));
             } catch (IOException | RuntimeException ignored) {
                 // missing, half written, or not ours: nothing in it counts

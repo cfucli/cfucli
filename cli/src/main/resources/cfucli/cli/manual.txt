@@ -150,19 +150,23 @@ APPROVAL: EVERY CALL NEEDS A LEASE FROM THE UNLOCKED NODE
   is calling. Apart from status, unlock and vault, a call goes through only under a lease:
     - With a cfucli window open, the window asks the person: the program, its whole chain of
       parents, how far up the approval reaches and for how long. Keys are ignored for 2 seconds,
-      then F2 approves and Esc refuses. Meanwhile this command says it is waiting. From a terminal,
-      a read-only call can be approved for up to 4 hours, anything that changes things for 30 minutes.
-    - An AI agent (claude) above the caller gets one approval, anchored at the agent, for everything
-      the cfucli command does under it: F2 in that window, no passphrase, a day offered (up to a day);
-      it ends when the agent exits.
-    - With no window, the passphrase is asked here in the terminal; with no terminal the call is
-      refused and says why. Scripts pass --passphrase-stdin (one line per passphrase asked).
+      then F2 approves and Esc refuses. Meanwhile this command says it is waiting. Approvals are
+      short and may be asked again: status and lists (sessions, contacts, approvals) up to 4 hours,
+      what was recorded (screen, tail, events, grep, jobs, job, wait) and anything that changes
+      things (hide included) at most 30 minutes, for any program.
+    - An AI agent (claude) above the caller asks for what it calls, anchored at the agent; for what
+      was recorded or for changing things the window asks the passphrase as well as F2. An approval
+      anchored above the agent (a terminal's, given before the agent started there) does not count
+      for it.
+    - With no window, the passphrase is asked here in the terminal (it lets this terminal, or the
+      agent above it, in for 30 minutes); with no terminal the call is refused and says why. Scripts
+      pass --passphrase-stdin (one line per passphrase asked).
     - --ask-passphrase (or CFUCLI_ASK_PASSPHRASE=1) skips the window, for one that hangs or does
       not appear.
   lease                                                    get the approval now; scripts run it once first
   leases [--revoke ID | --clear]                           what is approved, until when, anchored where
-  unlock                                                   opens the vault: an open cfucli on this machine is
-                                                           asked first (F2 in its window), else the passphrase
+  unlock                                                   opens the vault with the passphrase (a window an open
+                                                           cfucli window starts is handed it instead)
   A lease given by one node counts in every node of this home (sealed with a key from the vault);
   withdrawing or clearing one in any node ends it in all. A restarted node asks again until it is
   unlocked.

@@ -22,7 +22,29 @@ public final class NodeEndpoint {
         if (LeasePlatform.WINDOWS) return "cfucli-" + node + "-" + tag();
         var p = Home.subdir("run").resolve("node-" + node + ".sock");
         return p.toString().getBytes(StandardCharsets.UTF_8).length < 100 ? p.toString()
-                : Path.of("/tmp", "cfucli-" + tag(), node + ".sock").toString();
+                : shortDir(runtimeBase()).resolve(node + ".sock").toString();
+    }
+
+    /** A home too deep for a socket path (about 100 bytes) puts the socket in the user's own runtime folder when the
+     *  system gives one ($XDG_RUNTIME_DIR, private to this user), else in /tmp. */
+    static Path runtimeBase() {
+        var xdg = System.getenv("XDG_RUNTIME_DIR");
+        return xdg != null && !xdg.isBlank() && Path.of(xdg).isAbsolute() ? Path.of(xdg) : Path.of("/tmp");
+    }
+
+    /** In a shared folder another user could have made ours first: a link, or a folder that is not this user's, is
+     *  refused rather than used (audit L6). */
+    static Path shortDir(Path base) {
+        var dir = base.resolve("cfucli-" + tag());
+        if (Files.isSymbolicLink(dir)) throw new IllegalStateException(dir + " is a link, not a folder of this user: remove it");
+        try {
+            if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS)
+                    && !Files.getOwner(dir, LinkOption.NOFOLLOW_LINKS).getName().equals(System.getProperty("user.name")))
+                throw new IllegalStateException(dir + " belongs to another user: remove it, or set XDG_RUNTIME_DIR");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return dir;
     }
 
     static String tag() {
