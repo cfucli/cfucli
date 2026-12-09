@@ -926,20 +926,25 @@ public final class MainWindow {
         return ownView != null && ownHost != null && outer.equals(ownHost.node()) && inner.equals("term");
     }
 
-    /** Sizes the window so the terminal shows the columns and rows the host reports; the host owns the geometry. */
+    /** Gives the terminal the host's columns and rows, whatever room the tab has: the host owns the geometry, and a
+     *  terminal squeezed narrower than the shell's screen shows its redraws on top of each other. A tab smaller than that
+     *  scrolls instead. */
     void matchHost() {
         if (ownSession == null || ownView == null) return;
         var remote = ownSession.remote();
         var pane = ownView.pane();
-        if (!remote.known() || pane.getWidth() <= 0 || ownView.columns() <= 0 || ownView.rows() <= 0) return;
-        var cellWidth = pane.getWidth() / ownView.columns();
-        var cellHeight = pane.getHeight() / ownView.rows();
-        var screen = javafx.stage.Screen.getPrimary().getVisualBounds();
-        var wantW = stage.getWidth() + (remote.columns() - ownView.columns()) * cellWidth;
-        var wantH = stage.getHeight() + (remote.rows() - ownView.rows()) * cellHeight;
-        // never wider or taller than the screen the window is on: the terminal reflows to what fits
-        stage.setWidth(Math.min(wantW, Math.max(600, screen.getMaxX() - Math.max(stage.getX(), screen.getMinX()))));
-        stage.setHeight(Math.min(wantH, Math.max(400, screen.getMaxY() - Math.max(stage.getY(), screen.getMinY()))));
+        double w, h;
+        if (pane.getWidth() > 0 && ownView.columns() > 0 && ownView.rows() > 0) {
+            w = pane.getWidth() / ownView.columns() * remote.columns();
+            h = pane.getHeight() / ownView.rows() * remote.rows();
+        } else {
+            var size = ownView.preferredSize();
+            w = size.getWidth();
+            h = size.getHeight();
+        }
+        pane.setMinSize(w, h);
+        pane.setPrefSize(w, h);
+        pane.setMaxSize(w, h);
     }
 
     /** Whether a key event comes from the terminal widget, which then owns the keys a shell needs. */
@@ -1269,15 +1274,18 @@ public final class MainWindow {
         var box = content();
         var remote = ownSession.remote();
         var head = new HBox(12, h1("Human-visible terminal"), sub(c == null || c.shell() == null ? "" : c.shell()), grow(new Region()),
-                button("F6 Match host size", false, this::matchHost));
+                button("F6 Fit to host size", false, this::matchHost));
         head.setAlignment(Pos.CENTER_LEFT);
         var pane = ownView.pane();
-        VBox.setVgrow(pane, Priority.ALWAYS);
+        if (!pane.isManaged() || pane.getMinWidth() < 1) matchHost();
+        var scroller = new ScrollPane(pane);
+        scroller.setPannable(false);
+        scroller.getStyleClass().add("edge-to-edge");
+        VBox.setVgrow(scroller, Priority.ALWAYS);
         box.getChildren().addAll(head,
                 sub((remote.hostName() == null ? "the host" : remote.hostName()) + "  ·  " + remote.columns() + "x" + remote.rows()
                     + (remote.viewOnly() ? "  ·  view only, you cannot type" : "")),
-                pane);
-        Platform.runLater(ownView::focus);
+                scroller);
         return box;
     }
 
