@@ -23,6 +23,7 @@ public final class ExecRunner {
             var pb = new ProcessBuilder(commandLine(shell, command));
             pb.directory((cwd == null ? Paths.get(System.getProperty("user.home")) : cwd).toFile());
             pb.redirectErrorStream(false);
+            pb.environment().remove(DelegatedUnlock.ENV);
             var p = pb.start();
             if (onStart != null) onStart.accept(p);
             feed(p, stdin);

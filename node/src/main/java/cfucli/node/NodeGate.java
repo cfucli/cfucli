@@ -22,6 +22,7 @@ public final class NodeGate {
     final CfuRules rules = new CfuRules();
     final LeaseEngine<CfuScope> engine;
     final TrustedWindows windows = new TrustedWindows();
+    final SpawnSecrets spawns = new SpawnSecrets();
     final Supplier<VaultState> vaultState;
     final Consumer<char[]> prove;
     /** The main window over its connection; the window in this process, if any, when none is connected. */

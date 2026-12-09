@@ -161,8 +161,8 @@ APPROVAL: EVERY CALL NEEDS A LEASE FROM THE UNLOCKED NODE
       not appear.
   lease                                                    get the approval now; scripts run it once first
   leases [--revoke ID | --clear]                           what is approved, until when, anchored where
-  unlock                                                   opens the vault: an open cfucli on this machine is
-                                                           asked first (F2 in its window), else the passphrase
+  unlock                                                   opens the vault with the passphrase (a window an open
+                                                           cfucli window starts is handed it instead)
   A lease given by one node counts in every node of this home (sealed with a key from the vault);
   withdrawing or clearing one in any node ends it in all. A restarted node asks again until it is
   unlocked.

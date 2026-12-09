@@ -19,6 +19,7 @@ import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import cfucli.node.NodeClient;
+import cfucli.node.DelegatedUnlock;
 import cfucli.node.VaultForget;
 import leasegate.frame.SecretField;
 
@@ -1560,11 +1561,18 @@ public final class MainWindow {
         });
     }
 
+    /** A one-time secret from the node this window is let in to, for a window it is about to start, so that one is
+     *  handed the open vault instead of asking the passphrase (audit M1). Null when this window is not let in. */
+    String handoverSecret() {
+        var q = snap.queryNode();
+        return q == null || snap.vaultLocked() || snap.windowNotTrusted() ? null : DelegatedUnlock.secretFor(q);
+    }
+
     void spawn(String... args) {
         try {
             var all = new ArrayList<>(List.of(args));
             all.addAll(List.of("--node", NodeHost.freeName(AppArgs.DEFAULT_NODE)));
-            var started = Relaunch.spawn(all.toArray(String[]::new));
+            var started = Relaunch.spawn(handoverSecret(), all.toArray(String[]::new));
             message.setText("starting a new window");
             // a window that dies at once (a command the exe did not understand) must not vanish without a word
             Thread.ofVirtual().start(() -> {

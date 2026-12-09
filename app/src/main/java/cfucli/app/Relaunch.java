@@ -1,6 +1,7 @@
 package cfucli.app;
 
 import module java.base;
+import cfucli.node.DelegatedUnlock;
 
 /** Starting another window as its own process, which is what the manager's "share" and "connect"
  *  entries do.
@@ -22,7 +23,10 @@ public final class Relaunch {
         }
     }
 
-    public static Process spawn(String... args) {
+    /** {@code handover}: the one-time secret its node gave this window for the new one (null for none), so the new
+     *  window is handed the open vault instead of asking the passphrase (VaultHandover). It goes in the new process's
+     *  environment only; a secret this process was started with is never passed on. */
+    public static Process spawn(String handover, String... args) {
         var command = new ArrayList<String>();
         var exe = selfExe();
         if (exe != null) {
@@ -41,7 +45,10 @@ public final class Relaunch {
         }
         command.addAll(List.of(args));
         try {
-            return new ProcessBuilder(command).inheritIO().start();
+            var pb = new ProcessBuilder(command).inheritIO();
+            pb.environment().remove(DelegatedUnlock.ENV);
+            if (handover != null) pb.environment().put(DelegatedUnlock.ENV, handover);
+            return pb.start();
         } catch (IOException e) {
             throw new UncheckedIOException("cannot start another cfucli window", e);
         }

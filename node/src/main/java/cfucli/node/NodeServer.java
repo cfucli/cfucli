@@ -75,8 +75,11 @@ public final class NodeServer implements AutoCloseable {
                 return;
             }
             if (frame.contains("\"vaultKey\"") && "vaultKey".equals(Wire.parse(frame).path("verb").asText())) {
-                io.writeFrame(Wire.line(VaultHandover.answer(service, a.peer(), Wire.parse(frame).get("args"),
-                        () -> io.writeFrame(Wire.line(Wire.obj().put("waiting", "approval in the cfucli window"))))));
+                io.writeFrame(Wire.line(VaultHandover.answer(service, a.peer(), Wire.parse(frame).get("args"))));
+                return;
+            }
+            if (frame.contains("\"handoverSecret\"") && "handoverSecret".equals(Wire.parse(frame).path("verb").asText())) {
+                io.writeFrame(Wire.line(VaultHandover.secret(service, a.peer())));
                 return;
             }
             io.writeFrame(Wire.line(handle(a, frame, io)));
