@@ -266,7 +266,7 @@ class MainWindowHeadlessTest {
             buttons(w.centre, sb);
             return sb.toString();
         });
-        assertTrue(page.contains("Programs on this machine") && page.contains("cfucli.exe") && page.contains("FULL"), page);
+        assertTrue(page.contains("Programs on this machine") && page.contains("cfucli.exe") && page.contains("full"), page);
     }
 
     @Test

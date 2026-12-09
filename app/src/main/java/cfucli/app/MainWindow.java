@@ -297,6 +297,7 @@ public final class MainWindow {
                     var i = SETTINGS_PAGES.indexOf(settingsPage) + (e.getCode() == KeyCode.DOWN ? 1 : -1);
                     settingsPage = SETTINGS_PAGES.get(Math.clamp(i, 0, SETTINGS_PAGES.size() - 1));
                     render();
+                    keepKeys();
                     e.consume();
                 } else if (isConn() && e.getCode() == KeyCode.F6) { if (ownTerminalShowing()) matchHost(); else showSessionWindow(); }
                 else if (isConn() && e.getCode() == KeyCode.F8) endSession();
@@ -332,7 +333,15 @@ public final class MainWindow {
         inner = "act";
         conn = Conn.EMPTY;
         render();
+        keepKeys();
         if (isConn()) refreshConn();
+    }
+
+    /** A page drawn again leaves nothing focused, and JavaFX then gives the focus to the page's first box: on the
+     *  Window page the next Down changed the tab count from 100 to 90 instead of moving on (Windows runner). The keys
+     *  stay with the window until the person picks a box. */
+    void keepKeys() {
+        centre.requestFocus();
     }
 
     void moveInner(int by) {
@@ -1041,6 +1050,7 @@ public final class MainWindow {
             t.setOnMouseClicked(e -> {
                 settingsPage = p;
                 render();
+                keepKeys();
             });
             pages.getChildren().add(t);
         }
@@ -1190,8 +1200,14 @@ public final class MainWindow {
             var g = form();
             g.addRow(0, dim("Access"), dim("Program"), dim("Ends"), dim("Time left"));
             var i = 1;
-            for (var l : local) g.addRow(i++, new Label(text(l, "tier") + (text(l, "detail") == null || text(l, "detail").isBlank() ? "" : " " + text(l, "detail"))),
-                    new Label(text(l, "client")), new Label(stamp(text(l, "expiresAt"))), new Label(timeLeft(text(l, "expiresAt"))));
+            // the program and its anchor by name (the full paths in the tooltip): a java path filled the row and cut the rest
+            for (var l : local) {
+                var program = new Label(fileName(text(l, "client")) + "  under " + fileName(text(l, "anchor")));
+                program.setTooltip(new Tooltip(text(l, "client") + "\nanchored at " + text(l, "anchor") + " (pid " + text(l, "anchorPid") + ")"
+                        + (text(l, "detail") == null || text(l, "detail").isBlank() ? "" : "\nasked for by " + text(l, "detail"))));
+                g.addRow(i++, new Label(Objects.toString(text(l, "tier"), "").toLowerCase()), program,
+                        new Label(stamp(text(l, "expiresAt"))), new Label(timeLeft(text(l, "expiresAt"))));
+            }
             box.getChildren().add(g);
         }
         box.getChildren().add(bold("Given to me"));
@@ -2193,6 +2209,13 @@ public final class MainWindow {
                 return isoOrMillis;
             }
         }
+    }
+
+    /** The last part of a path, whichever slash it uses; the text itself when it is not a path ("any program ..."). */
+    static String fileName(String path) {
+        if (path == null) return "";
+        var cut = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'));
+        return cut < 0 ? path : path.substring(cut + 1);
     }
 
     static String ellipsis(String s, int max) {
