@@ -13,6 +13,8 @@ final class Passphrase {
             try {
                 if (in == null) in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
                 var line = in.readLine();
+                // Windows PowerShell 5.1 can put a byte-order mark before what it pipes: it is not part of the passphrase
+                if (line != null && line.startsWith("﻿")) line = line.substring(1);
                 return line == null ? null : line.toCharArray();
             } catch (IOException e) {
                 return null;
