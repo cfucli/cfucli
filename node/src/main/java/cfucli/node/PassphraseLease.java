@@ -7,16 +7,11 @@ import leasegate.core.win.PeerIdentity;
 
 /** The lease a caller earns by typing the passphrase in its own terminal, when no window is there
  *  to approve (or the window was skipped on purpose). Nobody picks an anchor, so the choice is the
- *  one leasegate's window would suggest: an AI agent in the chain is trusted for AGENT_MINUTES with
- *  everything it starts; otherwise the suggested ancestor, at its own cap. With no anchor worth
- *  holding, only this one call goes through. */
+ *  one leasegate's window would suggest: an AI agent in the chain, with everything it starts;
+ *  otherwise the suggested ancestor, at its own cap. Either way no longer than any approval of
+ *  everything may last (CfuRules: 30 minutes). With no anchor worth holding, only this one call
+ *  goes through. */
 final class PassphraseLease {
-
-    static final int AGENT_MINUTES = 8 * 60;
-
-    /** What the approval window offers first for an agent: a day. The human still picks (F2 in the open window), and it
-     *  ends when that agent process exits; 8 hours asked again in the middle of a long agent session (2026-12-09). */
-    static final int AGENT_TRUST_OFFER = 24 * 60;
 
     static void grant(LeaseEngine<CfuScope> engine, CfuRules rules, PeerIdentity peer, List<ProcessTree.RawLink> raw, String detail) {
         var tree = ProcessTree.snapshot();
@@ -24,7 +19,7 @@ final class PassphraseLease {
         var scope = CfuScope.full(detail, null);
         var agent = agentHop(chain);
         if (agent > 0) {
-            engine.grant(null, chain.get(agent), AGENT_MINUTES, scope);
+            engine.grant(null, chain.get(agent), CfuRules.longest(VerbClass.FULL), scope);
             return;
         }
         var hop = AnchorSuggestion.suggest(chain, tree, scope, rules);
@@ -32,7 +27,7 @@ final class PassphraseLease {
         var n = chain.get(hop);
         var cap = DurationCaps.compute(CategoryClassifier.classify(n, hop, chain.size(), tree), Hops.effective(chain, hop),
                 n.descendantCount(), scope, rules).minutes();
-        if (cap > 0) engine.grant(peer.imagePath(), n, Math.min(cap, AGENT_MINUTES), scope);
+        if (cap > 0) engine.grant(peer.imagePath(), n, Math.min(cap, CfuRules.longest(VerbClass.FULL)), scope);
     }
 
     /** Only a process of this user, whose program can be read, may hold an automatic lease. Measured
@@ -53,8 +48,22 @@ final class PassphraseLease {
         return -1;
     }
 
+    static List<AncestryNode> nodes(List<ProcessTree.RawLink> raw) {
+        return raw.stream().map(l -> new AncestryNode(l.pid(), l.imagePath(), l.startInstant(), 0)).toList();
+    }
+
     static boolean agentAbove(List<ProcessTree.RawLink> raw) {
-        return agentHop(raw.stream().map(l -> new AncestryNode(l.pid(), l.imagePath(), l.startInstant(), 0)).toList()) > 0;
+        return agentHop(nodes(raw)) > 0;
+    }
+
+    /** Audit M3: an approval anchored above an AI agent in the caller's chain does not cover it (a terminal's approval
+     *  does not reach an agent started later in that tab), and none is given anchored there. True when the process
+     *  {@code anchorPid} is the nearest agent, or below it, or there is no agent. */
+    static boolean notAboveAgent(List<AncestryNode> chain, long anchorPid) {
+        var agent = agentHop(chain);
+        if (agent < 1) return true;
+        for (var hop = 0; hop <= agent; hop++) if (chain.get(hop).pid() == anchorPid) return true;
+        return false;
     }
 
     private PassphraseLease() {}

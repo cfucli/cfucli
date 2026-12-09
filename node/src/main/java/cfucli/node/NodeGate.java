@@ -31,7 +31,7 @@ public final class NodeGate {
     NodeGate(Supplier<VaultState> vaultState, Consumer<char[]> prove) {
         this.vaultState = vaultState;
         this.prove = prove;
-        this.engine = new LeaseEngine<>(rules, r -> ask(a -> a.attest(r)),
+        this.engine = new LeaseEngine<>(rules, r -> ask(a -> a.attest(r)).filter(d -> d.anchor() == null || PassphraseLease.notAboveAgent(r.chain(), d.anchor().pid())),
                 new KeyedAppStore<>(Home.subdir("run").resolve("keyed-apps.json"), rules));
         engine.trustApproval(r -> ask(a -> a.trust(r)));
     }
@@ -66,8 +66,16 @@ public final class NodeGate {
         SharedLeases.revoked(v).forEach(engine::revokeGrant);
     }
 
-    boolean sharedCovers(PeerIdentity peer, List<ProcessTree.RawLink> raw, VerbClass tier) {
-        return node != null && SharedLeases.covering(vault.get(), peer, raw, tier).isPresent();
+    /** A lease of this node, or one another node of this home gave, that covers this call: the same program (or a trust),
+     *  its anchor in the caller's chain and not above an AI agent there (PassphraseLease.notAboveAgent), a wide enough
+     *  tier. Each grant is looked at, not only the first that matches the program. */
+    boolean covered(PeerIdentity peer, List<ProcessTree.RawLink> raw, VerbClass tier) {
+        var chain = ProcessTree.snapshot().decorate(raw);
+        var want = new CfuScope(tier, null, null);
+        if (engine.activeGrants().stream().anyMatch(g -> g.coversClient(peer.imagePath()) && g.anchorStillPresent(chain)
+                && g.scope().covers(want) && PassphraseLease.notAboveAgent(chain, g.anchorPid()))) return true;
+        return node != null && SharedLeases.covering(vault.get(), peer, raw, tier)
+                .filter(g -> PassphraseLease.notAboveAgent(chain, g.path("anchorPid").asLong())).isPresent();
     }
 
     /** {@code cfucli leases} prints the first 8 characters of an id; those are enough to withdraw it. */
@@ -136,24 +144,30 @@ public final class NodeGate {
         var raw = rawChain.get();
         var detail = "cfucli " + verb;
         sync();
-        if (engine.existing(peer, raw, new CfuScope(tier, detail, null)).isPresent() || sharedCovers(peer, raw, tier)) return ALLOW;
+        if (covered(peer, raw, tier)) return ALLOW;
         var pass = Wire.str(lease, "passphrase", Wire.str(args, "passphrase", null));
         if (pass != null) return byPassphrase(peer, raw, detail, pass.toCharArray(), Wire.bool(lease, "window", false));
         if (Wire.bool(lease, "force", false)) return new Refuse(PASSPHRASE, "the passphrase was asked for instead of the window");
         if (current() == null) return new Refuse(PASSPHRASE, "no cfucli window is open to approve this");
         waiting.run();
-        // An agent (user, 2026-12-09): approved in the open window with F2 alone, no passphrase (leasegate's approval
-        // window and its 2 s guard, not the trust window that always asks it), for everything, a day offered, anchored at
-        // the agent the window suggests; the approval ends when the agent exits.
-        var out = engine.attest(peer, raw, PassphraseLease.agentAbove(raw)
-                ? CfuScope.full(detail, PassphraseLease.AGENT_TRUST_OFFER) : new CfuScope(tier, detail, null), detail);
-        return switch (out) {
-            case Outcome.Allowed<?> ok -> {
-                publish();
-                yield ALLOW;
-            }
-            case Outcome.Refused<?> r -> new Refuse(NOT_APPROVED, "not approved in the cfucli window: " + r.error());
-        };
+        // Approvals are short (CfuRules: 4 h for status and lists, 30 minutes for the rest). An AI agent's request for
+        // recorded content or for everything is approved with the passphrase as well as F2, since a program can press F2
+        // (audit H2; user, PRP 001B), until cfucli knows that a person is at the machine.
+        return asked(peer, raw, new CfuScope(tier, detail, null, PassphraseLease.agentAbove(raw) && tier != VerbClass.READ));
+    }
+
+    /** The human in the window, asked directly rather than through LeaseEngine.attest: that one first takes any grant
+     *  that matches, including one anchored above an AI agent, which must not count for it (M3). An answer anchored
+     *  above the agent is not taken either. */
+    Verdict asked(PeerIdentity peer, List<ProcessTree.RawLink> raw, CfuScope scope) {
+        var tree = ProcessTree.snapshot();
+        var chain = tree.decorate(raw);
+        var d = ask(a -> a.attest(new Approval.Request<>(Approval.Kind.ATTESTED, peer, chain, tree, scope, scope.detail(), null, null)))
+                .filter(x -> x.anchor() != null && x.anchor().startInstant().isPresent() && PassphraseLease.notAboveAgent(chain, x.anchor().pid()));
+        if (d.isEmpty()) return new Refuse(NOT_APPROVED, "not approved in the cfucli window: the request was declined or its window closed");
+        engine.grant(peer.imagePath(), d.get().anchor(), d.get().durationMinutes(), rules.stored(d.get().scope()));
+        publish();
+        return ALLOW;
     }
 
     Verdict byPassphrase(PeerIdentity peer, List<ProcessTree.RawLink> raw, String detail, char[] pass, boolean window) {

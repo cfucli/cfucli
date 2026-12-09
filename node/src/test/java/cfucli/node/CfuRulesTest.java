@@ -6,9 +6,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The caps cfucli sets through leasegate's hook (user, 2026-12-09): read-only from a terminal up to 4 hours, anything
- *  that changes things from a terminal as before (30 minutes), an AI agent's session up to a day even with its own
- *  tools running under it; session roots and terminal hosts never. */
+/** The caps cfucli sets through leasegate's hook (user's decision, PRP 001B): status and lists up to 4 hours from a
+ *  terminal; recorded content and everything else at most 30 minutes per approval for any caller, an AI agent or not,
+ *  an ordinary program or not (audit H4, M3); an agent's own tools do not cut its session; session roots and terminal
+ *  hosts never. The passphrase is asked when the node marked the request so, never by duration alone. */
 class CfuRulesTest {
 
     final CfuRules rules = new CfuRules();
@@ -18,23 +19,40 @@ class CfuRulesTest {
     }
 
     @Test
-    void aTerminalsReadOnlyApprovalLastsFourHours() {
+    void aTerminalsReadOnlyApprovalLastsFourHoursAndTheRestThirtyMinutes() {
         assertEquals(240, cap(AnchorCategory.SHELL_OR_TAB, 1, 1, VerbClass.READ));
         assertEquals(240, cap(AnchorCategory.SHELL_OR_TAB, 1, 3, VerbClass.READ), "a few processes in the tab");
-        assertEquals(30, cap(AnchorCategory.SHELL_OR_TAB, 1, 1, VerbClass.FULL), "changing things: as before");
+        assertEquals(30, cap(AnchorCategory.SHELL_OR_TAB, 1, 1, VerbClass.CONTENT), "what was recorded: 30 minutes (M3)");
+        assertEquals(30, cap(AnchorCategory.SHELL_OR_TAB, 1, 1, VerbClass.FULL));
         assertEquals(0, cap(AnchorCategory.SHELL_OR_TAB, 1, 40, VerbClass.READ), "too broad stays unselectable");
     }
 
     @Test
-    void anAgentsSessionUpToADay() {
-        assertEquals(1440, cap(AnchorCategory.AGENT_SESSION, 1, 16, VerbClass.FULL), "a working agent with its own tools");
-        assertEquals(1440, cap(AnchorCategory.AGENT_SESSION, 2, 40, VerbClass.FULL));
+    void everythingIsThirtyMinutesForAnyCaller() {
+        assertEquals(30, cap(AnchorCategory.ORDINARY_PROCESS, 1, 1, VerbClass.FULL), "was a day on F2 alone (H4)");
+        assertEquals(30, cap(AnchorCategory.ORDINARY_PROCESS, 1, 1, VerbClass.CONTENT));
+        assertEquals(240, cap(AnchorCategory.ORDINARY_PROCESS, 1, 1, VerbClass.READ), "status and lists: 4 hours at most");
+        assertEquals(30, cap(AnchorCategory.AGENT_SESSION, 1, 16, VerbClass.FULL), "an agent: was a day (H2)");
+        assertEquals(30, cap(AnchorCategory.AGENT_SESSION, 2, 40, VerbClass.FULL), "its own tools do not close it");
+        assertEquals(240, cap(AnchorCategory.AGENT_SESSION, 1, 16, VerbClass.READ));
     }
 
     @Test
     void sessionRootsAndTerminalHostsStayClosed() {
         assertEquals(0, cap(AnchorCategory.SESSION_ROOT, 3, 1, VerbClass.READ));
         assertEquals(0, cap(AnchorCategory.TERMINAL_HOST, 2, 1, VerbClass.READ));
-        assertEquals(1440, cap(AnchorCategory.ORDINARY_PROCESS, 1, 1, VerbClass.FULL), "others untouched");
+    }
+
+    @Test
+    void thePassphraseIsAskedWhenTheNodeSaysSo() {
+        var plain = new CfuScope(VerbClass.FULL, "cfucli exec", null);
+        var marked = new CfuScope(VerbClass.FULL, "cfucli exec", null, true);
+        assertFalse(rules.needsPassphrase(plain, 30));
+        assertTrue(rules.needsPassphrase(marked, 1));
+        assertTrue(rules.needsPassphrase(marked));
+        var wire = Wire.obj();
+        rules.writeScope(wire, marked);
+        assertTrue(rules.readScope(wire).passphrase(), "it reaches the window");
+        assertFalse(rules.stored(marked).passphrase());
     }
 }

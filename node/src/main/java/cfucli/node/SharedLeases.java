@@ -86,13 +86,13 @@ final class SharedLeases {
         return SharedLeaseState.read(key).map(st -> current(key, st, files())).orElse(List.of());
     }
 
-    /** No approval lasts longer than this (audit H1): an entry that ends later was not sealed by a node following the
-     *  rules (a key read out of a process could seal ten years), and counts for nothing. A minute of slack for clocks. */
-    static final Duration LONGEST = Duration.ofMinutes(CfuRules.READ_FROM_A_TERMINAL + 1);
-
+    /** No approval of a tier lasts longer than its ceiling (CfuRules.longest; audit H1): an entry that ends later was not
+     *  sealed by a node following the rules (a key read out of a process could seal ten years), and counts for nothing.
+     *  A minute of slack for clocks. */
     static boolean withinCap(JsonNode g, Instant now) {
         var ends = Instant.parse(g.path("expiresAt").asText());
-        return now.isBefore(ends) && !ends.isAfter(now.plus(LONGEST));
+        var longest = Duration.ofMinutes(CfuRules.longest(VerbClass.valueOf(g.path("tier").asText("FULL"))) + 1);
+        return now.isBefore(ends) && !ends.isAfter(now.plus(longest));
     }
 
     /** Sealed with this vault's key, of the current epoch, not withdrawn, not over, and no longer than any approval may be. */
