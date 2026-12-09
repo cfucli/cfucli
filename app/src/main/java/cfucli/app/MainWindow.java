@@ -39,8 +39,13 @@ public final class MainWindow {
     static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     final Stage stage = new Stage();
-    /** The tray replaces this so that its icon goes too. */
+    /** The end, once ExitCfucli has decided; the tray replaces it so that its icon goes too. */
     Runnable exit = () -> Shutdown.now(null, null);
+    /** Esc and the window's close; with no tray on the desktop they minimise instead. */
+    Runnable hide = () -> stage.hide();
+    /** Seams for ExitCfucli, so it can be tried without nodes or a dialog. */
+    Supplier<List<NodeCard>> nodesNow = NodeScan::scan;
+    ToIntBiFunction<String, List<String>> askExit = (q, options) -> ExitCfucli.ask(this, q, options);
     final VBox rail = new VBox();
     final StackPane centre = new StackPane();
     final HBox keys = new HBox(14);
@@ -174,7 +179,7 @@ public final class MainWindow {
         usage.widthProperty().addListener((o, was, is) -> fitKeys());
         this.statusBar = bar;
 
-        var body = new HBox(SideColumn.of(rail, () -> exit.run()), centre);
+        var body = new HBox(SideColumn.of(rail, () -> ExitCfucli.from(this)), centre);
         HBox.setHgrow(centre, Priority.ALWAYS);
         // Neither column may push the status bar off the window, however much they hold.
         rail.setMinHeight(0);
@@ -205,7 +210,7 @@ public final class MainWindow {
         stage.setOnCloseRequest(e -> {
             // Closing hides: the tray keeps running, and every session belongs to its own window.
             e.consume();
-            stage.hide();
+            hide.run();
         });
         ticker = new Timeline(new KeyFrame(javafx.util.Duration.millis(REFRESH.toMillis()), e -> refresh()));
         ticker.setCycleCount(Animation.INDEFINITE);
@@ -247,8 +252,9 @@ public final class MainWindow {
             case F5 -> checkUpdates();
             case F9 -> spawn("--host");
             case F10 -> spawn("--join");
+            case F11 -> ExitCfucli.from(this);
             case F12 -> refresh();
-            case ESCAPE -> stage.hide();
+            case ESCAPE -> hide.run();
             default -> {
                 if (isConn() && (e.getCode() == KeyCode.UP || e.getCode() == KeyCode.DOWN)
                         && !(e.getTarget() instanceof TextInputControl)) {

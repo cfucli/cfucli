@@ -215,6 +215,10 @@
             <exclusions><exclusion><groupId>org.openjfx</groupId><artifactId>*</artifactId></exclusion></exclusions>
         </dependency>
         <dependency>
+            <groupId>io.github.littlejlib</groupId>
+            <artifactId>littlejlib-fxtray</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.github.luvml</groupId>
             <artifactId>luvjfx</artifactId>
             <version>${luvjfx.version}</version>

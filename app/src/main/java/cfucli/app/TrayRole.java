@@ -1,11 +1,12 @@
 package cfucli.app;
 
 import module java.base;
-import java.awt.MenuItem;
-import java.awt.PopupMenu;
-import java.awt.SystemTray;
-import java.awt.TrayIcon;
+import javafx.animation.*;
 import javafx.application.Platform;
+import javafx.scene.control.SeparatorMenuItem;
+import littlejlib.fxtray.FxTray;
+
+import static littlejlib.fxtray.FxTray.item;
 
 /** One tray icon for the machine, however many nodes are running.
  *  <p>
@@ -18,56 +19,83 @@ import javafx.application.Platform;
  *  in the overflow. Folding the tray into the first node makes one node special and raises the
  *  question of what happens when that one exits.
  *  <p>
- *  The menu here is deliberately thin. It is AWT, so it cannot show which keys do what, and the
- *  keyboard surface is the manager window - which is also why a click on the icon opens that
- *  rather than a menu. */
+ *  The menu is short: the keyboard surface is the main window, which is also why a click on the
+ *  icon opens that rather than the menu. Its Exit is the window's Exit (ExitCfucli). */
 public final class TrayRole {
 
-    /** Set once a tray has started in this process; it lives until "Quit the tray" ends the
-     *  process, so a closing launcher must not end it (see Idle). */
+    /** Set once a tray has started in this process; it lives until Exit ends the process, so a
+     *  closing launcher must not end it (see Idle). */
     static volatile boolean started;
+    static final javafx.util.Duration LOOK = javafx.util.Duration.seconds(15);
 
     MainWindow manager;
-    TrayIcon icon;
+    FxTray tray;
+    volatile String line = "";
+    final AtomicBoolean looking = new AtomicBoolean();
 
     public void start() {
         started = true;
         Platform.setImplicitExit(false);
         manager = new MainWindow();
         manager.exit = this::quit;
-        if (!SystemTray.isSupported()) {
-            // No tray on this desktop, so the manager IS the app. Better than exiting silently.
-            manager.show();
-            manager.stage.setOnCloseRequest(e -> Shutdown.now(null, null));
-            return;
+        if (!install()) {
+            // No tray on this desktop, so the window IS the app: its close is Exit, and Esc only minimises it.
+            manager.hide = () -> manager.stage.setIconified(true);
+            manager.stage.setOnCloseRequest(e -> {
+                e.consume();
+                ExitCfucli.from(manager);
+            });
         }
-        install();
         manager.show();
     }
 
-    void install() {
-        var menu = new PopupMenu();
-        menu.add(item("Open cfucli", () -> Platform.runLater(manager::show)));
-        menu.addSeparator();
-        menu.add(item("Share this machine...", () -> spawn("--host")));
-        menu.add(item("Connect to a machine...", this::spawn));
-        menu.addSeparator();
-        menu.add(item("Quit the tray", this::quit));
-
-        icon = new TrayIcon(Icons.awt(16, Icons.TRAY_ACCENT), "cfucli", menu);
-        icon.setImageAutoSize(true);
-        icon.addActionListener(e -> Platform.runLater(manager::show));
-        try {
-            SystemTray.getSystemTray().add(icon);
-        } catch (java.awt.AWTException e) {
-            System.err.println("[cfucli-tray] cannot add the tray icon: " + e.getMessage());
-        }
+    boolean install() {
+        tray = FxTray.of("cfucli")
+                .icon(Icons.tray())
+                .color("#B72A22")
+                .tooltip(() -> line.isEmpty() ? "cfucli" : "cfucli: " + line)
+                .status(() -> {
+                    look();
+                    return line;
+                })
+                .items(() -> List.of(
+                        item("Open cfucli", manager::show),
+                        new SeparatorMenuItem(),
+                        item("Share this machine...", () -> spawn("--host")),
+                        item("Connect to a machine...", this::spawn),
+                        new SeparatorMenuItem(),
+                        item("Exit cfucli", () -> ExitCfucli.from(manager))))
+                .onClick(manager::show);
+        if (!tray.install()) return false;
+        var ticker = new Timeline(new KeyFrame(LOOK, e -> look()));
+        ticker.setCycleCount(Animation.INDEFINITE);
+        ticker.play();
+        look();
+        return true;
     }
 
-    static MenuItem item(String label, Runnable action) {
-        var m = new MenuItem(label);
-        m.addActionListener(e -> action.run());
-        return m;
+    /** The status line, from the window's own snapshot while it shows (fresh every few seconds),
+     *  otherwise read from the nodes in the background. */
+    void look() {
+        if (manager.stage.isShowing()) {
+            show(TrayStatus.line(manager.snap));
+            return;
+        }
+        if (!looking.compareAndSet(false, true)) return;
+        Thread.ofPlatform().name("tray-status").daemon().start(() -> {
+            try {
+                var now = TrayStatus.read();
+                Platform.runLater(() -> show(now));
+            } finally {
+                looking.set(false);
+            }
+        });
+    }
+
+    void show(String now) {
+        if (now.equals(line)) return;
+        line = now;
+        tray.refresh();
     }
 
     void spawn(String... role) {
@@ -76,14 +104,13 @@ public final class TrayRole {
             args.addAll(List.of("--node", NodeHost.freeName(AppArgs.DEFAULT_NODE)));
             Relaunch.spawn(args.toArray(String[]::new));
         } catch (RuntimeException e) {
-            if (icon != null) icon.displayMessage("cfucli", Dialogs.reason(e), TrayIcon.MessageType.ERROR);
+            tray.balloon("cfucli", Dialogs.reason(e), false, manager::show);
         }
     }
 
-    /** Ends the tray and nothing else. Every session belongs to some other process, and quitting a
-     *  manager must never be a way to drop somebody's live shell by accident. */
+    /** The end, once Exit has decided: the icon goes first, then the process. */
     void quit() {
-        if (icon != null) SystemTray.getSystemTray().remove(icon);
+        if (tray != null) tray.remove();
         Shutdown.now(null, null);
     }
 }
