@@ -28,13 +28,48 @@ final class NodeKnocks implements AutoCloseable {
         door = Thread.ofVirtual().name("knock door").start(this::watch);
     }
 
+    final Object answering = new Object();
+    FileChannel doorChannel;
+    FileLock doorLock;
+
+    /** One door per machine. Every node of this home (the main one, and the one inside each window the Home screen
+     *  starts) listened on the same mailbox and answered every knock, so a contact was let in by two nodes at once
+     *  and one of them hosted a session nobody joined: a second "connection" in the window (2026-12-09). The first
+     *  node to ask holds the door; the others look again every few seconds, so one takes over when the holder ends. */
+    synchronized boolean holdsDoor() {
+        if (doorLock != null && doorLock.isValid()) return true;
+        try {
+            var ch = FileChannel.open(cfucli.relay.Home.subdir("run").resolve("door.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+            var lock = ch.tryLock();
+            if (lock != null) {
+                doorChannel = ch;
+                doorLock = lock;
+                return true;
+            }
+            ch.close();
+        } catch (OverlappingFileLockException | IOException e) {
+            // held by another node, here or in another process
+        }
+        return false;
+    }
+
+    synchronized void giveUpDoor() {
+        try {
+            if (doorLock != null) doorLock.release();
+            if (doorChannel != null) doorChannel.close();
+        } catch (IOException ignored) {
+        }
+        doorLock = null;
+        doorChannel = null;
+    }
+
     void watch() {
         var from = "0-0";
         var failures = 0;
         while (!closed) {
             try {
                 var v = service.vault.require();
-                if (v.data().contacts().isEmpty()) {
+                if (v.data().contacts().isEmpty() || !holdsDoor()) {
                     Thread.sleep(RETRY);
                     continue;
                 }
@@ -89,10 +124,13 @@ final class NodeKnocks implements AutoCloseable {
                 return;
             }
             System.err.println("[node] " + why + ": let in (" + (covered ? "approval on file" : "approved now") + keep(v, contact, grant) + ")");
-            if (service.endHostFor(k.from())) System.err.println("[node] ended the earlier session opened for " + contact.name() + ": they came back");
-            else if (service.endIdleHost()) System.err.println("[node] ended the idle session this node was hosting, for " + contact.name());
-            var started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp());
-            service.hostContact = k.from();
+            JsonNode started;
+            synchronized (answering) {
+                if (service.endHostFor(k.from())) System.err.println("[node] ended the earlier session opened for " + contact.name() + ": they came back");
+                else if (service.endIdleHost()) System.err.println("[node] ended the idle session this node was hosting, for " + contact.name());
+                started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp());
+                service.hostContact = k.from();
+            }
             Knock.reply(t, box, k, reply.put("accepted", true).put("sessionId", started.path("sessionId").asText())
                     .put("password", started.path("password").asText()));
         } catch (RuntimeException e) {
@@ -243,6 +281,7 @@ final class NodeKnocks implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
+        giveUpDoor();
         var d = door;
         if (d != null) d.interrupt();
     }

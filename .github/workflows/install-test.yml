@@ -9,13 +9,13 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - name: install 0.8.3, then 0.8.4 over it
+      - name: install 0.8.4, then 0.8.5 over it
         shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'
           $base = 'https://github.com/cfucli/cfucli/releases/download'
           $installed = "$env:LOCALAPPDATA\Programs\cfucli\cfucli.exe"
-          foreach ($v in '0.8.3', '0.8.4') {
+          foreach ($v in '0.8.4', '0.8.5') {
             New-Item -ItemType Directory $v | Out-Null
             curl.exe -fLo "$v\cfucli.exe" "$base/v$v/cfucli.exe"
             if ($LASTEXITCODE) { exit 1 }
