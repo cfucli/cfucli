@@ -10,7 +10,14 @@ import javafx.application.Platform;
  *  with a name it should have been able to use. */
 public final class Shutdown {
 
+    /** Runs first on every exit: the main window ends a session it holds itself, so its node leaves no port file. */
+    public static volatile Runnable beforeExit = () -> {};
+
     public static void now(NodeHost host, TerminalView view) {
+        try {
+            beforeExit.run();
+        } catch (RuntimeException ignored) {
+        }
         try {
             if (view != null) view.close();
         } catch (RuntimeException ignored) {
