@@ -67,6 +67,8 @@ public final class MainWindow {
     NodeHost ownHost;
     cfucli.node.ViewerSession ownSession;
     TerminalView ownView;
+    /** Shrinks the terminal's font while the tab is too small for the host's columns, so lines never wrap (PRP 19). */
+    HostFit ownFit;
     boolean ownStarting, ownSized;
 
     volatile Snapshot snap = Snapshot.EMPTY;
@@ -885,10 +887,12 @@ public final class MainWindow {
         }
         var remote = session.remote();
         var view = new TerminalView(new ViewerTty(session), remote.columns(), remote.rows(), Fonts.remembered(host));
+        var fit = new HostFit(view, session::remote, Fonts.remembered(host));
         session.snapshot(view::screen);
         session.onChange(() -> Platform.runLater(() -> {
             if (session.closed()) dropOwn(host);
             else if (ownHost == host) {
+                fit.soon();
                 if (session.remote().known() && !ownSized) {
                     ownSized = true;
                     matchHost();
@@ -898,6 +902,7 @@ public final class MainWindow {
         }));
         ownSession = session;
         ownView = view;
+        ownFit = fit;
         ownStarting = false;
         ownSized = false;
         message.setText("connected");
@@ -917,6 +922,7 @@ public final class MainWindow {
         ownHost = null;
         ownSession = null;
         ownView = null;
+        ownFit = null;
         ownStarting = false;
         if (view != null) {
             try {
@@ -946,12 +952,14 @@ public final class MainWindow {
         var remote = ownSession.remote();
         var pane = ownView.pane();
         if (!remote.known() || pane.getWidth() <= 0 || ownView.columns() <= 0 || ownView.rows() <= 0) return;
-        var cellWidth = pane.getWidth() / ownView.columns();
-        var cellHeight = pane.getHeight() / ownView.rows();
+        // the cells at the person's own font size, which the fit may have shrunk while the tab was small
+        var scale = ownFit == null ? 1 : ownFit.scaleToBase();
+        var cellWidth = pane.getWidth() / ownView.columns() * scale;
+        var cellHeight = pane.getHeight() / ownView.rows() * scale;
         var screen = javafx.stage.Screen.getPrimary().getVisualBounds();
-        var wantW = stage.getWidth() + (remote.columns() - ownView.columns()) * cellWidth;
-        var wantH = stage.getHeight() + (remote.rows() - ownView.rows()) * cellHeight;
-        // never wider or taller than the screen the window is on: the terminal reflows to what fits
+        var wantW = stage.getWidth() + (remote.columns() - pane.getWidth() / cellWidth) * cellWidth;
+        var wantH = stage.getHeight() + (remote.rows() - pane.getHeight() / cellHeight) * cellHeight;
+        // never wider or taller than the screen the window is on: the font shrinks to fit there (HostFit)
         stage.setWidth(Math.min(wantW, Math.max(600, screen.getMaxX() - Math.max(stage.getX(), screen.getMinX()))));
         stage.setHeight(Math.min(wantH, Math.max(400, screen.getMaxY() - Math.max(stage.getY(), screen.getMinY()))));
     }
