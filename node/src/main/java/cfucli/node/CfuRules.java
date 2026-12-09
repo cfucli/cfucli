@@ -33,8 +33,19 @@ public final class CfuRules implements LeaseRules<CfuScope> {
         return 0;
     }
 
-    /** The node decides it per request ({@link CfuScope#passphrase}): F2 is not proof of a person, so a request that must
-     *  not be approved by a program pressing keys carries it (NodeGate). */
+    /** leasegate 0.5, the user's model (PRP 001B): the passphrase proves a person is at the machine for a while
+     *  (presence: up to 4 hours, ended by 30 minutes without this computer's own keyboard or mouse, a lock or sleep).
+     *  While present, F2 pressed by hand approves; otherwise the window asks the passphrase, which starts presence again.
+     *  A request the node marked ({@link CfuScope#passphrase}) asks it whatever: an agent's, where a program's keys cannot
+     *  be told from a person's (NodeGate). Approvals stay short (capByScope) and are asked again. */
+    @Override public Proof proof(CfuScope scope, int minutes) {
+        return scope.passphrase() ? Proof.PASSPHRASE : Proof.PRESENCE;
+    }
+
+    @Override public Proof trustProof(CfuScope scope, int minutes) {
+        return proof(scope, minutes);
+    }
+
     @Override public boolean needsPassphrase(CfuScope scope) {
         return scope.passphrase();
     }
@@ -44,7 +55,7 @@ public final class CfuRules implements LeaseRules<CfuScope> {
     }
 
     @Override public String passphraseReason(CfuScope scope) {
-        return "An AI agent asks for this, and a program can press F2 as well as a person can.";
+        return "An AI agent asks for this, and on this system a program's key press cannot be told from a person's.";
     }
 
     /** Each tier's own ceiling, whatever leasegate's structural caps allow. A terminal's read-only approval is raised to

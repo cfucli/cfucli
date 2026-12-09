@@ -24,19 +24,24 @@ final class RemoteApprover implements Approver {
     /** Whether this window proved the passphrase to the node since the given moment. */
     final Predicate<Instant> provedSince;
 
+    /** The window said it applies leasegate 0.5's proofs (presence, keys by hand). One that did not (older) is held to the
+     *  passphrase for everything: the node, not the window, decides when it is needed. */
+    final boolean knowsProofs;
+
     RemoteApprover(FrameIo io) {
-        this(io, since -> false);
+        this(io, since -> false, true);
     }
 
-    RemoteApprover(FrameIo io, Predicate<Instant> provedSince) {
+    RemoteApprover(FrameIo io, Predicate<Instant> provedSince, boolean knowsProofs) {
         this.io = io;
         this.provedSince = provedSince;
+        this.knowsProofs = knowsProofs;
     }
 
     @Override public Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r) {
         var id = ids.incrementAndGet();
         var asked = Instant.now();
-        return ask(id, ApprovalWire.attest(id, r)).filter(a -> !r.requested().passphrase() || provedSince.test(asked)).flatMap(a -> {
+        return ask(id, ApprovalWire.attest(id, r)).filter(a -> knowsProofs && !r.requested().passphrase() || provedSince.test(asked)).flatMap(a -> {
             var chain = r.chain();
             for (var hop = 0; hop < chain.size(); hop++) {
                 var n = chain.get(hop);

@@ -155,10 +155,11 @@ class NodeGateTest {
         };
     }
 
-    /** Audit H2 and the user's decision (PRP 001B): no more "a day on F2 alone" for an agent. It asks for its own tier;
-     *  status and lists on F2, recorded content and everything else with the passphrase as well (until presence). */
+    /** Audit H2 and the user's decision (PRP 001B): no more "a day on F2 alone" for an agent. It asks for its own tier.
+     *  With leasegate 0.5 a key pressed by hand while the person is present approves it on Windows and macOS; where a
+     *  program's key cannot be told from a person's (Linux), its recorded content and everything keep the passphrase. */
     @Test
-    void anAgentAsksForItsOwnTierAndThePassphraseForMoreThanLists() {
+    void anAgentAsksForItsOwnTierAndThePassphraseWhereKeysProveNothing() {
         var raw = underAnAgent(me);
         var seen = new AtomicReference<Approval.Request<CfuScope>>();
         gate.approver(anchoringAt(2, seen));
@@ -168,10 +169,10 @@ class NodeGateTest {
         assertEquals(null, seen.get().requested().requestedMinutes(), "no day offered");
         assertEquals("allowed", code(call(raw, "grep")));
         assertEquals(VerbClass.CONTENT, seen.get().requested().tier());
-        assertTrue(seen.get().requested().passphrase(), "what was recorded: the passphrase as well");
+        assertEquals(!NodeGate.KEYS_PROVE_A_PERSON, seen.get().requested().passphrase(), "what was recorded");
         assertEquals("allowed", code(call(raw, "exec")));
         assertEquals(VerbClass.FULL, seen.get().requested().tier());
-        assertTrue(seen.get().requested().passphrase());
+        assertEquals(!NodeGate.KEYS_PROVE_A_PERSON, seen.get().requested().passphrase(), "everything");
         assertEquals(3, asked.get());
         assertEquals("allowed", code(call(raw, "tail")), "the FULL approval covers what was recorded too");
         assertEquals(3, asked.get());

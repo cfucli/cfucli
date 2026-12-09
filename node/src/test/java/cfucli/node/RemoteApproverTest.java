@@ -113,7 +113,7 @@ class RemoteApproverTest {
         var toW = new LinkedBlockingQueue<String>();
         var toN = new LinkedBlockingQueue<String>();
         var win = new End(toW, toN);
-        var strict = new RemoteApprover(new End(toN, toW), since -> !proofAt.get().isBefore(since));
+        var strict = new RemoteApprover(new End(toN, toW), since -> !proofAt.get().isBefore(since), true);
         Thread.ofPlatform().daemon().start(strict::run);
         Function<Function<JsonNode, JsonNode>, JsonNode> answer = f -> {
             try {
@@ -138,6 +138,29 @@ class RemoteApproverTest {
         var d = withIt.get(10, TimeUnit.SECONDS);
         Assumptions.assumeTrue(d.isPresent(), "the parent may not be selectable on this machine");
         assertEquals(chain.get(hop).pid(), d.get().anchor().pid());
+    }
+
+    /** N4 with leasegate 0.5: a window that did not say it applies the proofs (an older one) cannot approve anything on
+     *  F2: the node holds it to a passphrase proof made after the question, whatever the request. */
+    @Test
+    void anOlderWindowNeedsAProofForEverything() throws Exception {
+        var proofAt = new AtomicReference<Instant>(Instant.EPOCH);
+        var toW = new LinkedBlockingQueue<String>();
+        var toN = new LinkedBlockingQueue<String>();
+        var win = new End(toW, toN);
+        var older = new RemoteApprover(new End(toN, toW), since -> !proofAt.get().isBefore(since), false);
+        Thread.ofPlatform().daemon().start(older::run);
+        var hop = 1;
+        var onF2 = async(() -> older.attest(request));
+        var ask = Wire.parse(toW.poll(10, TimeUnit.SECONDS));
+        win.writeFrame(Wire.line(ApprovalWire.approved(ApprovalWire.id(ask), chain.get(hop).pid(), 30)));
+        assertTrue(onF2.get(10, TimeUnit.SECONDS).isEmpty(), "an unmarked FULL request, F2 alone in an older window: nothing");
+        var withIt = async(() -> older.attest(request));
+        ask = Wire.parse(toW.poll(10, TimeUnit.SECONDS));
+        proofAt.set(Instant.now());
+        win.writeFrame(Wire.line(ApprovalWire.approved(ApprovalWire.id(ask), chain.get(hop).pid(), 30)));
+        var d = withIt.get(10, TimeUnit.SECONDS);
+        Assumptions.assumeTrue(d.isPresent(), "the parent may not be selectable on this machine");
     }
 
     @Test

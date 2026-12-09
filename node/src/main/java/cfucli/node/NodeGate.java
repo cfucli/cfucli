@@ -18,6 +18,11 @@ public final class NodeGate {
     static final String NO_VAULT_TEXT = "there is no vault any more (it was reset or removed): nothing is let in until a new"
             + " passphrase is chosen, with cfucli unlock or in the cfucli window";
 
+    /** Whether this system tells a key pressed on its own keyboard from one a program sent (leasegate 0.5 PhysicalInput:
+     *  Windows and macOS). Elsewhere (X11's XTest looks like the keyboard) an agent's request for recorded content or for
+     *  everything keeps the passphrase (re-audit 1, "Before release"). */
+    static final boolean KEYS_PROVE_A_PERSON = Stream.of("windows", "mac").anyMatch(System.getProperty("os.name", "").toLowerCase()::contains);
+
     final CfuRules rules = new CfuRules();
     final LeaseEngine<CfuScope> engine;
     final TrustedWindows windows = new TrustedWindows();
@@ -179,7 +184,7 @@ public final class NodeGate {
         // Approvals are short (CfuRules: 4 h for status and lists, 30 minutes for the rest). An AI agent's request for
         // recorded content or for everything is approved with the passphrase as well as F2, since a program can press F2
         // (audit H2; user, PRP 001B), until cfucli knows that a person is at the machine.
-        return asked(peer, raw, new CfuScope(tier, detail, null, PassphraseLease.agentAbove(raw) && tier != VerbClass.READ));
+        return asked(peer, raw, new CfuScope(tier, detail, null, PassphraseLease.agentAbove(raw) && tier != VerbClass.READ && !KEYS_PROVE_A_PERSON));
     }
 
     /** The human in the window, asked directly rather than through LeaseEngine.attest: that one first takes any grant

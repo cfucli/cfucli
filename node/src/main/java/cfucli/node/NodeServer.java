@@ -71,7 +71,7 @@ public final class NodeServer implements AutoCloseable {
             var frame = io.readFrame();
             if (frame == null) return;
             if (frame.contains("\"approver\"") && "approver".equals(Wire.parse(frame).path("verb").asText())) {
-                approver(a, io);
+                approver(a, io, Wire.parse(frame).path("args").path("proofs").asBoolean(false));
                 return;
             }
             if (frame.contains("\"vaultKey\"") && "vaultKey".equals(Wire.parse(frame).path("verb").asText())) {
@@ -116,13 +116,13 @@ public final class NodeServer implements AutoCloseable {
 
     /** A window offering to approve for this node: only one this node trusts, and only while its
      *  connection stays open. */
-    void approver(ConsumerServer.Accepted a, FrameIo io) {
+    void approver(ConsumerServer.Accepted a, FrameIo io, boolean knowsProofs) {
         if (!service.gate.trustedWindow(a.peer())) {
             io.writeFrame(Wire.line(Wire.fail("only a cfucli window let in with the passphrase can approve for this node")
                     .put("code", Verdict.PASSPHRASE)));
             return;
         }
-        var remote = new RemoteApprover(io, since -> service.gate.provedSince(a.peer(), since));
+        var remote = new RemoteApprover(io, since -> service.gate.provedSince(a.peer(), since), knowsProofs);
         service.gate.approver(remote);
         try {
             io.writeFrame(Wire.line(Wire.ok(Wire.obj().put("approver", true))));

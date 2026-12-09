@@ -43,6 +43,17 @@ class CfuRulesTest {
         assertEquals(0, cap(AnchorCategory.TERMINAL_HOST, 2, 1, VerbClass.READ));
     }
 
+    /** leasegate 0.5: every approval needs a person present (F2 by hand after the passphrase, within 4 hours and 30
+     *  minutes of physical idleness), or the passphrase; a request the node marked always the passphrase. */
+    @Test
+    void presenceForEveryTierAndThePassphraseWhereTheNodeSays() {
+        for (var tier : List.of(VerbClass.READ, VerbClass.CONTENT, VerbClass.FULL)) {
+            assertEquals(Proof.PRESENCE, rules.proof(new CfuScope(tier, null, null), 30), tier + ": was F2 alone, any time");
+            assertEquals(Proof.PRESENCE, rules.trustProof(new CfuScope(tier, null, null), 30));
+            assertEquals(Proof.PASSPHRASE, rules.proof(new CfuScope(tier, null, null, true), 1));
+        }
+    }
+
     @Test
     void thePassphraseIsAskedWhenTheNodeSaysSo() {
         var plain = new CfuScope(VerbClass.FULL, "cfucli exec", null);
