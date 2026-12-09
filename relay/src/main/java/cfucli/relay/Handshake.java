@@ -69,6 +69,11 @@ public final class Handshake {
     /** {@code warren}: this visit asks the host to start warren with it (the host offers it with
      *  {@link Meta#WARREN}). Written with the key, so it can only ever describe this arrival. */
     public static SessionKeys join(RelayTransport t, String sessionId, String password, boolean warren) {
+        return join(t, sessionId, Pairing.password(password, sessionId), warren);
+    }
+
+    /** With a keyed pairing the host's key on the relay must also be the one its sealed answer named. */
+    public static SessionKeys join(RelayTransport t, String sessionId, Pairing pairing, boolean warren) {
         var status = Sessions.status(t, sessionId);
         if (status.state() == SessionState.NO_SESSION) throw new NoSuchElementException(status.detail());
         if (status.state() == SessionState.ENDED) throw new IllegalStateException(status.detail());
@@ -78,11 +83,15 @@ public final class Handshake {
         var htag = meta.get(Meta.HOST_TAG);
         if (hpub == null || htag == null) throw new IllegalStateException("session " + sessionId + " has not published a host key yet");
 
-        var pairing = PairingSecret.derive(password, sessionId);
         var dec = Base64.getDecoder();
         var hostKey = dec.decode(hpub);
-        if (!PairingSecret.verify(pairing, "host", hostKey, dec.decode(htag))) {
-            throw new SecurityException("wrong one-time password for session " + Ids.prettySessionId(sessionId));
+        if (pairing.keyed() && !MessageDigest.isEqual(pairing.hostKey(), hostKey)) {
+            throw new SecurityException("the host key on the relay for session " + Ids.prettySessionId(sessionId)
+                    + " is not the one the host sealed in its answer: someone may be in the middle; not joining");
+        }
+        if (!PairingSecret.verify(pairing.secret(), "host", hostKey, dec.decode(htag))) {
+            throw new SecurityException(pairing.keyed() ? "the host's tag for session " + Ids.prettySessionId(sessionId)
+                    + " does not match its sealed answer; not joining" : "wrong one-time password for session " + Ids.prettySessionId(sessionId));
         }
 
         var mine = KeyExchange.newKeyPair();
@@ -91,7 +100,7 @@ public final class Handshake {
         var from = t.lastId(Channels.stream(sessionId, Direction.VIEWER_TO_HOST));
         t.putMeta(Channels.meta(sessionId), Map.of(
                 Meta.VIEWER_PUBLIC_KEY, enc.encodeToString(mineEncoded),
-                Meta.VIEWER_TAG, enc.encodeToString(PairingSecret.tag(pairing, "viewer", mineEncoded)),
+                Meta.VIEWER_TAG, enc.encodeToString(PairingSecret.tag(pairing.secret(), "viewer", mineEncoded)),
                 Meta.VIEWER_WARREN, warren ? "1" : "0",
                 Meta.VIEWER_FROM, from), Meta.TTL);
 

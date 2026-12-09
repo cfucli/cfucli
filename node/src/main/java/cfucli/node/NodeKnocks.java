@@ -155,18 +155,21 @@ final class NodeKnocks implements AutoCloseable {
             synchronized (answering) {
                 if (service.endHostFor(k.from())) System.err.println("[node] ended the earlier session opened for " + contact.name() + ": they came back");
                 else if (service.endIdleHost()) System.err.println("[node] ended the idle session this node was hosting, for " + contact.name());
-                started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp());
+                started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp(), KnockAnswer.keyedVisitor(k.payload()));
                 service.hostContact = k.from();
             }
-            Knock.reply(t, box, k, reply.put("accepted", true).put("sessionId", started.path("sessionId").asText())
-                    .put("password", started.path("password").asText()));
+            Knock.reply(t, box, k, KnockAnswer.accepted(started));
         } catch (RuntimeException e) {
+            // what went wrong here is this machine's business: the visitor hears a fixed reason (audit L9)
+            System.err.println("[node] knock " + k.id() + " could not be answered: " + e.getMessage());
             try {
-                Knock.reply(t, box, k, reply.put("accepted", false).put("reason", e.getMessage()));
+                Knock.reply(t, box, k, LocalWire.obj().put("accepted", false).put("reason", UNANSWERABLE));
             } catch (RuntimeException ignored) {
             }
         }
     }
+
+    static final String UNANSWERABLE = "their cfucli could not start a session just now; try again in a minute";
 
     /** Keeps a lease or a standing yes given in the window. A standing one needs the right
      *  passphrase; typed wrong, this visit is still let in but nothing is kept. */
@@ -278,7 +281,7 @@ final class NodeKnocks implements AutoCloseable {
         JsonNode answer;
         String why = null;
         try {
-            var sent = Knock.send(choice.transport(), v.machineKey(), contact.publicKey(), LocalWire.obj().put("node", service.node));
+            var sent = Knock.send(choice.transport(), v.machineKey(), contact.publicKey(), KnockAnswer.knock(service.node));
             answer = Knock.awaitReply(choice.transport(), contact.publicKey(), sent, Duration.ofMillis(Wire.l(a, "waitMs", WAIT.toMillis())));
             if (answer == null) why = silence(choice.transport(), contact);
         } finally {
@@ -286,7 +289,7 @@ final class NodeKnocks implements AutoCloseable {
         }
         if (answer == null) throw new IllegalStateException(why);
         if (!answer.path("accepted").asBoolean()) throw new IllegalStateException(contact.name() + " said no: " + answer.path("reason").asText());
-        var join = Wire.obj().put("sessionId", answer.path("sessionId").asText()).put("password", answer.path("password").asText());
+        var join = KnockAnswer.joinArgs(answer);
         if (a.hasNonNull("hideIp")) join.set("hideIp", a.get("hideIp"));
         return service.join(join, contact.hideIp());
     }

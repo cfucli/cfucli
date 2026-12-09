@@ -74,7 +74,14 @@ public final class HostSession implements AutoCloseable, FileEnd {
      *  the Upstash credentials are not even read. */
     public static HostSession start(Store db, String node, String shell, Path cwd, RelayTransport relay,
                                     String relayName, Settings settings, ConsentGate consent) {
-        var identity = HostIdentity.create(Ids.newSessionId(), Ids.newPassword());
+        return start(db, node, shell, cwd, relay, relayName, settings, consent, false);
+    }
+
+    /** {@code keyed}: for a pinned machine's knock; the pairing secret is random and travels only in the sealed
+     *  answer, so the session's password opens nothing. */
+    public static HostSession start(Store db, String node, String shell, Path cwd, RelayTransport relay,
+                                    String relayName, Settings settings, ConsentGate consent, boolean keyed) {
+        var identity = keyed ? HostIdentity.keyed(Ids.newSessionId(), Ids.newPassword()) : HostIdentity.create(Ids.newSessionId(), Ids.newPassword());
         var local = LocalRelay.start(identity.sessionId(), node);
         // LAN direct only makes sense once there is a relay to bootstrap discovery over - a
         // local-only session (relay == null) is never announced anywhere off this machine, so
@@ -131,6 +138,16 @@ public final class HostSession implements AutoCloseable, FileEnd {
 
     public String password() {
         return identity.password();
+    }
+
+    /** The session was started for a knock and is opened by its sealed pairing, not by the password. */
+    public boolean keyed() {
+        return identity.keyed();
+    }
+
+    /** For the sealed answer of a keyed session: the pairing secret and this session's public key. */
+    Pairing pairing() {
+        return new Pairing(identity.pairingSecret(), identity.publicKey());
     }
 
     public boolean connected() {

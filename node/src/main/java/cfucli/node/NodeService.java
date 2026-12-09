@@ -287,7 +287,8 @@ public final class NodeService implements AutoCloseable {
             hn.put("directLink", h.directLink());
             // Only when asked for. It is the host's own machine and their own password, but it
             // should never land in a transcript just because someone ran status.
-            if (Wire.bool(a, "showPassword", false)) {
+            if (h.keyed()) hn.put("keyed", true);
+            else if (Wire.bool(a, "showPassword", false)) {
                 hn.put("password", h.password());
                 hn.put("prettyPassword", Ids.prettyPassword(h.password()));
             }
@@ -349,22 +350,34 @@ public final class NodeService implements AutoCloseable {
     /** {@code gate} and {@code contactHideIp} come only from inside the node (a contact's approved
      *  knock), never from a request: a shell reaching the node must not be able to skip consent. */
     JsonNode startHost(JsonNode a, ConsentGate gate, Boolean contactHideIp) {
+        return startHost(a, gate, contactHideIp, false);
+    }
+
+    /** {@code keyed}: for a machine whose knock is answered sealed (audit M4); the answer then carries the session's
+     *  pairing and key instead of a password ({@link KnockAnswer}), and nothing returned here can open it by password. */
+    JsonNode startHost(JsonNode a, ConsentGate gate, Boolean contactHideIp, boolean keyed) {
         if (host != null) throw new IllegalStateException("this node is already hosting session " + host.sessionId());
         hostContact = null;
         var shell = Wire.str(a, "shell", settings.defaultShell());
         var cwd = Wire.str(a, "cwd", null);
-        var localOnly = Wire.bool(a, "local", false);
+        var localOnly = Wire.bool(a, "local", false) && !keyed;
         var relay = localOnly ? null : relay();
         host = HostSession.start(store.db(), node, shell, cwd == null ? null : Paths.get(cwd), relay,
-                localOnly ? null : transportName(), HideIp.apply(settings, hideIp(a), contactHideIp), gate);
+                localOnly ? null : transportName(), HideIp.apply(settings, hideIp(a), contactHideIp), gate, keyed);
         host.onExpiry(why -> expired(why));
         host.onVideoRequest(video.far::handle, video::state);
         sessionChanged();
         var n = Wire.obj();
         n.put("sessionId", host.sessionId());
         n.put("prettyId", Ids.prettySessionId(host.sessionId()));
-        n.put("password", host.password());
-        n.put("prettyPassword", Ids.prettyPassword(host.password()));
+        if (keyed) {
+            var p = host.pairing();
+            var enc = Base64.getEncoder();
+            n.put("pairing", enc.encodeToString(p.secret())).put("hostKey", enc.encodeToString(p.hostKey()));
+        } else {
+            n.put("password", host.password());
+            n.put("prettyPassword", Ids.prettyPassword(host.password()));
+        }
         n.put("shell", shell);
         n.put("local", localOnly);
         n.put("transport", HostSession.describe(localOnly ? null : transportName()));
@@ -385,13 +398,15 @@ public final class NodeService implements AutoCloseable {
         replaceSilentViewer();
         if (viewer != null) throw new IllegalStateException("this node is already viewing session " + viewer.sessionId());
         var sessionId = Ids.normalise(Wire.str(a, "sessionId", ""));
-        var password = Ids.normalise(Wire.str(a, "password", ""));
         if (!Ids.isSessionId(sessionId)) throw new IllegalArgumentException("session id must be nine digits");
+        // a sealed answer's pairing (KnockAnswer), or the password a person read out
+        var pairing = a.hasNonNull("pairing") ? Pairing.keyed(Wire.str(a, "pairing", ""), Wire.str(a, "hostKey", ""))
+                : Pairing.password(Ids.normalise(Wire.str(a, "password", "")), sessionId);
         var s = HideIp.apply(settings, hideIp(a), contactHideIp);
         var choice = TransportFactory.forViewer(s, sessionId);
         viewerTransport = choice;
         try {
-            viewer = ViewerSession.join(choice.transport(), store.db(), sessionId, password, choice.description(),
+            viewer = ViewerSession.join(choice.transport(), store.db(), sessionId, pairing, choice.description(),
                     s);
         } catch (RuntimeException e) {
             closeViewerTransport();
