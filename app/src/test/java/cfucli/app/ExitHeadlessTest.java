@@ -86,6 +86,7 @@ class ExitHeadlessTest {
                 return null;
             };
             m.exit = () -> p.exits().add("exit");
+            m.endLeases = () -> p.calls().add("end leases");
             m.askExit = (q, options) -> {
                 p.asked().add(q + " | " + String.join(" / ", options));
                 return p.answer()[0];
@@ -113,6 +114,7 @@ class ExitHeadlessTest {
         exitNow(p, -1);
         assertEquals("exit", p.exits().poll(5, TimeUnit.SECONDS));
         assertTrue(p.asked().isEmpty(), "nothing to lose, nothing asked");
+        assertEquals("end leases", p.calls().poll(), "every approval ends with Exit (audit M8)");
     }
 
     @Test
@@ -130,10 +132,12 @@ class ExitHeadlessTest {
 
         exitNow(p, ExitCfucli.KEEP);
         assertEquals("exit", p.exits().poll(5, TimeUnit.SECONDS));
+        assertEquals("end leases", p.calls().poll(), "keeping them stops nothing, but the approvals end (M8)");
         assertTrue(p.calls().isEmpty(), "keeping them stops nothing");
 
         exitNow(p, ExitCfucli.STOP);
         assertEquals("rtest shutdown", p.calls().poll(5, TimeUnit.SECONDS));
+        assertEquals("end leases", p.calls().poll(5, TimeUnit.SECONDS));
         assertEquals("exit", p.exits().poll(5, TimeUnit.SECONDS));
     }
 

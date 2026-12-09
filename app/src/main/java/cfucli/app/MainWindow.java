@@ -48,6 +48,7 @@ public final class MainWindow {
     /** Seams for ExitCfucli, so it can be tried without nodes or a dialog. */
     Supplier<List<NodeCard>> nodesNow = NodeScan::scan;
     ToIntBiFunction<String, List<String>> askExit = (q, options) -> ExitCfucli.ask(this, q, options);
+    Runnable endLeases = cfucli.node.EndLeases::everywhere;
     final VBox rail = new VBox();
     final StackPane centre = new StackPane();
     final HBox keys = new HBox(14);

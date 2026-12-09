@@ -172,6 +172,19 @@ class SharedLeasesTest {
         assertFalse(allowed(call(b)), "ten years: no node honours it");
     }
 
+    /** Audit M8: Exit ends every approval in every node, the one that gave it too, with no key needed. */
+    @Test
+    void exitEndsEveryLeaseEverywhere() {
+        a.approver(approving());
+        assertTrue(allowed(call(a)));
+        a.approver(null);
+        assertTrue(allowed(call(b)));
+        EndLeases.everywhere();
+        assertFalse(allowed(call(b)), "shared: gone");
+        assertFalse(allowed(call(a)), "and the node that gave it ends its own");
+        assertTrue(SharedLeases.live(vault).isEmpty());
+    }
+
     static JsonNode list(NodeGate g) {
         return g.op(Wire.obj().put("do", "list"));
     }
