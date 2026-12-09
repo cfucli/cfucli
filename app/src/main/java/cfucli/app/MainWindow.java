@@ -60,6 +60,7 @@ public final class MainWindow {
     /** "act", "term", "scr", "chat" or "job:<id>". */
     String inner = "act";
     String settingsPage = "Account";
+    static final List<String> SETTINGS_PAGES = List.of("Account", "Relays", "Window", "Updates");
     /** Whether the exchanges under Agentic activity show; the group folds like a group of tabs. */
     boolean activityOpen = true;
 
@@ -261,6 +262,16 @@ public final class MainWindow {
                 if (isConn() && (e.getCode() == KeyCode.UP || e.getCode() == KeyCode.DOWN)
                         && !(e.getTarget() instanceof TextInputControl)) {
                     moveInner(e.getCode() == KeyCode.DOWN ? 1 : -1);
+                    e.consume();
+                } else if ((e.getCode() == KeyCode.PAGE_DOWN || e.getCode() == KeyCode.PAGE_UP) && !(e.getTarget() instanceof TextInputControl)) {
+                    // one key for the next tab, for hands that combinations hurt; inside the terminal PgDn stays the shell's
+                    moveOuter(e.getCode() == KeyCode.PAGE_DOWN ? 1 : -1);
+                    e.consume();
+                } else if ("set".equals(outer) && (e.getCode() == KeyCode.UP || e.getCode() == KeyCode.DOWN)
+                        && !(e.getTarget() instanceof TextInputControl) && !(e.getTarget() instanceof Spinner<?>)) {
+                    var i = SETTINGS_PAGES.indexOf(settingsPage) + (e.getCode() == KeyCode.DOWN ? 1 : -1);
+                    settingsPage = SETTINGS_PAGES.get(Math.clamp(i, 0, SETTINGS_PAGES.size() - 1));
+                    render();
                     e.consume();
                 } else if (isConn() && e.getCode() == KeyCode.F6) { if (ownTerminalShowing()) matchHost(); else showSessionWindow(); }
                 else if (isConn() && e.getCode() == KeyCode.F8) endSession();
@@ -507,10 +518,10 @@ public final class MainWindow {
     void renderKeys() {
         keys.getChildren().clear();
         var pairs = switch (outer) {
-            case "home" -> List.of("Enter", "connect", "F3", "add a person", "F9", "share this machine", "F10", "connect by id", "Ctrl+Down", "next tab");
-            case "set" -> List.of("F7", snap.signedInAs() == null ? "sign in" : "sign out", "F5", "check updates", "Ctrl+Down", "next tab");
-            case "appr" -> nudgedLeases().isEmpty() ? List.of("F12", "refresh", "Ctrl+Down", "next tab")
-                    : List.of("F4", "extend the lease nearly over", "F12", "refresh", "Ctrl+Down", "next tab");
+            case "home" -> List.of("Enter", "connect", "F3", "add a person", "F9", "share this machine", "F10", "connect by id", "PgDn", "next tab");
+            case "set" -> List.of("Up/Down", "pages", "F7", snap.signedInAs() == null ? "sign in" : "sign out", "F5", "check updates", "PgDn", "next tab");
+            case "appr" -> nudgedLeases().isEmpty() ? List.of("F12", "refresh", "PgDn", "next tab")
+                    : List.of("F4", "extend the lease nearly over", "F12", "refresh", "PgDn", "next tab");
             default -> List.of("Up/Down", "inner tabs", "F6", ownTerminalShowing() ? "match host size" : "open its window", "F8", "end session", "Ctrl+Down", "next tab");
         };
         for (var i = 0; i + 1 < pairs.size(); i += 2) {
@@ -977,7 +988,7 @@ public final class MainWindow {
         var pages = new VBox();
         pages.getStyleClass().add("rail3");
         pages.getChildren().add(group("SETTINGS"));
-        for (var p : List.of("Account", "Relays", "Window", "Updates")) {
+        for (var p : SETTINGS_PAGES) {
             var t = new HBox(new Label(p));
             t.getStyleClass().add("tab-item");
             if (p.equals(settingsPage)) t.getStyleClass().add("sel");
