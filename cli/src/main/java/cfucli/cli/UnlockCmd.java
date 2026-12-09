@@ -31,8 +31,17 @@ public final class UnlockCmd implements Callable<Integer> {
         }
         var pass = create ? Passphrase.askNew("New passphrase (6 characters or more; it cannot be recovered): ", opts.stdin) : Passphrase.ask("Passphrase: ", opts.stdin);
         if (pass == null) return Exits.USAGE;
-        var r = opts.client().call("unlock", Map.of("passphrase", new String(pass), "create", create), Duration.ofMinutes(1));
-        Arrays.fill(pass, '\0');
+        com.fasterxml.jackson.databind.JsonNode r;
+        try {
+            r = opts.client().call("unlock", Map.of("passphrase", new String(pass), "create", create), Duration.ofMinutes(1));
+        } catch (cfucli.node.NodeException e) {
+            if (create) throw e;
+            Out.err("cfucli: " + e.getMessage());
+            Out.err("cfucli: forgotten it? cfucli vault reset --forgot --yes starts again with a new vault (see cfucli vault reset --help).");
+            return Exits.REFUSED;
+        } finally {
+            Arrays.fill(pass, '\0');
+        }
         if (opts.json) {
             Out.json(r);
             return 0;

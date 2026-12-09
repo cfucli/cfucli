@@ -65,6 +65,10 @@ final class UnlockDialog {
                 service.dispatch("unlock", a);
                 stage.close();
             } catch (RuntimeException e) {
+                if (!create && !Vault.exists()) {
+                    reopen(owner, service);
+                    return;
+                }
                 problem.text(e.getMessage());
                 pass.clear();
                 again.clear();
@@ -80,12 +84,19 @@ final class UnlockDialog {
                         : "Your contacts, approvals and sign-in open with it. If cfucli is already unlocked on this machine,"
                           + " approve this window in the cfucli window (F2) instead. Esc leaves cfucli locked; sessions by code still work."),
                 fx(pass), fx(again), problem);
+        Runnable forgot = () -> ForgotPassphrase.show(stage, false, () -> service.dispatch("vault",
+                com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("do", "forget").put("confirm", "RESET")),
+                r -> reopen(owner, service));
+        if (!create) root.add(button("F4  Forgot passphrase").onAction(e -> forgot.run()));
         var scene = scene(root);
         Ui.dress(scene);
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (Keys.plain(e, KeyCode.ESCAPE)) {
                 e.consume();
                 stage.close();
+            } else if (!create && Keys.plain(e, KeyCode.F4)) {
+                e.consume();
+                forgot.run();
             }
         });
         if (owner != null) stage.initOwner(owner);
@@ -94,5 +105,14 @@ final class UnlockDialog {
         stage.setScene(scene);
         stage.show();
         pass.requestFocus();
+    }
+
+    /** The vault was reset (here, or by another cfucli meanwhile): the same box asks a new passphrase, and what waits
+     *  on this one waits on that one. */
+    void reopen(Window owner, NodeService service) {
+        var next = new UnlockDialog(owner, service);
+        next.stage.setOnHidden(stage.getOnHidden());
+        stage.setOnHidden(null);
+        stage.close();
     }
 }

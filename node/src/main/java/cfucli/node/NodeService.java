@@ -146,7 +146,7 @@ public final class NodeService implements AutoCloseable {
             case "leases" -> gate.op(a);
             case "lease" -> gate.op(null);
             case "unlock" -> Wire.bool(a, "delegate", false) ? unlockFromAnother() : unlocked(vault.unlock(a));
-            case "vault" -> vault.op(a);
+            case "vault" -> VaultForget.op(this, a);
             case "contact" -> contacts.op(a);
             case "approvals" -> approvals.op(a);
             case "connect" -> knocks.connect(a);

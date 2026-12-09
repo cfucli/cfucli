@@ -9,6 +9,8 @@ import cfucli.relay.*;
  *  again ({@link #changing}), because a shell running as this user can reach the node too. */
 final class NodeVault {
 
+    static final String GONE = "There is no vault any more: it was reset. Choose a new passphrase.";
+
     volatile Vault open;
 
     /** {@code create}: no vault exists yet and the cli asked the passphrase twice. */
@@ -17,6 +19,7 @@ final class NodeVault {
         try {
             if (open == null) {
                 var create = Wire.bool(a, "create", false);
+                if (!create && !Vault.exists()) throw new IllegalStateException(GONE);
                 open = create ? Vault.create(pass) : guarded(() -> Vault.open(pass));
                 Secrets.attach(open);
             } else if (pass.length > 0) {
@@ -85,12 +88,18 @@ final class NodeVault {
         }
     }
 
-    /** Needs the current passphrase. Forgotten: delete the vault file by hand. */
+    /** Needs the current passphrase. Forgotten: VaultForget. */
     JsonNode reset(JsonNode a) {
         changing(a);
+        drop();
+        return Wire.obj().put("movedTo", Vault.reset().toString());
+    }
+
+    /** Lets go of the vault this node holds open, if any: it was reset. */
+    void drop() {
+        if (open == null) return;
         open = null;
         Secrets.detach();
-        return Wire.obj().put("movedTo", Vault.reset().toString());
     }
 
     /** The open vault, after checking the passphrase that came with this change. */
