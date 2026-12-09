@@ -20,12 +20,13 @@ import leasegate.frame.SecretField;
  *  {@link FxConsentGate}. */
 final class ContactPrompt {
 
-    /** The times F3 offers; FIRST (4 hours) is the one chosen when the window opens. */
-    static final List<Duration> TIMES = List.of(Duration.ofHours(1), Duration.ofHours(4), Duration.ofHours(8),
-            Duration.ofDays(1), Duration.ofDays(2), Duration.ofDays(7), Duration.ofDays(30));
+    /** The times F3 offers, no passphrase: up to Grant.WITHOUT_PASSPHRASE (audit M9); FIRST (4 hours) is the one chosen
+     *  when the window opens. Longer is F4, with the passphrase. */
+    static final List<Duration> TIMES = List.of(Duration.ofHours(1), Duration.ofHours(4), Duration.ofHours(8));
     static final int FIRST = 1;
-    /** The leases F4 offers, kept with the passphrase: the same times, and 90 and 365 days after them. */
-    static final List<Duration> LEASES = Stream.concat(TIMES.stream(), Stream.of(Duration.ofDays(90), Duration.ofDays(365))).toList();
+    /** The leases F4 offers, kept with the passphrase. */
+    static final List<Duration> LEASES = List.of(Duration.ofHours(1), Duration.ofHours(4), Duration.ofHours(8), Duration.ofDays(1),
+            Duration.ofDays(2), Duration.ofDays(7), Duration.ofDays(30), Duration.ofDays(90), Duration.ofDays(365));
     static final Duration DEAF = Duration.ofSeconds(2);
 
     final CompletableFuture<Grant> answer = new CompletableFuture<>();
@@ -96,8 +97,7 @@ final class ContactPrompt {
                     box.requestFocus();
                 } else if (Keys.plain(e, KeyCode.DOWN) || Keys.plain(e, KeyCode.UP)) {
                     e.consume();
-                    leases.getSelectionModel().select(Math.floorMod(leases.getSelectionModel().getSelectedIndex()
-                            + (e.getCode() == KeyCode.DOWN ? 1 : -1), LEASES.size()));
+                    leases.getSelectionModel().select(next(leases.getSelectionModel().getSelectedIndex(), e.getCode() == KeyCode.DOWN ? 1 : -1, LEASES.size()));
                 }
                 return;
             }
@@ -153,7 +153,12 @@ final class ContactPrompt {
     }
 
     void step(int by) {
-        times.getSelectionModel().select(Math.floorMod(times.getSelectionModel().getSelectedIndex() + by, TIMES.size()));
+        times.getSelectionModel().select(next(times.getSelectionModel().getSelectedIndex(), by, TIMES.size()));
+    }
+
+    /** Up and Down stop at the ends: Up from the shortest wrapped round to the longest (audit M9). */
+    static int next(int at, int by, int size) {
+        return Math.clamp(at + by, 0, size - 1);
     }
 
     void standing() {

@@ -80,7 +80,14 @@ class ContactPromptHeadlessTest {
         press(q, KeyCode.DOWN);
         press(q, KeyCode.DOWN);
         press(q, KeyCode.F3);
-        assertEquals(Duration.ofDays(1), q.answer.get(5, TimeUnit.SECONDS).lease());
+        assertEquals(Duration.ofHours(8), q.answer.get(5, TimeUnit.SECONDS).lease(), "F3 stops at 8 hours (audit M9)");
+
+        var r = open(Duration.ofSeconds(60));
+        settle();
+        press(r, KeyCode.UP);
+        press(r, KeyCode.UP);
+        press(r, KeyCode.F3);
+        assertEquals(Duration.ofHours(1), r.answer.get(5, TimeUnit.SECONDS).lease(), "Up stops at the shortest; it wrapped to 30 days");
     }
 
     @Test
@@ -102,7 +109,7 @@ class ContactPromptHeadlessTest {
     }
 
     @Test
-    void f4OffersTheSameTimesAndThen90And365DaysButNeverForever() throws Exception {
+    void f4OffersLongerTimesUpTo365DaysButNeverForever() throws Exception {
         var p = open(Duration.ofSeconds(60));
         settle();
         press(p, KeyCode.F4);
@@ -113,9 +120,9 @@ class ContactPromptHeadlessTest {
             p.pass.fireEvent(new javafx.event.ActionEvent());
             return null;
         });
-        assertEquals(Duration.ofDays(365), p.answer.get(5, TimeUnit.SECONDS).lease(), "up from 4h: 1h, then round to 365d");
-        assertEquals(List.of(1L, 4L, 8L, 24L, 48L, 168L, 720L), ContactPrompt.TIMES.stream().map(Duration::toHours).toList());
-        assertEquals(List.of(Duration.ofDays(90), Duration.ofDays(365)), ContactPrompt.LEASES.subList(7, 9));
+        assertEquals(Duration.ofHours(1), p.answer.get(5, TimeUnit.SECONDS).lease(), "up from 4h: 1h, and it stays there (M9)");
+        assertEquals(List.of(1L, 4L, 8L), ContactPrompt.TIMES.stream().map(Duration::toHours).toList());
+        assertEquals(List.of(1L, 4L, 8L, 24L, 48L, 168L, 720L, 2160L, 8760L), ContactPrompt.LEASES.stream().map(Duration::toHours).toList());
         assertTrue(ContactPrompt.LEASES.stream().allMatch(d -> d.compareTo(Duration.ofDays(365)) <= 0));
     }
 
