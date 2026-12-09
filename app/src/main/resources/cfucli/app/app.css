@@ -1,17 +1,17 @@
 .root {
-    -ucli-bg: #14182B;
-    -ucli-panel: #1B2038;
-    -ucli-panel-2: #232A47;
-    -ucli-edge: #313A5E;
-    -ucli-text: #E8EAF2;
-    -ucli-muted: #8E97B6;
-    -ucli-green: #3FD68C;
-    -ucli-amber: #F2A93B;
-    -ucli-cyan: #48C7E8;
-    -ucli-red: #E4574C;
+    -ucli-bg: #1f2329;
+    -ucli-panel: #262b32;
+    -ucli-panel-2: #30363e;
+    -ucli-edge: #444b55;
+    -ucli-text: #e6e8eb;
+    -ucli-muted: #949ba5;
+    -ucli-green: #3fb950;
+    -ucli-amber: #d29922;
+    -ucli-cyan: #4ea1ff;
+    -ucli-red: #f85149;
     -fx-background-color: -ucli-bg;
     -fx-font-family: "Segoe UI", sans-serif;
-    -fx-font-size: 12.5px;
+    -fx-font-size: 13.5px;
 }
 
 .bar {
@@ -107,7 +107,7 @@
 }
 
 .button:hover {
-    -fx-background-color: #2C3459;
+    -fx-background-color: #2f3640;
 }
 
 .button:focused {
@@ -119,22 +119,23 @@
 }
 
 .button.danger:hover {
-    -fx-background-color: #4A2320;
+    -fx-background-color: #4a2320;
 }
 
 .button.primary {
-    -fx-background-color: #1F4E3A;
-    -fx-border-color: -ucli-green;
+    -fx-background-color: #1f6feb;
+    -fx-border-color: #1f6feb;
+    -fx-text-fill: white;
 }
 
 .button.primary:hover {
-    -fx-background-color: #266046;
+    -fx-background-color: #388bfd;
 }
 
 .text-field, .password-field {
-    -fx-background-color: #0F1324;
+    -fx-background-color: #16191d;
     -fx-text-fill: -ucli-text;
-    -fx-prompt-text-fill: #5C6588;
+    -fx-prompt-text-fill: #6e7681;
     -fx-background-radius: 4;
     -fx-border-color: -ucli-edge;
     -fx-border-width: 1;
@@ -152,9 +153,9 @@
    the inner .content region carries the background, so styling only the outer one leaves a white
    block sitting inside a dark frame. The viewport is transparent for the same reason. */
 .text-area {
-    -fx-background-color: #0F1324;
+    -fx-background-color: #16191d;
     -fx-text-fill: -ucli-text;
-    -fx-prompt-text-fill: #5C6588;
+    -fx-prompt-text-fill: #6e7681;
     -fx-background-radius: 4;
     -fx-border-color: -ucli-edge;
     -fx-border-width: 1;
@@ -165,7 +166,7 @@
 .text-area .content,
 .text-area .scroll-pane,
 .text-area .scroll-pane .viewport {
-    -fx-background-color: #0F1324;
+    -fx-background-color: #16191d;
 }
 
 .text-area:focused {
@@ -173,7 +174,7 @@
 }
 
 .combo-box {
-    -fx-background-color: #0F1324;
+    -fx-background-color: #16191d;
     -fx-border-color: -ucli-edge;
     -fx-border-width: 1;
     -fx-border-radius: 4;
@@ -191,7 +192,7 @@
 }
 
 .combo-box-popup .list-cell:hover {
-    -fx-background-color: #2C3459;
+    -fx-background-color: #2f3640;
 }
 
 .list-view {
@@ -208,11 +209,11 @@
 }
 
 .list-cell:filled:hover {
-    -fx-background-color: #232A47;
+    -fx-background-color: #2c323a;
 }
 
 .list-cell:filled:selected {
-    -fx-background-color: #1F4E3A;
+    -fx-background-color: #1c2c42;
 }
 
 .card-title {

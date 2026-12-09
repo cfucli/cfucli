@@ -76,6 +76,8 @@ public final class MainWindow {
     Timeline ticker;
     final AtomicBoolean busy = new AtomicBoolean();
     static final AtomicBoolean STARTED_NODE = new AtomicBoolean();
+    /** Why the node the window started on its own did not come up, said on Home rather than only in a log. */
+    static volatile String startFailure;
     /** The sign-in screen over everything, when there is one to show. */
     final StackPane gate = new StackPane();
     /** Set when the person chose to go on with Upstash alone, for as long as this window lives. */
@@ -248,7 +250,11 @@ public final class MainWindow {
             case F9 -> spawn("--host");
             case F10 -> spawn("--join");
             case F12 -> refresh();
-            case ESCAPE -> stage.hide();
+            case ESCAPE -> {
+                // Esc in a box being typed into belongs to the box; elsewhere it hides the window to the tray
+                if (e.getTarget() instanceof TextInputControl) return;
+                stage.hide();
+            }
             default -> {
                 if (isConn() && (e.getCode() == KeyCode.UP || e.getCode() == KeyCode.DOWN)
                         && !(e.getTarget() instanceof TextInputControl)) {
@@ -338,6 +344,7 @@ public final class MainWindow {
                     return read();
                 } catch (RuntimeException e) {
                     System.err.println("[cfucli-app] could not start a node: " + e.getMessage());
+                    startFailure = Dialogs.reason(e);
                 }
             }
             return new Snapshot(nodes, null, null, null, null, null, null, null, null, null, null, null);
@@ -498,11 +505,11 @@ public final class MainWindow {
     void renderKeys() {
         keys.getChildren().clear();
         var pairs = switch (outer) {
-            case "home" -> List.of("Enter", "connect", "F9", "share this machine", "F10", "connect by id", "Ctrl+Down", "next tab");
+            case "home" -> List.of("Enter", "connect", "F3", "add a person", "F9", "share this machine", "F10", "connect by id", "Ctrl+Down", "next tab");
             case "set" -> List.of("F7", snap.signedInAs() == null ? "sign in" : "sign out", "F5", "check updates", "Ctrl+Down", "next tab");
             case "appr" -> nudgedLeases().isEmpty() ? List.of("F12", "refresh", "Ctrl+Down", "next tab")
                     : List.of("F4", "extend the lease nearly over", "F12", "refresh", "Ctrl+Down", "next tab");
-            default -> List.of("Up/Down", "inner tabs", "F6", "open its window", "F8", "end session", "Ctrl+Down", "next tab");
+            default -> List.of("Up/Down", "inner tabs", "F6", ownTerminalShowing() ? "match host size" : "open its window", "F8", "end session", "Ctrl+Down", "next tab");
         };
         for (var i = 0; i + 1 < pairs.size(); i += 2) {
             var k = new Label(pairs.get(i));
@@ -727,8 +734,10 @@ public final class MainWindow {
         var box = content();
         box.getChildren().add(h1("People and machines"));
         if (snap.queryNode() == null) {
+            var failed = startFailure;
             box.getChildren().add(placeholder("No cfucli node is running on this machine yet.",
-                    "Your contacts, sign-in and approvals are kept by a node. Start one, or share this machine (F9).",
+                    "Your contacts, sign-in and approvals are kept by a node. Start one, or share this machine (F9)."
+                    + (failed == null ? "" : "\n\nThe node this window started did not come up: " + failed),
                     button("Start a node", false, this::startNode)));
             return box;
         }
@@ -763,7 +772,8 @@ public final class MainWindow {
         if (people.isEmpty() && snap.contactsError() == null)
             box.getChildren().add(note("No contacts yet. Add one with its key (F3)."));
         cards.getChildren().addAll(people);
-        box.getChildren().add(sub(people.size() + " people and machines · double-click or Enter to connect"));
+        box.getChildren().add(sub((people.size() == 1 ? "1 person or machine" : people.size() + " people and machines")
+                + " · double-click or Enter to connect, Delete to remove"));
         box.getChildren().add(scroll(cards));
         box.getChildren().add(row(10,
                 button("F3 Add person", false, () -> addContact()),
@@ -1063,10 +1073,6 @@ public final class MainWindow {
                 + "this number only sets how many of the newest show as tabs.");
         explain.setMaxWidth(560);
         form.addRow(1, new Label(""), explain);
-        var show = new CheckBox("show the session window when a connection starts, on both sides");
-        show.setSelected(true);
-        show.setDisable(true);
-        form.addRow(2, dim("Show this window"), show);
         box.getChildren().add(form);
         return box;
     }
@@ -1222,7 +1228,7 @@ public final class MainWindow {
     static Label silentLine(NodeCard c) {
         if (c == null || !"viewer".equals(c.role()) || !Boolean.FALSE.equals(c.pathAnswering())) return null;
         var n = c.quietSeconds() == null ? 0 : c.quietSeconds();
-        var l = warn(n > 0 ? "not answering for " + n + " s - the hostâ€™s path has gone quiet; this session may end by itself" : "not answering - the hostâ€™s path has gone quiet");
+        var l = warn(n > 0 ? "not answering for " + n + " s - the host's path has gone quiet; this session may end by itself" : "not answering - the host's path has gone quiet");
         l.getStyleClass().add("warnline");
         return l;
     }
@@ -1514,6 +1520,7 @@ public final class MainWindow {
     void startNode() {
         act("Starting a node", () -> {
             new NodeClient(AppArgs.DEFAULT_NODE).asWindow().ensureRunning(null, Relaunch.jar());
+            startFailure = null;
             return "node started";
         });
     }
@@ -1633,7 +1640,7 @@ public final class MainWindow {
         var name = new TextField();
         name.setPromptText("name, for example Ben");
         var key = new TextArea();
-        key.setPromptText("their machine key: they find it in Settings, Account, \"Machine id\"");
+        key.setPromptText("their machine key: they find it in Settings, Account, \"Machine key\" (Copy key)");
         key.setPrefRowCount(3);
         key.setWrapText(true);
         var pass = Secrets.field("");
@@ -1659,9 +1666,16 @@ public final class MainWindow {
                 note.setText("Could not read that card: " + e.getMessage());
             }
         });
-        var go = button("Add contact", true, () -> {});
+        var go = button("Enter  Add contact", true, () -> {});
+        var missing = new Label("");
+        missing.getStyleClass().add("warn");
         go.setOnAction(e -> {
-            if (name.getText().isBlank() || key.getText().isBlank() || pass.getText().isEmpty()) return;
+            var lacking = name.getText().isBlank() ? "a name" : key.getText().isBlank() ? "their machine key (or load their card)"
+                    : pass.getText().isEmpty() ? "your passphrase" : null;
+            if (lacking != null) {
+                missing.setText("Still needed: " + lacking + ".");
+                return;
+            }
             dlg.close();
             var n = name.getText().strip();
             var k = key.getText().strip();
@@ -1676,10 +1690,13 @@ public final class MainWindow {
                 return "added " + n + (hours == null ? "" : ", may connect without asking for " + hours) + " - compare its fingerprint with them";
             });
         });
+        // Enter adds from the name and the passphrase box; in the key box it is a new line
+        name.setOnAction(e -> go.fire());
+        Secrets.onEnter(pass, go::fire);
         var box = new VBox(10, h3("Add a person"), note, load,
-                name, key, lease, pass, row(10, go, button("Esc  Cancel", false, dlg::close)));
+                name, key, lease, pass, missing, row(10, go, button("Esc  Cancel", false, dlg::close)));
         box.getStyleClass().add("dlgwin");
-        var scene = new Scene(box, 540, 440);
+        var scene = new Scene(box, 540, 470);
         scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -1833,7 +1850,7 @@ public final class MainWindow {
             var said = out;
             Platform.runLater(() -> {
                 message.setText(said.lines().reduce((x, y) -> y).orElse("done"));
-                Dialogs.error(stage, "Updates", said);
+                Dialogs.info(stage, "cfucli update", said);
             });
         });
     }
