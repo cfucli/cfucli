@@ -91,6 +91,23 @@ class VaultMissingTest {
         }
     }
 
+    /** Re-audit 1 (AuditR1Test proof 1): a node locked since it started, every trace of the vault then moved out of the
+     *  home. Whether a vault existed is decided when the node starts, so it stays closed. */
+    @Test
+    void aNodeLockedSinceItStartedStaysClosedWhenEveryTraceIsMovedOut() throws IOException {
+        Vault.create(PASS.toCharArray());
+        try (var n = node("c1g")) {
+            assertNotEquals("allowed", admit(n, "keys", Map.of()));
+            var aside = Files.createTempDirectory("aside");
+            Files.move(Vault.path(), aside.resolve("vault.cfv"));
+            Files.move(Home.file("vault.made"), aside.resolve("vault.made"));
+            assertFalse(Vault.everMade(), "no trace left in the home");
+            for (var verb : List.of("keys", "exec", "grep", "host", "record", "join"))
+                assertEquals(Verdict.NO_VAULT, admit(n, verb, Map.of()), verb);
+            assertEquals(VaultState.GONE, n.vault.state());
+        }
+    }
+
     @Test
     void theMarkOfAVaultOnceMadeIsATraceToo() throws IOException {
         Vault.create(PASS.toCharArray());

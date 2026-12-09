@@ -12,8 +12,10 @@ final class NodeVault {
     static final String GONE = "There is no vault any more: it was reset. Choose a new passphrase.";
 
     volatile Vault open;
-    /** Set once this node held a vault open; never cleared, so a vault that disappears later never reads as "none yet". */
-    volatile boolean held;
+    /** Whether a vault existed in this home: decided once when the node starts (re-audit 1, C1), and set for good when
+     *  this node opens or makes one. Never cleared, so moving the vault and its traces out of the home later never reads
+     *  as "none yet": only a node started in a home where none was ever made lets everyone in. */
+    volatile boolean held = Vault.everMade();
 
     void opened(Vault v) {
         open = v;
@@ -23,8 +25,15 @@ final class NodeVault {
 
     /** For the gate (audit C1): decided from what this node holds, never from the file alone. */
     VaultState state() {
-        if (open != null || Vault.exists()) return VaultState.PRESENT;
-        return held || Vault.everMade() ? VaultState.GONE : VaultState.NONE_YET;
+        if (open != null || Vault.exists()) {
+            held = true;
+            return VaultState.PRESENT;
+        }
+        if (held || Vault.everMade()) {
+            held = true;
+            return VaultState.GONE;
+        }
+        return VaultState.NONE_YET;
     }
 
     /** {@code create}: no vault exists yet and the cli asked the passphrase twice. */
