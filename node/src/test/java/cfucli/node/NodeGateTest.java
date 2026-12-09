@@ -206,6 +206,30 @@ class NodeGateTest {
         assertEquals("allowed", code(call(raw, "sessions")), "at the agent it is");
     }
 
+    /** Whatever an approver answers, a grant lasts no longer than its tier allows (H4): a window asking a day gets 30 minutes. */
+    @Test
+    void anApprovalIsCutToItsTiersCeiling() {
+        gate.approver(new Approver() {
+            public Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r) {
+                return Optional.of(new Approval.Decision<>(r.chain().get(1), 1440, 1440, CfuScope.full("widened", null)));
+            }
+
+            public Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r) {
+                return Optional.empty();
+            }
+        });
+        var raw = ProcessTree.rawChain(me.pid());
+        Assumptions.assumeFalse(PassphraseLease.agentAbove(raw) && !PassphraseLease.notAboveAgent(ProcessTree.snapshot().decorate(raw),
+                raw.get(1).pid()), "hop 1 above an agent");
+        assertEquals("allowed", code(call("sessions", Map.of(), Map.of())));
+        var g = gate.engine.activeGrants().getFirst();
+        assertTrue(g.expiresAt().isBefore(Instant.now().plus(Duration.ofMinutes(241))), "READ: at most 4 hours");
+        assertEquals(VerbClass.READ, g.scope().tier(), "the node's own scope, not the one the window sent back");
+        gate.revokeAll();
+        assertEquals("allowed", code(call("exec", Map.of(), Map.of())));
+        assertTrue(gate.engine.activeGrants().getFirst().expiresAt().isBefore(Instant.now().plus(Duration.ofMinutes(31))), "FULL: 30 minutes");
+    }
+
     /** Audit L2: run/keyed-apps.json is not read any more; a corrupt one stopped the node from starting. */
     @Test
     void aCorruptKeyedAppsFileDoesNotStopTheNode() throws IOException {

@@ -178,7 +178,8 @@ public final class NodeGate {
         var d = ask(a -> a.attest(new Approval.Request<>(Approval.Kind.ATTESTED, peer, chain, tree, scope, scope.detail(), null, null)))
                 .filter(x -> x.anchor() != null && x.anchor().startInstant().isPresent() && PassphraseLease.notAboveAgent(chain, x.anchor().pid()));
         if (d.isEmpty()) return new Refuse(NOT_APPROVED, "not approved in the cfucli window: the request was declined or its window closed");
-        engine.grant(peer.imagePath(), d.get().anchor(), d.get().durationMinutes(), rules.stored(d.get().scope()));
+        var minutes = Math.clamp(d.get().durationMinutes(), 1, CfuRules.longest(scope.tier()));
+        engine.grant(peer.imagePath(), d.get().anchor(), minutes, rules.stored(scope));
         publish();
         return ALLOW;
     }
