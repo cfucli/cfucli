@@ -14,12 +14,19 @@ final class NodeKnocks implements AutoCloseable {
     static final Duration BLOCK = Duration.ofSeconds(20), RETRY = Duration.ofSeconds(15), AGAIN = Duration.ofSeconds(2), WAIT = Duration.ofMinutes(2);
 
     final NodeService service;
-    final Set<String> answered = ConcurrentHashMap.newKeySet();
+    volatile AnsweredKnocks answered;
     volatile Thread door;
     volatile boolean closed;
 
     NodeKnocks(NodeService service) {
         this.service = service;
+    }
+
+    /** Shared by every node of this home through run/, read when first needed. */
+    AnsweredKnocks answered() {
+        var a = answered;
+        if (a == null) answered = a = AnsweredKnocks.inRun();
+        return a;
     }
 
     /** Called once the vault is open; a second call does nothing. */
@@ -94,9 +101,10 @@ final class NodeKnocks implements AutoCloseable {
         while (!closed) {
             try {
                 var v = service.vault.require();
-                // With no contacts the door still answers on the cfucli relay, so a visitor whose key was removed hears
-                // "has not pinned your key" instead of silence (video agent's D5); on Upstash every read is counted
-                if (v.data().contacts().isEmpty() && service.relayIsUpstash() || !holdsDoor()) {
+                // With no contacts the door stays silent (audit L5): no beat, no answer, so a card someone kept from
+                // before does not tell them this machine is online. A visitor hears "not listening ... has not added
+                // anyone yet". A connect request reads the mailbox itself (FirstContact), not through this door.
+                if (v.data().contacts().isEmpty() || !holdsDoor()) {
                     Thread.sleep(RETRY);
                     continue;
                 }
@@ -109,7 +117,7 @@ final class NodeKnocks implements AutoCloseable {
                 for (var rec : t.read(Knock.knocks(box), from, 20, BLOCK)) {
                     from = rec.id();
                     var k = Knock.open(key, rec.payload());
-                    if (k != null && answered.add(k.id())) Thread.ofVirtual().name("knock " + k.id()).start(() -> answer(t, box, v, k));
+                    if (k != null && answered().first(k.id())) Thread.ofVirtual().name("knock " + k.id()).start(() -> answer(t, box, v, k));
                 }
                 failures = 0;
             } catch (InterruptedException e) {
@@ -198,8 +206,9 @@ final class NodeKnocks implements AutoCloseable {
      *  fine), and, unless switched off in the settings, the person's name and Google picture. */
     Map<String, String> profile() {
         var p = new LinkedHashMap<String, String>();
+        // only a name the person chose: the computer's own name is not published to whoever holds the card (audit L5)
         var label = service.settings.machineLabel();
-        p.put("label", label == null || label.isBlank() ? computerName() : label.strip());
+        if (label != null && !label.isBlank()) p.put("label", label.strip());
         if (!Boolean.FALSE.equals(service.settings.shareProfile())) {
             var name = service.settings.identityName();
             if (name != null && !name.isBlank()) p.put("name", name.strip());
@@ -207,11 +216,6 @@ final class NodeKnocks implements AutoCloseable {
             if (acct != null && acct.picture() != null) p.put("picture", acct.picture());
         }
         return p;
-    }
-
-    static String computerName() {
-        var n = System.getenv(System.getProperty("os.name").toLowerCase().contains("win") ? "COMPUTERNAME" : "HOSTNAME");
-        return n == null || n.isBlank() ? "computer" : n.toLowerCase();
     }
 
     final Map<String, Object[]> seen = new ConcurrentHashMap<>();
@@ -301,7 +305,7 @@ final class NodeKnocks implements AutoCloseable {
         var name = c.name();
         try {
             if (t.name().equals("cloudflare") && Knock.peek(t, c.publicKey()).isEmpty()) {
-                return name + " is not listening: their cfucli is closed, locked or not signed in, has not added anyone yet, "
+                return name + " is not listening: their cfucli is closed, locked or not signed in, has no contacts (or removed you), "
                         + "or they have a new key (ask for their card again). Their key here: " + c.fingerprint();
             }
             // a fresh door beat says the door listened lately, not that anybody saw a prompt (video agent's D5)
