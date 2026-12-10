@@ -87,7 +87,8 @@ final class ApproverLink {
     static Optional<JsonNode> answer(JsonNode ask, Approver fx) {
         var id = ApprovalWire.id(ask);
         if (ApprovalWire.kind(ask).equals("knock"))
-            return Optional.of(ApprovalWire.granted(id, fx.knock(ask.path("contact").asText(), ask.path("detail").asText(), ask.path("unverified").asBoolean(false))));
+            return Optional.of(ApprovalWire.granted(id, fx.knock(ask.path("contact").asText(), ask.path("detail").asText(), ask.path("unverified").asBoolean(false),
+                    java.time.Duration.ofSeconds(ask.path("seconds").asLong(FxConsentGate.LIMIT.toSeconds())))));
         if (ApprovalWire.kind(ask).equals("allow"))
             return Optional.of(ApprovalWire.allowed(id, fx.allow(ask.path("session").asText(), ask.path("detail").asText())));
         if (ApprovalWire.kind(ask).equals("record"))

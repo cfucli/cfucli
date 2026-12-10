@@ -136,14 +136,41 @@ final class NodeKnocks implements AutoCloseable {
         }
     }
 
+    final KnockQueue queue = new KnockQueue();
+
+    /** A knock read from the mailbox. Dead ones (their visitor stopped waiting) are never shown or answered, and one
+     *  question at a time is asked per visitor; its answer goes to their newest live knock (D13). */
     void answer(RelayTransport t, String box, Vault v, Knock.Opened k) {
         // a knock that follows a connect request: the approve call waiting for it answers, in whichever node it runs
         if (k.payload().has(FirstContact.REQUEST)) return;
-        var reply = LocalWire.obj();
+        if (!KnockQueue.alive(k, Instant.now())) {
+            System.err.println("[node] knock " + k.id() + " read after its visitor stopped waiting: not shown");
+            return;
+        }
+        if (Contacts.byKey(v.data(), k.from()).isEmpty()) {
+            reply(t, box, k, LocalWire.obj().put("accepted", false).put("reason", "this machine has not pinned your key"));
+            return;
+        }
+        if (!queue.offer(k, Instant.now())) return;
+        try {
+            while (true) {
+                var latest = queue.newest(k.from(), Instant.now());
+                if (latest != null) serve(t, box, v, latest);
+                if (queue.finish(k.from(), Instant.now())) return;
+            }
+        } catch (RuntimeException e) {
+            queue.finish(k.from(), Instant.now().plus(Knock.TTL));
+            throw e;
+        }
+    }
+
+    /** Asks about one knock (the visitor's newest), then answers the visitor's newest live knock with what was decided. */
+    void serve(RelayTransport t, String box, Vault v, Knock.Opened k) {
         try {
             var contact = Contacts.byKey(v.data(), k.from()).orElse(null);
             if (contact == null) {
-                Knock.reply(t, box, k, reply.put("accepted", false).put("reason", "this machine has not pinned your key"));
+                reply(t, box, k, LocalWire.obj().put("accepted", false).put("reason", "this machine has not pinned your key"));
+                queue.answered(k);
                 return;
             }
             var node = k.payload().path("node").asText("?");
@@ -156,34 +183,60 @@ final class NodeKnocks implements AutoCloseable {
             var own = service.consent != ConsentGate.PASSWORD_IS_CONSENT;
             var window = covered || own ? service.gate.linked() : linkedSoon();
             var interactive = own || window != null;
-            var grant = covered ? Grant.ONCE : own ? service.consent.decide(contact.name(), why, !verified)
-                    : window != null ? window.knock(contact.name(), why, !verified) : Grant.DENY;
+            // the question closes when the visitor stops waiting, so nobody answers a knock that is over
+            var limit = Duration.between(Instant.now(), KnockQueue.deadline(k.payload()));
+            if (limit.compareTo(PROMPT) > 0) limit = PROMPT;
+            var askedAt = System.nanoTime();
+            var grant = covered ? Grant.ONCE : own ? service.consent.decide(contact.name(), why, !verified, limit)
+                    : window != null ? window.knock(contact.name(), why, !verified, limit) : Grant.DENY;
+            var timedOut = !covered && Duration.ofNanos(System.nanoTime() - askedAt).compareTo(limit.minusSeconds(1)) >= 0;
             if (!verified && grant.allowed() && grant != Grant.ONCE) {
                 if (grant.passphrase() != null) Arrays.fill(grant.passphrase(), '\0');
                 grant = Grant.ONCE;
             }
+            // The answer is for the visitor's newest live knock: the one asked about, or one they sent while it was asked.
+            var to = queue.newest(k.from(), Instant.now());
+            if (to == null) {
+                System.err.println("[node] " + why + ": " + (grant.allowed() ? "approved" : "not approved") + ", but they had stopped waiting"
+                        + (grant.allowed() ? keep(v, contact, grant) : "") + "; no session started");
+                queue.answered(k);
+                return;
+            }
+            // timed out on an older knock while a newer one waits: ask again about the newer one
+            if (!grant.allowed() && timedOut && to != k) return;
             if (!grant.allowed()) {
                 System.err.println("[node] " + why + ": refused (" + (interactive ? "declined" : "no cfucli window is linked to ask") + ")");
-                Knock.reply(t, box, k, reply.put("accepted", false).put("reason", interactive
+                reply(t, box, to, LocalWire.obj().put("accepted", false).put("reason", interactive
                         ? "declined" : "not approved there; they can grant you a lease: cfucli approvals grant"));
+                queue.answered(to);
                 return;
             }
             System.err.println("[node] " + why + ": let in (" + (covered ? "approval on file" : "approved now") + keep(v, contact, grant) + ")");
             JsonNode started;
             synchronized (answering) {
-                if (service.endHostFor(k.from())) System.err.println("[node] ended the earlier session opened for " + contact.name() + ": they came back");
+                if (service.endHostFor(to.from())) System.err.println("[node] ended the earlier session opened for " + contact.name() + ": they came back");
                 else if (service.endIdleHost()) System.err.println("[node] ended the idle session this node was hosting, for " + contact.name());
-                started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp(), KnockAnswer.keyedVisitor(k.payload()));
-                service.hostContact = k.from();
+                started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp(), KnockAnswer.keyedVisitor(to.payload()));
+                service.hostContact = to.from();
             }
-            Knock.reply(t, box, k, KnockAnswer.accepted(started));
+            reply(t, box, to, KnockAnswer.accepted(started));
+            queue.answered(to);
         } catch (RuntimeException e) {
             // what went wrong here is this machine's business: the visitor hears a fixed reason (audit L9)
             System.err.println("[node] knock " + k.id() + " could not be answered: " + e.getMessage());
-            try {
-                Knock.reply(t, box, k, LocalWire.obj().put("accepted", false).put("reason", UNANSWERABLE));
-            } catch (RuntimeException ignored) {
-            }
+            reply(t, box, k, LocalWire.obj().put("accepted", false).put("reason", UNANSWERABLE));
+            queue.answered(k);
+        }
+    }
+
+    /** The longest a knock question stays open (FxConsentGate's own limit). */
+    static final Duration PROMPT = Duration.ofMinutes(2);
+
+    static void reply(RelayTransport t, String box, Knock.Opened k, JsonNode answer) {
+        try {
+            Knock.reply(t, box, k, answer);
+        } catch (RuntimeException e) {
+            System.err.println("[node] could not answer knock " + k.id() + ": " + e.getMessage());
         }
     }
 
@@ -302,8 +355,9 @@ final class NodeKnocks implements AutoCloseable {
         JsonNode answer;
         String why = null;
         try {
-            var sent = Knock.send(choice.transport(), v.machineKey(), contact.publicKey(), KnockAnswer.knock(service.node));
-            answer = Knock.awaitReply(choice.transport(), contact.publicKey(), sent, Duration.ofMillis(Wire.l(a, "waitMs", WAIT.toMillis())));
+            var wait = Duration.ofMillis(Wire.l(a, "waitMs", WAIT.toMillis()));
+            var sent = Knock.send(choice.transport(), v.machineKey(), contact.publicKey(), KnockAnswer.knock(service.node, wait));
+            answer = Knock.awaitReply(choice.transport(), contact.publicKey(), sent, wait);
             if (answer == null) why = silence(choice.transport(), contact);
         } finally {
             choice.transport().close();

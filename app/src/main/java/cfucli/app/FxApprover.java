@@ -46,6 +46,10 @@ public final class FxApprover implements Approver {
         return new FxConsentGate(() -> null).decide(contact, detail, unverified);
     }
 
+    @Override public Grant knock(String contact, String detail, boolean unverified, java.time.Duration limit) {
+        return new FxConsentGate(() -> null).decide(contact, detail, unverified, limit);
+    }
+
     /** "Someone is joining": keys and clicks by hand, the passphrase too where keys prove nothing; silence refuses. */
     @Override public boolean allow(String sessionId, String detail) {
         return new FxConsentGate(() -> null).allow(sessionId, detail);

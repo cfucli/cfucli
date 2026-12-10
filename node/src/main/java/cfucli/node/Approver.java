@@ -21,6 +21,11 @@ public interface Approver {
         return knock(contact, detail);
     }
 
+    /** {@code limit}: the visitor stops waiting then, so the question closes then too (D13). */
+    default Grant knock(String contact, String detail, boolean unverified, Duration limit) {
+        return knock(contact, detail, unverified);
+    }
+
     /** A viewer holding the one-time password is joining a session this node hosts for the cli (D14): yes only when the
      *  person said so; no, or nobody answering, refuses. */
     default boolean allow(String sessionId, String detail) {

@@ -22,6 +22,11 @@ final class KnockAnswer {
         return LocalWire.obj().put("node", node).put("v", VERSION);
     }
 
+    /** With the moment this visitor stops waiting, so the door never shows the knock after that (D13). */
+    static ObjectNode knock(String node, Duration wait) {
+        return knock(node).put("until", Instant.now().plus(wait).toEpochMilli());
+    }
+
     static boolean keyedVisitor(JsonNode payload) {
         return payload.path("v").asInt(1) >= VERSION;
     }
