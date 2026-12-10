@@ -351,7 +351,27 @@ public final class NodeService implements AutoCloseable {
     }
 
     JsonNode startHost(JsonNode a) {
-        return startHost(a, consent, null);
+        return startHost(a, hostConsent(), null);
+    }
+
+    /** Who says yes to a viewer joining a session the host verb started (D14). A node in a window's own process asks
+     *  in that window. A node in its own process (the one a window starts, which the cli talks to) asks in the cfucli
+     *  window linked to it, when one is: refused if nobody answers or the window goes. With no window at all, holding
+     *  the one-time password is the consent, as it always was for a node nobody watches. Decided when the viewer
+     *  arrives, so a window linked after the session started is asked too. */
+    ConsentGate hostConsent() {
+        return new ConsentGate() {
+            public boolean allow(String sessionId, String detail) {
+                var own = consent;
+                if (own != ConsentGate.PASSWORD_IS_CONSENT) return own.allow(sessionId, detail);
+                var window = gate.linked();
+                return window == null || window.allow(sessionId, detail);
+            }
+
+            public RecordConsent record(String who, String detail) {
+                return consent.record(who, detail);
+            }
+        };
     }
 
     /** {@code gate} and {@code contactHideIp} come only from inside the node (a contact's approved

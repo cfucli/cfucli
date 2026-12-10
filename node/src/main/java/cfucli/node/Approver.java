@@ -21,6 +21,12 @@ public interface Approver {
         return knock(contact, detail);
     }
 
+    /** A viewer holding the one-time password is joining a session this node hosts for the cli (D14): yes only when the
+     *  person said so; no, or nobody answering, refuses. */
+    default boolean allow(String sessionId, String detail) {
+        return false;
+    }
+
     /** The far side of a session asks to record this screen (audit M5). */
     default RecordConsent record(String who, String detail) {
         return RecordConsent.NOBODY;

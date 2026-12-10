@@ -88,6 +88,8 @@ final class ApproverLink {
         var id = ApprovalWire.id(ask);
         if (ApprovalWire.kind(ask).equals("knock"))
             return Optional.of(ApprovalWire.granted(id, fx.knock(ask.path("contact").asText(), ask.path("detail").asText(), ask.path("unverified").asBoolean(false))));
+        if (ApprovalWire.kind(ask).equals("allow"))
+            return Optional.of(ApprovalWire.allowed(id, fx.allow(ask.path("session").asText(), ask.path("detail").asText())));
         if (ApprovalWire.kind(ask).equals("record"))
             return Optional.of(ApprovalWire.recorded(id, fx.record(ask.path("who").asText(), ask.path("detail").asText())));
         var tree = ProcessTree.snapshot();

@@ -44,6 +44,14 @@ public final class ApprovalWire {
         return Wire.obj().put("ask", "knock").put("id", id).put("contact", contact).put("detail", detail);
     }
 
+    public static ObjectNode allow(long id, String sessionId, String detail) {
+        return Wire.obj().put("ask", "allow").put("id", id).put("session", sessionId).put("detail", detail);
+    }
+
+    public static ObjectNode allowed(long id, boolean yes) {
+        return Wire.obj().put("id", id).put("ok", yes);
+    }
+
     public static ObjectNode record(long id, String who, String detail) {
         return Wire.obj().put("ask", "record").put("id", id).put("who", who).put("detail", detail);
     }

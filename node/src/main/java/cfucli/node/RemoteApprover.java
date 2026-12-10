@@ -73,6 +73,12 @@ final class RemoteApprover implements Approver {
         return ask(id, ApprovalWire.knock(id, contact, detail).put("unverified", unverified)).map(ApprovalWire::grant).orElse(Grant.DENY);
     }
 
+    /** A window that is gone, or older than this question, or a person who did not answer: no. */
+    @Override public boolean allow(String sessionId, String detail) {
+        var id = ids.incrementAndGet();
+        return ask(id, ApprovalWire.allow(id, sessionId, detail)).isPresent();
+    }
+
     /** A window that is gone, or older than this question, could not ask anybody. */
     @Override public RecordConsent record(String who, String detail) {
         var id = ids.incrementAndGet();

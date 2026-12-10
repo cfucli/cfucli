@@ -163,6 +163,22 @@ class RemoteApproverTest {
         Assumptions.assumeTrue(d.isPresent(), "the parent may not be selectable on this machine");
     }
 
+    /** D14: "someone is joining" goes to the window; its no, or the window going away, keeps the viewer out. */
+    @Test
+    void aViewerIsLetInOnlyOnTheWindowsYes() throws Exception {
+        var no = async(() -> approver.allow("123456789", "a viewer holding the one-time password is joining"));
+        var ask = window(a -> ApprovalWire.allowed(ApprovalWire.id(a), false));
+        assertEquals("allow", ApprovalWire.kind(ask));
+        assertFalse(no.get(10, TimeUnit.SECONDS));
+        var yes = async(() -> approver.allow("123456789", "a viewer"));
+        window(a -> ApprovalWire.allowed(ApprovalWire.id(a), true));
+        assertTrue(yes.get(10, TimeUnit.SECONDS));
+        var gone = async(() -> approver.allow("123456789", "a viewer"));
+        toWindow.poll(10, TimeUnit.SECONDS);
+        window.close();
+        assertFalse(gone.get(10, TimeUnit.SECONDS), "the window went away: nobody said yes");
+    }
+
     @Test
     void trustIsCutToItsMaximum() throws Exception {
         var target = chain.get(1);
