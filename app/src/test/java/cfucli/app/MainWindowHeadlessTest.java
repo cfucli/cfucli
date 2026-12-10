@@ -202,7 +202,7 @@ class MainWindowHeadlessTest {
             return texts(w.gate);
         });
         assertTrue(t.contains("Sign in to use cfucli"), t);
-        assertFalse(t.contains("Go on with Upstash only"), "no way past it without a relay");
+        assertFalse(t.contains("Go on with your Upstash relay only"), "no way past it without a relay");
     }
 
     @Test
@@ -216,7 +216,7 @@ class MainWindowHeadlessTest {
             w.gateAct(w.gateNow(), javafx.scene.input.KeyCode.ESCAPE);
             return new Object[] {before, w.gate.isVisible()};
         });
-        assertTrue(((String) r[0]).contains("Go on with Upstash only"), (String) r[0]);
+        assertTrue(((String) r[0]).contains("Go on with your Upstash relay only"), (String) r[0]);
         assertEquals(false, r[1], "Esc goes on");
     }
 

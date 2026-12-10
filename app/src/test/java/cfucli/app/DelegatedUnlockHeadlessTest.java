@@ -16,6 +16,7 @@ class DelegatedUnlockHeadlessTest {
 
     static String home;
     static NodeServer da, db;
+    static NodeService dbService;
 
     @BeforeAll
     static void begin() throws Exception {
@@ -24,7 +25,8 @@ class DelegatedUnlockHeadlessTest {
         System.setProperty("user.home", Files.createTempDirectory("delegated-e2e").toString());
         Vault.create(PASS.toCharArray());
         da = NodeServer.start("da", new NodeService("da", new Settings().lanDirect(false)));
-        db = NodeServer.start("db", new NodeService("db", new Settings().lanDirect(false)));
+        dbService = new NodeService("db", new Settings().lanDirect(false));
+        db = NodeServer.start("db", dbService);
         new NodeClient("da").asWindow().call("unlock", Map.of("passphrase", PASS), Duration.ofMinutes(1));
     }
 
@@ -36,9 +38,12 @@ class DelegatedUnlockHeadlessTest {
     }
 
     /** This test process is da's trusted window and asks for db as Home's connect does for the node in its own process
-     *  (0.8.6): handed over with no window at all. Another process asking is the node test's job (DelegatedUnlockTest). */
+     *  (0.8.6): handed over with no window at all. Since re-audit 1 (N1) a node asks only the node it was told to, as
+     *  MainWindow.connectHere tells its own: the node this window is let in to. A window started as a process of its own
+     *  (the named child) and anyone else asking are the node test's job (DelegatedUnlockTest). */
     @Test
     void theTrustedWindowsOwnNodeIsUnlockedWithoutAPopup() throws Exception {
+        dbService.handoverFrom(NodeInfo.read("da").orElseThrow());
         var link = new ApproverLink(() -> "da");
         link.start();
         for (var i = 0; i < 50 && !link.connected(); i++) Thread.sleep(100);

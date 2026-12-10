@@ -79,6 +79,18 @@ class ApprovalWindowHeadlessTest {
         return done.get(30, TimeUnit.SECONDS);
     }
 
+    /** leasegate 0.5: F2 approves without the passphrase only while a person is present (the passphrase typed by hand
+     *  lately). The tests start presence the way a typed passphrase does; their keys are a person's (KeysByHand). Ended
+     *  again after each test, so a test that wants the passphrase step gets it. */
+    static void present() {
+        CfuPresence.GATE.presence().start();
+    }
+
+    @AfterEach
+    void away() {
+        CfuPresence.GATE.presence().end("test over");
+    }
+
     static Optional<SecretField> secret(Node n) {
         if (n instanceof SecretField f) return Optional.of(f);
         if (n instanceof Parent p) for (var c : p.getChildrenUnmodifiable()) {
@@ -98,6 +110,7 @@ class ApprovalWindowHeadlessTest {
         Assumptions.assumeTrue(AnchorSuggestion.suggest(chain, tree) >= 0, "a selectable anchor above this process");
         var answer = ask(attest());
         var w = window("CFUCLI: request from cfucli exec");
+        present();
         press(w, KeyCode.F2);
         Thread.sleep(500);
         assertFalse(answer.isDone(), "F2 in the first moments must not approve");

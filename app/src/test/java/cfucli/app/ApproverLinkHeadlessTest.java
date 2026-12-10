@@ -32,6 +32,11 @@ class ApproverLinkHeadlessTest {
         new NodeClient(NODE).asWindow().call("unlock", Map.of("passphrase", PASS), Duration.ofMinutes(1));
     }
 
+    @AfterEach
+    void away() {
+        CfuPresence.GATE.presence().end("test over");
+    }
+
     @AfterAll
     static void end() {
         server.close();
@@ -65,6 +70,7 @@ class ApproverLinkHeadlessTest {
         assertTrue(link.connected(), "the trusted window holds the approver link");
         var p = caller("call", "lease");
         var w = window("CFUCLI:");
+        present();
         Thread.sleep(2600);
         secret(w.getScene().getRoot()).ifPresent(f -> {
             try {
