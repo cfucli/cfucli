@@ -235,6 +235,18 @@
                                  hsperfdata file advertising it (audit H3); the same list as Platform.JVM_HARDENING -->
                             <vmArg>-XX:+DisableAttachMechanism</vmArg>
                             <vmArg>-XX:+PerfDisableSharedMem</vmArg>
+                            <!-- Memory (PRP 0016, javafanboys resident-apps-memory.md): node, window and cli all run
+                                 from this list, the node and second windows too (SelfJvm starts them through this
+                                 exe). Serial plus the idle trim (IdleTrimmer) for apps that sit idle; a 512 MB cap,
+                                 far above the biggest burst measured, instead of a quarter of the machine's RAM; a
+                                 heap that gives back what it does not use. The same list is SelfJvm.FLAGS. -->
+                            <vmArg>-XX:+UseSerialGC</vmArg>
+                            <vmArg>-Xms16m</vmArg>
+                            <vmArg>-Xmx512m</vmArg>
+                            <vmArg>-XX:MinHeapFreeRatio=10</vmArg>
+                            <vmArg>-XX:MaxHeapFreeRatio=30</vmArg>
+                            <!-- Serial otherwise shrinks by 0, 10, 40 then 100% over four full collections -->
+                            <vmArg>-XX:-ShrinkHeapInSteps</vmArg>
                         </vmArgs>
                         <!-- With -Djr.source=url the plugin also writes the whole release into
                              target/jr/release: cfucli.exe, cfucli-win-<sha8>.jar (the bytes it hashed),

@@ -1,7 +1,6 @@
 package cfucli.app;
 
 import module java.base;
-import javafx.animation.*;
 import javafx.application.Platform;
 import javafx.scene.control.SeparatorMenuItem;
 import littlejlib.fxtray.FxTray;
@@ -26,7 +25,7 @@ public final class TrayRole {
     /** Set once a tray has started in this process; it lives until Exit ends the process, so a
      *  closing launcher must not end it (see Idle). */
     static volatile boolean started;
-    static final javafx.util.Duration LOOK = javafx.util.Duration.seconds(15);
+    static final Duration LOOK = Duration.ofSeconds(15);
 
     MainWindow manager;
     FxTray tray;
@@ -67,10 +66,9 @@ public final class TrayRole {
                         item("Exit cfucli", () -> ExitCfucli.from(manager))))
                 .onClick(manager::show);
         if (!tray.install()) return false;
-        var ticker = new Timeline(new KeyFrame(LOOK, e -> look()));
-        ticker.setCycleCount(Animation.INDEFINITE);
-        ticker.play();
-        look();
+        // A daemon timer, not a Timeline: a running animation keeps JavaFX pulsing 60 times a second, window hidden or not.
+        Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("tray-look").daemon().factory())
+                .scheduleWithFixedDelay(() -> Platform.runLater(this::look), 0, LOOK.toSeconds(), TimeUnit.SECONDS);
         return true;
     }
 

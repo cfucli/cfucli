@@ -4,6 +4,7 @@ import module java.base;
 import cfucli.node.NodeClient;
 import cfucli.node.NodeInfo;
 import cfucli.relay.Home;
+import cfucli.relay.SelfJvm;
 
 /** Starting the other halves of this tool from the cli: the window, or a headless node when there
  *  is no window to be had. Both write their output to a log under the run directory, because a
@@ -17,20 +18,14 @@ public final class Launch {
         return Home.subdir("run").resolve("node-" + node + ".log");
     }
 
+    /** An exe is this cfucli.exe (jr starts the JVM with its own flags, the window verb the window); a jar runs on
+     *  javaw with the same flags (SelfJvm). */
     public static void app(Path jar, String node, List<String> extra) {
-        var cmd = new ArrayList<String>();
-        if (AppJar.isExe(jar)) {
-            cmd.add(jar.toString());   // this cfucli.exe: jr starts the JVM, the window verb the window
-            cmd.addAll(Window.jrArgs());
-            cmd.add("window");
-        } else {
-            cmd.add(java(true).toString());
-            cmd.addAll(cfucli.relay.Platform.JVM_HARDENING);
-            cmd.addAll(dock());
-            cmd.addAll(List.of("-cp", jar.toString(), AppJar.MAIN));
-        }
-        cmd.addAll(List.of("--host", "--node", node));
-        cmd.addAll(extra);
+        var args = new ArrayList<String>(List.of("--host", "--node", node));
+        args.addAll(extra);
+        var cmd = AppJar.isExe(jar)
+                ? SelfJvm.viaExe(jar, Stream.concat(Stream.of("window"), args.stream()).toList())
+                : SelfJvm.viaJava(null, true, dock(), jar, AppJar.MAIN, args);
         spawn(cmd, node);
     }
 
@@ -54,14 +49,6 @@ public final class Launch {
         var icns = cfucli.relay.Home.file("cfucli.icns");
         return Files.isRegularFile(icns) ? List.of("-Xdock:name=cfucli", "-Xdock:icon=" + icns)
                                          : List.of("-Xdock:name=cfucli");
-    }
-
-    /** javaw so a window does not drag a console along behind it; java when it is missing. */
-    static Path java(boolean windowless) {
-        if (System.getProperty("java.home") == null) return Paths.get(cfucli.relay.Platform.javaExecutable(windowless));
-        var bin = Paths.get(System.getProperty("java.home")).resolve("bin");
-        var w = bin.resolve(cfucli.relay.Platform.javaExecutable(true));
-        return windowless && Files.isRegularFile(w) ? w : bin.resolve(cfucli.relay.Platform.javaExecutable(false));
     }
 
     public static NodeClient awaitNode(String node, Duration timeout) {

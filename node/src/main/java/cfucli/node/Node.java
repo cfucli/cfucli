@@ -20,6 +20,8 @@ public final class Node {
         var service = new NodeService(name, settings);
         var server = NodeServer.start(name, service);
         Runtime.getRuntime().addShutdownHook(new Thread(server::close, "node-shutdown"));
+        IdleTrimmer.start();
+        NodeHealth.start();
         System.out.println("[node] " + name + " listening at " + server.endpoint()
                            + "  store " + RecordDb.open(name).location());
         server.awaitShutdown();

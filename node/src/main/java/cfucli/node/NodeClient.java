@@ -3,6 +3,7 @@ package cfucli.node;
 import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import cfucli.relay.SelfJvm;
 
 /** How everything else reaches a node. Starts one if none is running, because an agent should not
  *  have to know that a daemon exists. A call the node will not take without a lease comes back
@@ -89,15 +90,12 @@ public final class NodeClient {
                 : error, code.isEmpty() ? null : code);
     }
 
-    /** Launches a node in the background and waits for its file. */
+    /** Launches a node in the background and waits for its file: {@code cfucli.exe node run} when jr started this
+     *  process, so the node has the launcher's flags and its name; else java with the same flags. user.home goes
+     *  along either way, so a node started from a test copy stays in its home (seen 2026-12-05). */
     public NodeClient ensureRunning(Path javaHome, Path jar) {
         if (running()) return this;
-        var java = (javaHome == null ? Paths.get(System.getProperty("java.home")) : javaHome)
-                .resolve("bin").resolve(cfucli.relay.Platform.javaExecutable(false));
-        // user.home goes along, so a node started from a test copy with its own home stays in it
-        // instead of opening the real one (seen 2026-12-05).
-        var cmd = new ArrayList<String>(List.of(java.toString(), "-Duser.home=" + System.getProperty("user.home"),
-                "-XX:+DisableAttachMechanism", "-XX:+PerfDisableSharedMem", "--enable-native-access=ALL-UNNAMED", "-cp", jar.toString(), "cfucli.node.Node", "--node", node));
+        var cmd = nodeCommand(javaHome, jar, node);
         try {
             var log = cfucli.relay.Home.subdir("run").resolve("node-" + node + ".log").toFile();
             new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log).start();
@@ -116,5 +114,9 @@ public final class NodeClient {
         }
         throw new IllegalStateException("started a node but it never opened its endpoint - see "
                 + cfucli.relay.Home.subdir("run").resolve("node-" + node + ".log"));
+    }
+
+    static List<String> nodeCommand(Path javaHome, Path jar, String node) {
+        return SelfJvm.command(javaHome, jar, Node.class.getName(), List.of("node", "run", "--node", node), List.of("--node", node));
     }
 }

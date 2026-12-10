@@ -9,7 +9,7 @@
 # BOTH -Xlog:aot*=off AND -XX:+DisplayVMOutputToStderr are load-bearing, and neither covers the
 # other: they move two DIFFERENT streams of AOT noise off stdout, and stdout is reserved here
 # because "exec" puts the command's own output there.
-vm.args=--enable-native-access=ALL-UNNAMED -Dsun.net.useExclusiveBind=false -Xlog:aot*=off -XX:+DisplayVMOutputToStderr -XX:+DisableAttachMechanism -XX:+PerfDisableSharedMem
+vm.args=--enable-native-access=ALL-UNNAMED -Dsun.net.useExclusiveBind=false -Xlog:aot*=off -XX:+DisplayVMOutputToStderr -XX:+DisableAttachMechanism -XX:+PerfDisableSharedMem -XX:+UseSerialGC -Xms16m -Xmx512m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:-ShrinkHeapInSteps
 
 java.args=-jar cfucli.jar
 

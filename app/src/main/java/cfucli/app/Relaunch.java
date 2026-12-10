@@ -3,6 +3,7 @@ package cfucli.app;
 import module java.base;
 import cfucli.node.DelegatedUnlock;
 import cfucli.node.NodeInfo;
+import cfucli.relay.SelfJvm;
 
 /** Starting another window as its own process, which is what the manager's "share" and "connect"
  *  entries do.
@@ -24,27 +25,19 @@ public final class Relaunch {
         }
     }
 
-    /** {@code from}: the node this window is let in to (null for none). The new window is told to ask that node, and
+    /** {@code cfucli.exe window <args>} with the exe's own flags, or javaw with the same flags (SelfJvm): a window
+     *  started from a tray menu must not drag a console along.
+     *  <p>
+     *  {@code from}: the node this window is let in to (null for none). The new window is told to ask that node, and
      *  only that one, for the open vault, and right after it starts the node is told the new process is this window's
      *  own, so it is handed the vault once instead of asking the passphrase (DelegatedUnlock, re-audit 1 N1). */
     public static Process spawn(NodeInfo from, String... args) {
-        var command = new ArrayList<String>();
-        var exe = selfExe();
-        if (exe != null) {
-            command.add(exe.toString());
-            // While this run is the one creating the AOT cache, a second process would find no cache
-            // either and try to write the same file; jr has no lock for that.
-            if ("creating".equals(System.getenv("JR_AOT_STATE"))) command.add("-Xjr:aot=false");
-            command.add("window");
-        } else {
-            // javaw rather than java: a window started from a tray menu must not drag a console along.
-            var launcher = Paths.get(System.getProperty("java.home"), "bin", "javaw.exe");
-            var java = Files.exists(launcher) ? launcher : Paths.get(System.getProperty("java.home"), "bin", "java");
-            command.addAll(List.of(java.toString(), "-Duser.home=" + System.getProperty("user.home"), "-XX:+DisableAttachMechanism",
-                    "-XX:+PerfDisableSharedMem", "--enable-native-access=ALL-UNNAMED", "-cp", jar().toString(), Main.class.getName()));
-        }
-        command.addAll(List.of(args));
-        if (from != null) command.add(DelegatedUnlock.arg(from));
+        var rest = new ArrayList<String>(List.of(args));
+        if (from != null) rest.add(DelegatedUnlock.arg(from));
+        var exe = SelfJvm.exe();
+        var command = exe.isPresent()
+                ? SelfJvm.viaExe(exe.get(), Stream.concat(Stream.of("window"), rest.stream()).toList())
+                : SelfJvm.viaJava(null, true, List.of(), jar(), Main.class.getName(), rest);
         try {
             var p = new ProcessBuilder(command).inheritIO().start();
             if (from != null) DelegatedUnlock.started(from, p.pid());
