@@ -60,10 +60,17 @@ public final class FxConsentGate implements ConsentGate {
     /** {@code unverified}: the prompt says the keys were never compared, shows them, and offers this visit only. */
     @Override
     public cfucli.node.Grant decide(String contact, String detail, boolean unverified) {
+        return decide(contact, detail, unverified, limit);
+    }
+
+    /** {@code until}: the visitor stops waiting then; the prompt closes then and refuses (D13). */
+    @Override
+    public cfucli.node.Grant decide(String contact, String detail, boolean unverified, Duration until) {
+        var open = until.compareTo(limit) < 0 ? until : limit;
         var prompt = new CompletableFuture<ContactPrompt>();
-        Platform.runLater(() -> prompt.complete(new ContactPrompt(owner.get(), contact, detail, limit, unverified)));
+        Platform.runLater(() -> prompt.complete(new ContactPrompt(owner.get(), contact, detail, open, unverified)));
         try {
-            return prompt.get(30, TimeUnit.SECONDS).answer.get(limit.toSeconds() + 5, TimeUnit.SECONDS);
+            return prompt.get(30, TimeUnit.SECONDS).answer.get(open.toSeconds() + 5, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return cfucli.node.Grant.DENY;

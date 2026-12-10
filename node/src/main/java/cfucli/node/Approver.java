@@ -21,6 +21,11 @@ public interface Approver {
         return knock(contact, detail);
     }
 
+    /** {@code limit}: the visitor stops waiting then, so the question closes then too (D13). */
+    default Grant knock(String contact, String detail, boolean unverified, Duration limit) {
+        return knock(contact, detail, unverified);
+    }
+
     /** The far side of a session asks to record this screen (audit M5). */
     default RecordConsent record(String who, String detail) {
         return RecordConsent.NOBODY;

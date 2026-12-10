@@ -80,7 +80,7 @@ public final class Knock {
         var enc = Base64.getEncoder();
         var from = me.publicKeyText();
         var eph = enc.encodeToString(KeyExchange.encode(e.getPublic()));
-        payload.put("at", Instant.now().toEpochMilli());
+        if (!payload.has("at")) payload.put("at", Instant.now().toEpochMilli());
         var rec = LocalWire.obj().put("id", id).put("from", from).put("eph", eph)
                 .put("box", seal(key(secret, id, "knock"), aad(id, from, eph), bytes(payload)));
         append(t, knocks(mailbox(hostPublicKey)), bytes(rec), 200);

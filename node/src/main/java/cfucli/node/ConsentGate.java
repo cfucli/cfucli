@@ -1,5 +1,7 @@
 package cfucli.node;
 
+import java.time.Duration;
+
 /** Asked once per viewer arrival, on the host. The headless implementation treats starting the
  *  host and reading the one-time password to someone as the consent - which it is, since a fresh
  *  password is generated per session and nobody joins without it. The window supplies a real
@@ -21,6 +23,11 @@ public interface ConsentGate {
      *  this visit only. */
     default Grant decide(String contact, String detail, boolean unverified) {
         return decide(contact, detail);
+    }
+
+    /** {@code limit}: the visitor stops waiting then, so the question closes then too (D13). */
+    default Grant decide(String contact, String detail, boolean unverified, Duration limit) {
+        return decide(contact, detail, unverified);
     }
 
     /** The far side asks to record this screen: asked every time, yes or no, in a window. Without one nobody can be
