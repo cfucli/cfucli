@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>io.github.cfucli</groupId>
     <artifactId>cfucli</artifactId>
-    <version>0.8.8</version>
+    <version>0.8.9</version>
     <packaging>pom</packaging>
 
     <description>cfucli - one real shell that two people on different machines can both watch and type into. Both ends dial outbound to a rendezvous relay, so it crosses NAT without an inbound port, a VPN or admin rights, and it skips the relay entirely when both ends are on the same machine. Plus a CLI surface so an agent can drive the far end with exact exit codes and separated streams.</description>
@@ -34,7 +34,7 @@
         <luvjfx.version>1.0</luvjfx.version>
         <pty4j.version>0.12.25</pty4j.version>
         <!-- the node's local endpoint, process chains, leases and the approval windows (PRP 000W) -->
-        <leasegate.version>0.5</leasegate.version>
+        <leasegate.version>0.5.1</leasegate.version>
         <javafx.version>25.0.4</javafx.version>
         <!-- the tray icon and its JavaFX menu through FFM on Windows, macOS and Linux, no java.awt (PRP 0012) -->
         <fxtray.version>0.1</fxtray.version>
