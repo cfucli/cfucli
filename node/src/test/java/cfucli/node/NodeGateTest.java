@@ -223,7 +223,7 @@ class NodeGateTest {
         assertEquals("not approved: refused in the cfucli window", ((Verdict.Refuse) v).message());
         gate.approver(null);
         var log = Files.readString(cfucli.relay.Home.subdir("run").resolve("approvals.log"));
-        assertTrue(log.contains("refused cfucli exec FULL"), log);
+        assertTrue(log.contains("refused FULL cfucli exec"), log);
         assertTrue(log.contains(ProcessHandle.current().pid() + ""), "the chain by pid: " + log);
     }
 

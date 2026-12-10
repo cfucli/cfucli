@@ -197,7 +197,7 @@ public final class NodeGate {
     Verdict asked(PeerIdentity peer, List<ProcessTree.RawLink> raw, CfuScope scope) {
         var tree = ProcessTree.snapshot();
         var chain = tree.decorate(raw);
-        var asked = scope.detail() + " " + scope.tier() + (scope.passphrase() ? " (passphrase)" : "") + ", chain " + ApprovalLog.chain(chain);
+        var asked = scope.tier() + (scope.passphrase() ? " (passphrase)" : "") + " " + scope.detail() + "; chain " + ApprovalLog.chain(chain);
         var approver = current();
         if (approver == null) return refuse(asked, "no cfucli window is open to approve this");
         var d = approver.attest(new Approval.Request<>(Approval.Kind.ATTESTED, peer, chain, tree, scope, scope.detail(), null, null));
