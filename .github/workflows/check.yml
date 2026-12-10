@@ -1,0 +1,97 @@
+# Pre-release checks that need a real desktop or JavaFX, on GitHub's runners. Uses no secrets: everything it makes
+# (a vault, a passphrase, a session) is thrown away with the runner, and its logs and artifacts are public.
+#   headless  every *HeadlessTest of the window (JavaFX 26 headless; excluded from a normal build), on Windows and macOS.
+#   negative  Windows, the real window from the jar just built, no test agent: a program's keys, a key posted to the
+#             window and a UI Automation Invoke must not answer leasegate's approval window or cfucli's own
+#             "someone is joining" prompt, and silence must refuse (.github/check/negative.ps1).
+name: check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['rel-*', 'prp/001B-ci']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  headless:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/checkout@v5
+        with:
+          repository: cfucli/warren
+          path: warren-src
+      - name: build warren (its snapshot is not on Central)
+        run: mvn -B -ntp -DskipTests -f warren-src/pom.xml install
+      - name: HeadlessTest (the reactor up to the window, JavaFX 26 headless)
+        shell: bash
+        run: mvn -B -ntp -Pui-headless,host-platform -pl app -am test '-Dtest=*HeadlessTest' -Dsurefire.failIfNoSpecifiedTests=false
+      - name: hide addresses in the reports
+        if: always()
+        shell: bash
+        run: |
+          find . -path ./warren-src -prune -o -type f -path '*/target/surefire-reports/*' -exec perl -pi.bak -e 's#[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"<>]+#<url>#g' {} +
+          find . -path ./warren-src -prune -o -type f -path '*/target/surefire-reports/*.bak' -exec rm -f {} +
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: headless-${{ runner.os }}
+          path: |
+            **/target/surefire-reports/
+            app/target/*.png
+          if-no-files-found: warn
+          retention-days: 14
+
+  negative:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/checkout@v5
+        with:
+          repository: cfucli/warren
+          path: warren-src
+      - name: build warren (its snapshot is not on Central)
+        run: mvn -B -ntp -DskipTests -f warren-src/pom.xml install
+      - name: build every module (the jar under test)
+        run: mvn -B -ntp -DskipTests install
+      - name: negative check
+        shell: powershell
+        run: .\.github\check\negative.ps1 -Jar "$env:GITHUB_WORKSPACE\bundle\shade\cfucli.jar" -Out "$env:GITHUB_WORKSPACE\neg-out"
+      - name: hide addresses in the outputs
+        if: always()
+        shell: powershell
+        run: |
+          Get-ChildItem neg-out -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ne '.png' } | ForEach-Object {
+            $c = [IO.File]::ReadAllText($_.FullName)
+            $r = $c -replace '[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"''<>]+', '<url>' -replace '[\w.+-]+@[\w-]+(\.[\w-]+)+', '<email>'
+            if ($r -ne $c) { [IO.File]::WriteAllText($_.FullName, $r) }
+          }
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: negative
+          path: neg-out/
+          if-no-files-found: warn
+          retention-days: 14
