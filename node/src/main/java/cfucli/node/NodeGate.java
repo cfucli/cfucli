@@ -181,6 +181,9 @@ public final class NodeGate {
         if (Wire.bool(lease, "force", false)) return new Refuse(PASSPHRASE, "the passphrase was asked for instead of the window");
         if (current() == null) return new Refuse(PASSPHRASE, "no cfucli window is open to approve this");
         waiting.run();
+        var agent = PassphraseLease.agentHop(ProcessTree.snapshot().decorate(raw));
+        if (agent > 0) detail += ", from an AI agent (" + raw.get(agent).imagePath().replaceAll(".*[\\\\/]", "")
+                + "): held by the agent, whichever row above it is chosen";
         // Approvals are short (CfuRules: 4 h for status and lists, 30 minutes for the rest). An AI agent's request for
         // recorded content or for everything is approved with the passphrase as well as F2, since a program can press F2
         // (audit H2; user, PRP 001B), until cfucli knows that a person is at the machine.
@@ -189,23 +192,39 @@ public final class NodeGate {
 
     /** The human in the window, asked directly rather than through LeaseEngine.attest: that one first takes any grant
      *  that matches, including one anchored above an AI agent, which must not count for it (M3). An answer anchored
-     *  above the agent is not taken either. */
+     *  above an agent is narrowed to the agent (0.8.8): it is held by the agent and ends when the agent exits, never
+     *  more than the person chose and never dropped. Every answer goes to the approvals log, and a refusal says why. */
     Verdict asked(PeerIdentity peer, List<ProcessTree.RawLink> raw, CfuScope scope) {
         var tree = ProcessTree.snapshot();
         var chain = tree.decorate(raw);
-        var d = ask(a -> a.attest(new Approval.Request<>(Approval.Kind.ATTESTED, peer, chain, tree, scope, scope.detail(), null, null)))
-                .filter(x -> x.anchor() != null && x.anchor().startInstant().isPresent() && PassphraseLease.notAboveAgent(chain, x.anchor().pid()));
-        if (d.isEmpty()) return new Refuse(NOT_APPROVED, "not approved in the cfucli window: the request was declined or its window closed");
+        var asked = scope.detail() + " " + scope.tier() + (scope.passphrase() ? " (passphrase)" : "") + ", chain " + ApprovalLog.chain(chain);
+        var approver = current();
+        if (approver == null) return refuse(asked, "no cfucli window is open to approve this");
+        var d = approver.attest(new Approval.Request<>(Approval.Kind.ATTESTED, peer, chain, tree, scope, scope.detail(), null, null));
+        if (d.isEmpty()) return refuse(asked, Objects.requireNonNullElse(approver.refusal(), "refused in the cfucli window"));
+        var chosen = d.get().anchor();
+        var hop = chosen == null ? -1 : IntStream.range(0, chain.size()).filter(i -> chain.get(i).pid() == chosen.pid()).findFirst().orElse(-1);
+        if (hop < 0 || chosen.startInstant().isEmpty()) return refuse(asked, "the window's answer named no process of the caller's to hold it");
+        var agent = PassphraseLease.agentHop(chain);
+        var anchor = agent > 0 && hop > agent ? chain.get(agent) : chosen;
         var minutes = Math.clamp(d.get().durationMinutes(), 1, CfuRules.longest(scope.tier()));
-        engine.grant(peer.imagePath(), d.get().anchor(), minutes, rules.stored(scope));
+        engine.grant(peer.imagePath(), anchor, minutes, rules.stored(scope));
+        ApprovalLog.line("approved " + asked + "; chosen " + ApprovalLog.node(chosen) + (anchor == chosen ? ""
+                : ", above the AI agent, so held by " + ApprovalLog.node(anchor)) + ", " + minutes + " min");
         publish();
         return ALLOW;
+    }
+
+    static Verdict refuse(String asked, String why) {
+        ApprovalLog.line("refused " + asked + "; " + why);
+        return new Refuse(NOT_APPROVED, "not approved: " + why);
     }
 
     Verdict byPassphrase(PeerIdentity peer, List<ProcessTree.RawLink> raw, String detail, char[] pass, boolean window) {
         try {
             prove.accept(pass);
         } catch (SecurityException | IllegalStateException e) {
+            ApprovalLog.line("refused " + detail + " by passphrase, " + ApprovalLog.node(peer.pid(), peer.imagePath()) + "; " + e.getMessage());
             return new Refuse(WRONG, e.getMessage());
         } finally {
             Arrays.fill(pass, '\0');
@@ -215,6 +234,8 @@ public final class NodeGate {
             PassphraseLease.grant(engine, rules, peer, raw, detail + " (passphrase)");
             publish();
         }
+        ApprovalLog.line("approved " + detail + " by passphrase, " + (window ? "a window let in: " : "for ")
+                + ApprovalLog.node(peer.pid(), peer.imagePath()));
         return ALLOW;
     }
 

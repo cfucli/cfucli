@@ -11,6 +11,11 @@ public interface Approver {
 
     Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r);
 
+    /** Why the last {@link #attest} on this thread came back empty, in words for the person; null when unknown. */
+    default String refusal() {
+        return null;
+    }
+
     /** A contact knocking on a node that has no window of its own. */
     default Grant knock(String contact, String detail) {
         return Grant.DENY;

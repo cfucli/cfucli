@@ -189,7 +189,8 @@ class NodeGateTest {
     }
 
     /** Audit M3: a lease anchored above an agent (a terminal's, given before the agent started there) does not cover the
-     *  agent's calls, and the window cannot anchor an agent's request above it. */
+     *  agent's calls. 0.8.8: an answer anchored above the agent is narrowed to the agent, never dropped (it was refused
+     *  as "declined", F2 after F2, in real use). */
     @Test
     void aLeaseAboveTheAgentDoesNotCoverIt() {
         var raw = underAnAgent(me);
@@ -202,9 +203,28 @@ class NodeGateTest {
             assertEquals("allowed", code(call(real, "sessions")), "it still covers the chain it was given for");
         var seen = new AtomicReference<Approval.Request<CfuScope>>();
         gate.approver(anchoringAt(3, seen));
-        assertEquals(Verdict.NOT_APPROVED, code(call(raw, "sessions")), "an answer anchored above the agent is not taken");
+        assertEquals("allowed", code(call(raw, "sessions")), "an answer anchored above the agent is taken, narrowed");
+        assertTrue(seen.get().requested().detail().contains("from an AI agent"), seen.get().requested().detail());
+        assertTrue(gate.engine.activeGrants().stream().anyMatch(g -> g.anchorPid() == chain.get(2).pid() && g.scope().tier() == VerbClass.READ),
+                "held by the agent, not by the row above it");
+        assertTrue(gate.engine.activeGrants().stream().noneMatch(g -> g.anchorPid() == chain.get(3).pid() && g.scope().tier() == VerbClass.READ),
+                "never widened to the row the window chose");
+        gate.revokeAll();
         gate.approver(anchoringAt(2, seen));
         assertEquals("allowed", code(call(raw, "sessions")), "at the agent it is");
+    }
+
+    /** 0.8.8: a refusal says why, and every answer is in run/approvals.log without anything secret. */
+    @Test
+    void aRefusalSaysWhyAndEveryAnswerIsLogged() throws IOException {
+        gate.approver(approving(false));
+        var v = call("exec", Map.of(), Map.of());
+        assertEquals(Verdict.NOT_APPROVED, code(v));
+        assertEquals("not approved: refused in the cfucli window", ((Verdict.Refuse) v).message());
+        gate.approver(null);
+        var log = Files.readString(cfucli.relay.Home.subdir("run").resolve("approvals.log"));
+        assertTrue(log.contains("refused cfucli exec FULL"), log);
+        assertTrue(log.contains(ProcessHandle.current().pid() + ""), "the chain by pid: " + log);
     }
 
     /** Whatever an approver answers, a grant lasts no longer than its tier allows (H4): a window asking a day gets 30 minutes. */

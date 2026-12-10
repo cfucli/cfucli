@@ -38,22 +38,40 @@ final class RemoteApprover implements Approver {
         this.knowsProofs = knowsProofs;
     }
 
+    /** Why this thread's last attest came back empty (NodeGate puts it in the refusal and the approvals log). */
+    final ThreadLocal<String> refusal = new ThreadLocal<>();
+
+    @Override public String refusal() {
+        return refusal.get();
+    }
+
     @Override public Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r) {
         var id = ids.incrementAndGet();
         var asked = Instant.now();
-        return ask(id, ApprovalWire.attest(id, r)).filter(a -> knowsProofs && !r.requested().passphrase() || provedSince.test(asked)).flatMap(a -> {
-            var chain = r.chain();
-            for (var hop = 0; hop < chain.size(); hop++) {
-                var n = chain.get(hop);
-                if (n.pid() != a.path("anchorPid").asLong() || !PassphraseLease.mine(n)) continue;
-                var cap = DurationCaps.compute(CategoryClassifier.classify(n, hop, chain.size(), r.tree()),
-                        Hops.effective(chain, hop), n.descendantCount(), r.requested(), rules).minutes();
-                if (cap <= 0) return Optional.empty();
-                var minutes = Math.clamp(a.path("minutes").asInt(0), 1, cap);
-                return Optional.of(new Approval.Decision<>(n, minutes, cap, r.requested()));
-            }
-            return Optional.empty();
-        });
+        refusal.remove();
+        var a = ask(id, ApprovalWire.attest(id, r));
+        if (a.isEmpty()) return Optional.empty();
+        if (!(knowsProofs && !r.requested().passphrase() || provedSince.test(asked)))
+            return refused("the window approved without the passphrase this request needs (an older cfucli window? update it)");
+        var chain = r.chain();
+        for (var hop = 0; hop < chain.size(); hop++) {
+            var n = chain.get(hop);
+            if (n.pid() != a.get().path("anchorPid").asLong()) continue;
+            if (!PassphraseLease.mine(n)) return refused("the process chosen as the anchor, " + n.imageName() + ", is not this user's");
+            var cap = DurationCaps.compute(CategoryClassifier.classify(n, hop, chain.size(), r.tree()),
+                    Hops.effective(chain, hop), n.descendantCount(), r.requested(), rules).minutes();
+            // the window offers no such row; an agent's own row is held to its tier's ceiling by the node (NodeGate)
+            if (cap <= 0 && !PassphraseLease.isAgent(n)) return refused("no approval can be anchored at " + n.imageName());
+            if (cap <= 0) cap = CfuRules.longest(r.requested().tier());
+            var minutes = Math.clamp(a.get().path("minutes").asInt(0), 1, cap);
+            return Optional.of(new Approval.Decision<>(n, minutes, cap, r.requested()));
+        }
+        return refused("the process chosen as the anchor is not one of the caller's");
+    }
+
+    <T> Optional<T> refused(String why) {
+        refusal.set(why);
+        return Optional.empty();
     }
 
     @Override public Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r) {
@@ -91,7 +109,7 @@ final class RemoteApprover implements Approver {
         return ask(id, ApprovalWire.record(id, who, detail)).map(a -> RecordConsent.of(a.path("said").asText())).orElse(RecordConsent.NOBODY);
     }
 
-    /** The window's answer when it approved; empty when refused, not answered in time, or gone. */
+    /** The window's answer when it approved; empty when refused, not answered in time, or gone (said in refusal). */
     Optional<JsonNode> ask(long id, JsonNode request) {
         var answer = new CompletableFuture<JsonNode>();
         pending.put(id, answer);
@@ -100,9 +118,13 @@ final class RemoteApprover implements Approver {
                 io.writeFrame(Wire.line(request));
             }
             var a = answer.get(LONGEST.toMillis(), TimeUnit.MILLISECONDS);
-            return a != null && a.path("ok").asBoolean(false) ? Optional.of(a) : Optional.empty();
+            if (a == null) return refused("the cfucli window went away before it answered");
+            return a.path("ok").asBoolean(false) ? Optional.of(a)
+                    : refused("refused in the cfucli window (Esc, or the window was closed)");
+        } catch (TimeoutException e) {
+            return refused("nobody answered in the cfucli window within " + LONGEST.toMinutes() + " minutes");
         } catch (Exception e) {
-            return Optional.empty();
+            return refused("the cfucli window could not be asked: " + e.getMessage());
         } finally {
             pending.remove(id);
         }

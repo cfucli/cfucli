@@ -90,19 +90,24 @@ class RemoteApproverTest {
         assertTrue(decision.get(10, TimeUnit.SECONDS).isEmpty());
     }
 
+    /** The decision, or the reason the node will give (0.8.8: "declined or its window closed" hid the real one). */
+    String said() {
+        return approver.attest(request).map(d -> "approved").orElseGet(approver::refusal);
+    }
+
     @Test
     void refusedInTheWindow() throws Exception {
-        var decision = async(() -> approver.attest(request));
+        var decision = async(this::said);
         window(a -> ApprovalWire.refused(ApprovalWire.id(a)));
-        assertTrue(decision.get(10, TimeUnit.SECONDS).isEmpty());
+        assertEquals("refused in the cfucli window (Esc, or the window was closed)", decision.get(10, TimeUnit.SECONDS));
     }
 
     @Test
     void theWindowGoingAwayRefusesWhatIsOpen() throws Exception {
-        var decision = async(() -> approver.attest(request));
+        var decision = async(this::said);
         toWindow.poll(10, TimeUnit.SECONDS);
         window.close();
-        assertTrue(decision.get(10, TimeUnit.SECONDS).isEmpty());
+        assertEquals("the cfucli window went away before it answered", decision.get(10, TimeUnit.SECONDS));
     }
 
     /** Re-audit 1, N4: a request the node marked "passphrase" is taken only when the window proved the passphrase to the

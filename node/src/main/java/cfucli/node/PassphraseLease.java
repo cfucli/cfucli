@@ -44,8 +44,14 @@ final class PassphraseLease {
     /** The nearest AI agent above the caller whose start time is known, or -1. */
     static int agentHop(List<AncestryNode> chain) {
         for (var hop = 1; hop < chain.size(); hop++)
-            if (KnownPrograms.isAgent(chain.get(hop)) && chain.get(hop).startInstant().isPresent()) return hop;
+            if (isAgent(chain.get(hop)) && chain.get(hop).startInstant().isPresent()) return hop;
         return -1;
+    }
+
+    /** leasegate's agents, and Claude Code still running after it updated itself: its updater renames the running
+     *  program to claude.exe.old.<time>.<pid> (seen 2026-12-10), which leasegate's list does not name. */
+    static boolean isAgent(AncestryNode n) {
+        return KnownPrograms.isAgent(n) || n.imageName().toLowerCase(Locale.ROOT).startsWith("claude.exe.old.");
     }
 
     static List<AncestryNode> nodes(List<ProcessTree.RawLink> raw) {
