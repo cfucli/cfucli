@@ -44,8 +44,10 @@ class AgentChainTest {
         assertEquals(List.of("powershell.exe", "cmd.exe", "claude.exe"), rows.stream().limit(3).map(Row::image).toList(), said);
         assertEquals("agent 3", value(out, "agent"), "cfucli knows claude.exe for the agent: " + said);
         var agentRow = rows.get(2);
-        assertEquals("TERMINAL_HOST", agentRow.category(), "leasegate takes claude.exe with shells of its own for a terminal host: " + said);
-        assertFalse(agentRow.selectable(), "so the window cannot offer its row (the user's report): " + said);
+        // leasegate 0.5.1: an agent is judged by what it is, before its shells are counted, and breadth only shortens
+        // (0.5 took claude.exe with shells of its own for a terminal host and greyed its row out: the user's report)
+        assertEquals("AGENT_SESSION", agentRow.category(), "leasegate takes claude.exe for the agent: " + said);
+        assertTrue(agentRow.selectable(), "so the window offers the agent's own row: " + said);
         assertEquals("proof PRESENCE", value(out, "proof"), "F2 while present, else the passphrase: " + said);
         for (var r : rows) {
             var f2 = value(out, "f2 " + r.hop());

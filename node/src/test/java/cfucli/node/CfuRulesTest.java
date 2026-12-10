@@ -24,7 +24,10 @@ class CfuRulesTest {
         assertEquals(240, cap(AnchorCategory.SHELL_OR_TAB, 1, 3, VerbClass.READ), "a few processes in the tab");
         assertEquals(30, cap(AnchorCategory.SHELL_OR_TAB, 1, 1, VerbClass.CONTENT), "what was recorded: 30 minutes (M3)");
         assertEquals(30, cap(AnchorCategory.SHELL_OR_TAB, 1, 1, VerbClass.FULL));
-        assertEquals(0, cap(AnchorCategory.SHELL_OR_TAB, 1, 40, VerbClass.READ), "too broad stays unselectable");
+        // leasegate 0.5.1 (user, 2026-12-10): breadth only shortens, it never refuses; status and lists keep 4 hours
+        assertEquals(240, cap(AnchorCategory.SHELL_OR_TAB, 1, 40, VerbClass.READ), "a broad tab is not refused for status and lists");
+        assertEquals(30, cap(AnchorCategory.SHELL_OR_TAB, 1, 40, VerbClass.FULL), "and stays at 30 minutes for the rest");
+        assertEquals(0, cap(AnchorCategory.TERMINAL_HOST, 1, 40, VerbClass.READ), "a terminal host is refused by what it is");
     }
 
     @Test
