@@ -24,6 +24,19 @@ public final class StatusCmd implements Callable<Integer> {
             return 5;
         }
         var r = c.call("status", Map.of("showPassword", showPassword));
+        // The sign-in is kept in the vault, so a node that has not opened it does not know the account. Asked to take
+        // the passphrase here (--ask-passphrase), status opens it first, so a script gets signedInAs back (D15).
+        if (!r.path("vaultOpen").asBoolean(true) && (opts.askPassphrase || opts.stdin)) {
+            var pass = Passphrase.ask("Passphrase: ", opts.stdin);
+            if (pass != null) {
+                try {
+                    c.call("unlock", Map.of("passphrase", new String(pass)));
+                } finally {
+                    Arrays.fill(pass, (char) 0);
+                }
+                r = c.call("status", Map.of("showPassword", showPassword));
+            }
+        }
         if (opts.json) {
             Out.json(r);
             return 0;
@@ -34,6 +47,7 @@ public final class StatusCmd implements Callable<Integer> {
         if (r.hasNonNull("signedInAs")) Out.line("signed in " + r.path("signedInAs").asText()
                 + (r.path("directoryConnected").asBoolean() ? " (online to your groups)" : " (not connected to the directory)")
                 + (r.hasNonNull("directoryError") ? " - " + r.path("directoryError").asText() : ""));
+        else if (!r.path("vaultOpen").asBoolean(true)) Out.line("signed in (not known: this node is locked, and the sign-in is kept in the vault; cfucli unlock)");
         Out.line("store     " + r.path("store").asText());
         var host = r.path("host");
         if (host.isNull() || host.isMissingNode()) {

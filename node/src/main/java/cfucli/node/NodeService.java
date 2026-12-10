@@ -242,6 +242,8 @@ public final class NodeService implements AutoCloseable {
         n.put("pid", ProcessHandle.current().pid());
         n.put("store", store.location().toString());
         n.put("transport", transportName());
+        // The sign-in is kept in the vault: a node that has not opened it cannot say who is signed in, and says why.
+        n.put("vaultOpen", vault.open != null);
         var acct = directory.account();
         if (acct != null) {
             n.put("signedInAs", acct.email());
