@@ -29,7 +29,15 @@ final class FirstUse {
         var c = System.console();
         if (c != null && c.isTerminal() && !opts.stdin) {
             var said = c.readLine("Type yes if both match what they read to you (anything else stops): ");
-            if (said != null && said.strip().equalsIgnoreCase("yes")) args.put("confirmed", true);
+            if (said != null && said.strip().equalsIgnoreCase("yes")) {
+                // it makes a verified contact: the passphrase, as cfucli contact verify asks it (re-audit 2, R2-3)
+                var pass = Passphrase.ask("Passphrase (marks " + who + " as verified): ", false);
+                if (pass != null) {
+                    args.put("confirmed", true);
+                    args.put("passphrase", new String(pass));
+                    Arrays.fill(pass, '\0');
+                }
+            }
         } else if (unverified && !state.equals("other")) {
             args.put("unverified", true);
             Out.err("Going on without comparing (--unverified): the contact stays NOT VERIFIED, one session at a time, until"

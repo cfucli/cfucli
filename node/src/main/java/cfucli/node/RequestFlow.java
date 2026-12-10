@@ -42,7 +42,7 @@ final class RequestFlow {
             FirstContact.mayGoOnUnverified(p, who);
             return go.apply(false);
         }
-        var ticket = pending.hold(r -> decided(r, go, p, who, () -> {}), () -> {});
+        var ticket = pending.hold(r -> decided(r, go, p, who, () -> {}, svc.vault::changing), () -> {});
         return FirstContact.compare(who, p, card, me).put("ticket", ticket).put("side", "request");
     }
 
@@ -69,15 +69,26 @@ final class RequestFlow {
             }
             return go.apply(false);
         }
-        var ticket = pending.hold(r -> decided(r, go, p, who, () -> FirstContact.refuse(arrived, "they did not confirm your machine's key")),
+        var ticket = pending.hold(r -> decided(r, go, p, who, () -> FirstContact.refuse(arrived, "they did not confirm your machine's key"), svc.vault::changing),
                 () -> FirstContact.refuse(arrived, "nobody confirmed your machine's key there in time"));
         return FirstContact.compare(who, p, arrived.from(), me).put("ticket", ticket).put("side", "approve");
     }
 
     /** The person's answer to a ticket: {@code confirmed} (compared, they match), {@code unverified} (go on without
-     *  comparing, a first meeting only), or neither (stop). */
-    static JsonNode decided(JsonNode r, Function<Boolean, JsonNode> go, Pinned p, String who, Runnable stop) {
-        if (Wire.bool(r, "confirmed", false)) return go.apply(true);
+     *  comparing, a first meeting only), or neither (stop). Confirming makes a VERIFIED contact, so it needs the
+     *  passphrase as {@code cfucli contact verify} does (re-audit 2, R2-3): a program holding an approval must not mark
+     *  a key compared that nobody compared. */
+    static JsonNode decided(JsonNode r, Function<Boolean, JsonNode> go, Pinned p, String who, Runnable stop, Consumer<JsonNode> proved) {
+        if (Wire.bool(r, "confirmed", false)) {
+            try {
+                proved.accept(r);
+            } catch (RuntimeException e) {
+                stop.run();
+                throw new SecurityException("confirming that the keys match needs your passphrase, as cfucli contact verify does ("
+                        + e.getMessage() + "); nothing was started with " + who, e);
+            }
+            return go.apply(true);
+        }
         if (Wire.bool(r, "unverified", false)) {
             try {
                 FirstContact.mayGoOnUnverified(p, who);
