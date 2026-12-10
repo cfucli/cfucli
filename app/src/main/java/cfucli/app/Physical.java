@@ -2,7 +2,11 @@ package cfucli.app;
 
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import javafx.collections.MapChangeListener;
 import javafx.event.ActionEvent;
+import javafx.scene.control.Label;
+import javafx.scene.layout.Pane;
+import javafx.stage.Stage;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import leasegate.frame.PhysicalInput;
@@ -23,14 +27,45 @@ final class Physical {
     static volatile BiPredicate<String, String> passphraseStep =
             (subtitle, why) -> PassphrasePrompt.confirmOnce(CfuPresence.GATE, FxApprover.BRAND, subtitle, why);
 
+    static final String IGNORED = "Ignored: a key or click came from a program, not from you. Press the key or click it"
+            + " yourself on this computer.";
+
+    /** Guards {@code s} and, at the foot of its root, says so when a program's key or click was ignored there, as
+     *  leasegate's own windows do: otherwise nothing seemed to happen. */
     static Scene guard(Scene s) {
         PhysicalInput.guard(s);
+        if (s.getRoot() instanceof Pane root && !(s.getProperties().get(Physical.class) instanceof Label)) {
+            var notice = new Label("");
+            notice.setWrapText(true);
+            notice.setStyle("-fx-text-fill: #d32f2f;");
+            notice.setVisible(false);
+            notice.setManaged(false);
+            root.getChildren().add(notice);
+            s.getProperties().put(Physical.class, notice);
+            var seen = new int[] {PhysicalInput.ignored(s)};
+            s.getProperties().addListener((MapChangeListener<Object, Object>) c -> {
+                var now = PhysicalInput.ignored(s);
+                if (now > seen[0]) say(s, IGNORED);
+                seen[0] = now;
+            });
+        }
         return s;
     }
 
-    /** For a button's action: whether a key or click by hand is behind it. */
+    static void say(Scene s, String text) {
+        if (s != null && s.getProperties().get(Physical.class) instanceof Label notice) {
+            notice.setText(text);
+            notice.setVisible(true);
+            notice.setManaged(true);
+            if (s.getWindow() instanceof Stage st && st.isShowing()) st.sizeToScene();
+        }
+    }
+
+    /** For a button's action: whether a key or click by hand is behind it; when not, the prompt says why. */
     static boolean byHand(ActionEvent e) {
-        return !(e.getSource() instanceof Node n) || PhysicalInput.allows(n);
+        if (!(e.getSource() instanceof Node n) || PhysicalInput.allows(n)) return true;
+        say(n.getScene(), "Ignored: a program pressed this button, not you. Click it or press its key yourself.");
+        return false;
     }
 
     /** Once per window process, at start. */

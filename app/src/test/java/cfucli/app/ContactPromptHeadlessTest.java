@@ -95,6 +95,10 @@ class ContactPromptHeadlessTest {
             press(p, KeyCode.F3);
             assertFalse(p.answer.isDone(), "a program's keys reached the prompt");
             assertTrue(onFx(() -> leasegate.frame.PhysicalInput.ignored(p.stage.getScene())) >= 2);
+            assertEquals(Physical.IGNORED, onFx(() -> {
+                var notice = (javafx.scene.control.Label) p.stage.getScene().getProperties().get(Physical.class);
+                return notice.isVisible() ? notice.getText() : "(not shown)";
+            }), "the prompt says why nothing happened");
         } finally {
             KeysByHand.device();
         }
