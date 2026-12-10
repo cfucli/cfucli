@@ -83,6 +83,7 @@ final class RequestCmd implements Callable<Integer> {
                 Duration.ofSeconds(timeoutSeconds + 270L));
         r = FirstUse.compare(opts, "request", r, unverified, Duration.ofMinutes(5));
         if (r == null) return Exits.REFUSED;
+        r = Admission.await(opts, r);
         if (opts.json) {
             Out.json(r);
             return 0;

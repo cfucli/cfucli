@@ -933,7 +933,8 @@ public final class NodeService implements AutoCloseable {
      *  so nobody has to run end first. */
     synchronized void replaceSilentViewer() {
         var v = viewer;
-        if (v == null || v.pathAnswering()) return;
+        // a viewer the host did not let in is replaced by a new join, like one whose host went silent (D14)
+        if (v == null || v.pathAnswering() && !v.notLetIn()) return;
         var vt = viewerTransport;
         viewer = null;
         viewerTransport = null;

@@ -67,6 +67,8 @@ class SilentHostTest {
         var recorder = Recorder.open(db, sid, "viewer", "far-box", "sh", "warren", true);
         var link = new RelayLink(t, sid, Role.VIEWER, keys, RelayTransport.LAST_ID);
         var s = new ViewerSession(t, db, sid, link, recorder, new Settings());
+        // a viewer the host had let in (D14: before that, its silence is waiting, not a silent host)
+        s.admitted = true;
         link.start(s::onFrame, e -> { });
         s.heartbeat = ViewerHeartbeat.start(s, ViewerHeartbeat.defaultEvery(true));
         service.viewer = s;

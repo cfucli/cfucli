@@ -44,7 +44,7 @@ public final class JoinCmd implements Callable<Integer> {
         if (hideIp != null) args.put("hideIp", hideIp);
         if (record) args.putAll(Recording.args(recordTitle));
         // with --record the person there is asked about the recording too, for up to 90 s more
-        var r = opts.client().call("join", args, Duration.ofSeconds(120 + (record ? 90 : 0)));
+        var r = Admission.await(opts, opts.client().call("join", args, Duration.ofSeconds(120 + (record ? 90 : 0))));
         if (opts.json) {
             Out.json(r);
             return 0;

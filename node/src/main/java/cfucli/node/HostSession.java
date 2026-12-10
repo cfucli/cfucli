@@ -470,6 +470,7 @@ public final class HostSession implements AutoCloseable, FileEnd {
                 // fresh keypair, so it still gets asked.
                 viewerKeys.put(t, arrival.viewerKey());
                 note("viewer refused by the host");
+                tellNotLetIn(t, arrival);
                 changed();
                 return;
             }
@@ -478,6 +479,19 @@ public final class HostSession implements AutoCloseable, FileEnd {
             recorder.error("rejected a viewer: " + e.getMessage());
         } catch (RuntimeException e) {
             if (!closed) recorder.error("viewer watch failed on " + t.name() + ": " + e);
+        }
+    }
+
+    /** What a refused viewer is told, sealed under its own keys; a cfucli 0.8.6 viewer shows it as a note (D14). */
+    public static final String NOT_LET_IN = "the host did not let you in";
+
+    /** Tells the viewer it was not let in (refused, or nobody answered here), on a link of its own that is used for
+     *  this one frame: the viewer otherwise could not tell "still being asked" from "refused". */
+    void tellNotLetIn(RelayTransport t, ViewerArrival arrival) {
+        try {
+            new RelayLink(t, sessionId(), Role.HOST, arrival.keys(), arrival.startCursor()).send(FrameType.CONTROL, NOT_LET_IN);
+        } catch (RuntimeException e) {
+            recorder.error("could not tell the refused viewer: " + e.getMessage());
         }
     }
 

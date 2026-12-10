@@ -324,7 +324,34 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
         link.send(FrameType.EXEC_CANCEL, ExecWire.cancel(jobId));
     }
 
+    /** The host let this viewer in: its first frame came. A host attaches a viewer, and sends anything at all, only
+     *  once its person said yes (or, headless, at once), so until then this viewer is waiting, not connected (D14). */
+    volatile boolean admitted;
+    /** The host said it did not let this viewer in (refused, or nobody answered before its question closed). */
+    volatile boolean notLetIn;
+    final long joinedAt = System.nanoTime();
+    /** A host older than this one says nothing when it refuses: after its question has surely closed (two minutes),
+     *  the viewer counts itself not let in. */
+    static final Duration ADMIT_WAIT = Duration.ofMinutes(2).plusSeconds(20);
+
+    public boolean admitted() {
+        return admitted;
+    }
+
+    /** Not let in: told so by the host, or not let in by the time its question closed. */
+    public boolean notLetIn() {
+        return !admitted && (notLetIn || System.nanoTime() - joinedAt > ADMIT_WAIT.toNanos());
+    }
+
     void onFrame(Frame f) {
+        if (f.type() == FrameType.CONTROL && HostSession.NOT_LET_IN.equals(f.asText())) {
+            notLetIn = true;
+            recorder.control("the host did not let this viewer in");
+            note(HostSession.NOT_LET_IN);
+            changed();
+            return;
+        }
+        admitted = true;
         var hb = heartbeat;
         if (hb != null) hb.heard();
         switch (f.type()) {
@@ -400,7 +427,17 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
     public SessionStatus status() {
         var s = Sessions.status(transport, sessionId);
         lastStatus = s;
-        return s;
+        return admission(s);
+    }
+
+    /** Until the host has let this viewer in, it is waiting (or was not let in), whatever the host's beat says (D14). */
+    SessionStatus admission(SessionStatus s) {
+        if (admitted || s.state() == SessionState.NO_SESSION || s.state() == SessionState.ENDED) return s;
+        var host = s.hostName() == null || s.hostName().isBlank() ? "the host" : s.hostName();
+        var out = notLetIn();
+        return new SessionStatus(s.sessionId(), out ? SessionState.NOT_LET_IN : SessionState.WAITING_FOR_HOST, s.startedAt(), s.lastBeat(),
+                s.hostName(), s.shell(), s.locked(), s.viewOnly(), out ? host + " did not let you in" + (notLetIn ? "" : " (nobody answered there)")
+                : "waiting for " + host + " to let you in");
     }
 
     static final Duration STATUS_WAIT = Duration.ofSeconds(2), BYE_WAIT = Duration.ofSeconds(2);
@@ -415,10 +452,11 @@ public final class ViewerSession implements AutoCloseable, FileEnd {
             var fresh = Bounded.call(STATUS_WAIT, () -> Sessions.status(t, sessionId));
             if (fresh.isPresent()) {
                 lastStatus = fresh.get();
-                return lastStatus;
+                return admission(lastStatus);
             }
         }
         var was = lastStatus;
+        if (!admitted && was != null) return admission(was);
         var quiet = quietSeconds();
         var detail = "the host's path (" + path() + ") is not answering" + (quiet > 0 ? ": nothing heard for " + quiet + " s" : "");
         return new SessionStatus(sessionId, SessionState.HOST_SILENT,

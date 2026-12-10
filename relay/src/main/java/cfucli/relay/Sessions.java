@@ -30,6 +30,8 @@ public final class Sessions {
                     : "session advertised but the host has not checked in for "
                       + Duration.between(beat, Instant.now()).toSeconds() + "s";
             case HOST_RESPONDING -> "host is checking in";
+            case WAITING_FOR_HOST -> "waiting for the host to let you in";
+            case NOT_LET_IN -> "the host did not let you in";
         };
     }
 
