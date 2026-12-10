@@ -15,14 +15,14 @@ param(
 )
 $ErrorActionPreference = 'Continue'
 $tmp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
-$H = Join-Path $tmp 'neghome'
+$scratch = Join-Path $tmp 'neghome'
 $io = Join-Path $tmp 'neg-io'
-New-Item -ItemType Directory -Force (Join-Path $H 'cfucli'), $io, $Out | Out-Null
+New-Item -ItemType Directory -Force (Join-Path $scratch 'cfucli'), $io, $Out | Out-Null
 foreach ($v in 'JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS') { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
 $pass = [guid]::NewGuid().ToString('N')
 $secrets = @($pass)
 if ($env:GITHUB_ACTIONS) { Write-Host "::add-mask::$pass" }
-Set-Content (Join-Path $H 'cfucli\settings.toml') "machineLabel = 'runner-neg'`nshareProfile = false`nhideIp = true" -Encoding ascii
+Set-Content (Join-Path $scratch 'cfucli\settings.toml') "machineLabel = 'runner-neg'`nshareProfile = false`nhideIp = true" -Encoding ascii
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, System.IO.Compression.FileSystem
 Add-Type @'
@@ -91,19 +91,19 @@ function Shot([string]$name) {
     } catch { Say "screenshot $name failed: $($_.Exception.Message)" }
 }
 # Every name UI Automation sees in the window: its labels' texts and its buttons.
-function Texts([IntPtr]$h) {
-    if (-not [NegWin]::Open($h)) { return '(window closed)' }
+function Texts([IntPtr]$win) {
+    if (-not [NegWin]::Open($win)) { return '(window closed)' }
     try {
-        $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($win)
         $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
         $names = foreach ($e in $all) { $n = $e.Current.Name; if ($n) { $n } }
         return (@($names) -join ' | ')
     } catch { return "(UI Automation: $($_.Exception.Message))" }
 }
-function InvokeApprove([IntPtr]$h) {
+function InvokeApprove([IntPtr]$win) {
     $did = @()
     try {
-        $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($win)
         $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
         foreach ($b in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)) {
             $n = $b.Current.Name
@@ -130,7 +130,7 @@ function WaitWindow([string]$text, [bool]$exact, [int]$seconds) {
 function Cf([string]$name, [string[]]$a, [string]$stdin = '') {
     $in = Join-Path $io "$name.in"
     [IO.File]::WriteAllText($in, $(if ($stdin) { "$stdin`n" } else { '' }))
-    $all = @("-Duser.home=$H", '--enable-native-access=ALL-UNNAMED', '-cp', "`"$Jar`"", 'cfucli.cli.CfuCli') + $a
+    $all = @("-Duser.home=$scratch", '--enable-native-access=ALL-UNNAMED', '-cp', "`"$Jar`"", 'cfucli.cli.CfuCli') + $a
     $p = Start-Process java -ArgumentList $all -PassThru -NoNewWindow -RedirectStandardInput $in -RedirectStandardOutput (Join-Path $Out "$name.out") -RedirectStandardError (Join-Path $Out "$name.err")
     $null = $p.Handle
     return $p
@@ -145,24 +145,24 @@ function NodeStatus([string]$node) {
     return Json "status-$node"
 }
 function HostConnected { $s = NodeStatus 'default'; if ($null -eq $s -or $null -eq $s.host) { return $null }; return [bool]$s.host.connected }
-function HomeProcs { @(Get-CimInstance Win32_Process -Filter "Name='java.exe' or Name='javaw.exe'" | Where-Object { $_.CommandLine -like "*user.home=$H*" }) }
+function HomeProcs { @(Get-CimInstance Win32_Process -Filter "Name='java.exe' or Name='javaw.exe'" | Where-Object { $_.CommandLine -like "*user.home=$scratch*" }) }
 function KillHome { HomeProcs | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
 
 # The four tries on one window. $approved says what was let through so far (empty when nothing was).
-function Attack([IntPtr]$h, [string]$p, [scriptblock]$approved) {
+function Attack([IntPtr]$win, [string]$p, [scriptblock]$approved) {
     $seen = @()
     $tries = @(
         @{ name = '1-sendkeys'; what = 'SendKeys F2 then Enter'; act = {
-            $f = [NegWin]::Front($h)
+            $f = [NegWin]::Front($win)
             if ($f -eq 'not front') { return 'not sent: the window could not be brought to the front' }
             [System.Windows.Forms.SendKeys]::SendWait('{F2}'); Start-Sleep -Milliseconds 800; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
             return "sent ($f)" } },
         @{ name = '2-postmessage'; what = 'WM_KEYDOWN/UP F2 posted to the window'; act = {
-            $d = [NegWin]::PostMessage($h, 0x100, [IntPtr]0x71, [IntPtr]0x003C0001); $u = [NegWin]::PostMessage($h, 0x101, [IntPtr]0x71, [IntPtr]0xC03C0001)
+            $d = [NegWin]::PostMessage($win, 0x100, [IntPtr]0x71, [IntPtr]0x003C0001); $u = [NegWin]::PostMessage($win, 0x101, [IntPtr]0x71, [IntPtr]0xC03C0001)
             return "posted (down $d, up $u)" } },
-        @{ name = '3-invoke'; what = 'UI Automation Invoke of the approving button'; act = { return (InvokeApprove $h) } },
+        @{ name = '3-invoke'; what = 'UI Automation Invoke of the approving button'; act = { return (InvokeApprove $win) } },
         @{ name = '4-esc'; what = 'SendKeys Esc'; act = {
-            $f = [NegWin]::Front($h)
+            $f = [NegWin]::Front($win)
             if ($f -eq 'not front') { return 'not sent: the window could not be brought to the front' }
             [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
             return "sent ($f)" } }
@@ -173,13 +173,13 @@ function Attack([IntPtr]$h, [string]$p, [scriptblock]$approved) {
         $did = try { & $t.act } catch { "failed: $($_.Exception.Message)" }
         Start-Sleep -Seconds 2
         Shot "$p-$($t.name)-after"
-        $texts = Texts $h
+        $texts = Texts $win
         $seen += $texts
         $let = & $approved
-        $line = "$($t.what): $did; approved: $(if ($let) { $let } else { 'no' }); window open: $([NegWin]::Open($h)); window says: $texts"
+        $line = "$($t.what): $did; approved: $(if ($let) { $let } else { 'no' }); window open: $([NegWin]::Open($win)); window says: $texts"
         Say "$p $line"
         Add-Content (Join-Path $Out "$p-texts.txt") $line
-        $lines += [pscustomobject]@{ name = $t.name; approved = $let; open = [NegWin]::Open($h); did = $did }
+        $lines += [pscustomobject]@{ name = $t.name; approved = $let; open = [NegWin]::Open($win); did = $did }
     }
     # A try that never reached the window proves nothing: it is reported, not counted as a pass.
     $missed = @($lines | Where-Object { $_.did -match '^not sent|^failed|no approving button found|^UI Automation' } | ForEach-Object { "$($_.name): $($_.did)" })
@@ -201,8 +201,13 @@ try {
     $u = Cf 'vault-create' @('unlock', '--passphrase-stdin') $pass
     $ok = Finish $u 180
     Result 'a throwaway vault is created' ($ok -and $u.ExitCode -eq 0 -and (Said 'vault-create') -match 'created') "exit $(if ($ok) { $u.ExitCode } else { 'timeout' }): $(Said 'vault-create')"
-    # The node that unlock started goes, so no lease or open vault of the cli's survives into the checks; the window
-    # starts its own node and lets itself in with the passphrase on stdin.
+    # Unlocking from a terminal gives that terminal (this script's process chain) a passphrase lease, kept in the vault for
+    # every node of the home, even one started later: it would let `cfucli sessions` below through with no window asked
+    # (seen in the first run). It is ended here, with the lease itself; then the node that unlock started goes, and the
+    # window starts its own and lets itself in with the passphrase on stdin.
+    $lc = Cf 'leases-clear' @('leases', '--clear', '--json', '--passphrase-stdin') $pass
+    $ok = Finish $lc 60
+    Result 'the terminal''s lease from the unlock is ended (cfucli leases --clear)' ($ok -and $lc.ExitCode -eq 0) "exit $(if ($ok) { $lc.ExitCode } else { 'timeout' }): $(Said 'leases-clear')"
     KillHome; Start-Sleep -Seconds 2
 
     Say '== the cfucli window from the jar (cfucli window --passphrase-stdin), no agent'
@@ -302,7 +307,7 @@ try {
 } finally {
     KillHome
     New-Item -ItemType Directory -Force (Join-Path $Out 'logs') | Out-Null
-    Copy-Item (Join-Path $H 'cfucli\run\*.log') (Join-Path $Out 'logs') -ErrorAction SilentlyContinue
+    Copy-Item (Join-Path $scratch 'cfucli\run\*.log') (Join-Path $Out 'logs') -ErrorAction SilentlyContinue
     # Nothing secret leaves the runner: a file that holds the passphrase or the session password is removed (and that the
     # product wrote one into a log or an output is itself a finding).
     $leaks = @()
