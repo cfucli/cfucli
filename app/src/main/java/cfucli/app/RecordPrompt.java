@@ -98,6 +98,7 @@ final class RecordPrompt {
     }
 
     void decide(RecordConsent c) {
+        if (c == RecordConsent.YES && !Physical.confirmed("record your screen", "Your whole screen is recorded.")) return;
         answer.complete(c);
         stage.close();
     }

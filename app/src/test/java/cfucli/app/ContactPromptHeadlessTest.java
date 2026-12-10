@@ -57,6 +57,33 @@ class ContactPromptHeadlessTest {
         Thread.sleep(ContactPrompt.DEAF.toMillis() + 300);
     }
 
+    /** Re-audit 2, R2-1: where keys prove no person (Linux), letting a contact in asks the passphrase as well. */
+    @Test
+    void whereKeysProveNothingLettingSomeoneInAsksThePassphrase() throws Exception {
+        var asked = new java.util.concurrent.atomic.AtomicInteger();
+        var right = new java.util.concurrent.atomic.AtomicBoolean();
+        var keys = Physical.keysProve;
+        var step = Physical.passphraseStep;
+        Physical.keysProve = () -> false;
+        Physical.passphraseStep = (subtitle, why) -> {
+            asked.incrementAndGet();
+            return right.get();
+        };
+        try {
+            var p = open(Duration.ofSeconds(60));
+            settle();
+            press(p, KeyCode.F3);
+            assertFalse(p.answer.isDone(), "no passphrase, nobody let in");
+            right.set(true);
+            press(p, KeyCode.F2);
+            assertEquals(Grant.ONCE, p.answer.get(5, TimeUnit.SECONDS));
+            assertEquals(2, asked.get());
+        } finally {
+            Physical.keysProve = keys;
+            Physical.passphraseStep = step;
+        }
+    }
+
     /** leasegate 0.5's rule for cfucli's own questions: a program's F2 or F3 lets nobody in. */
     @Test
     void aProgramsKeysAnswerNothing() throws Exception {

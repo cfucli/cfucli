@@ -21,6 +21,7 @@ public final class CfuCliApp extends Application {
         // and remove a port file, not merely stop painting.
         Platform.setImplicitExit(false);
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> report(e));
+        Physical.strictWhereKeysProveNothing();
         // Started with nothing to do (a double-click, the Start menu): the main window with its tray,
         // which is where a person begins. A script names its role.
         var raw = getParameters().getRaw();

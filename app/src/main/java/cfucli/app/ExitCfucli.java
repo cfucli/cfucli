@@ -80,7 +80,8 @@ final class ExitCfucli {
     /** Over the window, shown first when Exit came from the tray. */
     static int ask(MainWindow w, String question, List<String> options) {
         if (!w.stage.isShowing()) w.show();
-        return Dialogs.choose(w.stage, "Exit cfucli?", question, options, Icons.TRAY_ACCENT, true);
+        var choice = Dialogs.choose(w.stage, "Exit cfucli?", question, options, Icons.TRAY_ACCENT, true);
+        return choice == STOP && !Physical.confirmed("stop everything", "Every session ends and its window closes.") ? CANCEL : choice;
     }
 
     static void stopThenExit(MainWindow w, List<NodeCard> nodes) {

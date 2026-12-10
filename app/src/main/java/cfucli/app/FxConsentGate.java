@@ -145,6 +145,7 @@ public final class FxConsentGate implements ConsentGate {
     }
 
     void decide(Stage stage, CompletableFuture<Boolean> answer, boolean allowed) {
+        if (allowed && !Physical.confirmed("let them join", "Someone joins the shell of this machine.")) return;
         open.compareAndSet(stage, null);
         answer.complete(allowed);
         stage.close();

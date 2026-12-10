@@ -45,7 +45,10 @@ final class ContactPrompt {
 
     /** {@code unverified}: pinned on a first meeting by email or name and never compared (audit N3). The prompt says so
      *  in red, the detail carries both keys, and only F2 (this visit) and Esc are offered: no time, no lease. */
+    final String contact;
+
     ContactPrompt(Window owner, String contact, String detail, Duration limit, boolean unverified) {
+        this.contact = contact;
         this.unverified = unverified;
         var left = new AtomicLong(limit.toSeconds());
         var countdown = text("", "note");
@@ -191,6 +194,8 @@ final class ContactPrompt {
     }
 
     void decide(Grant g) {
+        // a kept lease (F4) already carries the passphrase
+        if (g.allowed() && !g.standing() && !Physical.confirmed("let " + contact + " in", contact + " gets a shell on this machine.")) return;
         answer.complete(g);
         stage.close();
     }
