@@ -26,12 +26,6 @@ public final class Relaunch {
         }
     }
 
-    /** {@code cfucli.exe window <args>} with the exe's own flags, or javaw with the same flags (SelfJvm): a window
-     *  started from a tray menu must not drag a console along.
-     *  <p>
-     *  {@code from}: the node this window is let in to (null for none). The new window is told to ask that node, and
-     *  only that one, for the open vault, and right after it starts the node is told the new process is this window's
-     *  own, so it is handed the vault once instead of asking the passphrase (DelegatedUnlock, re-audit 1 N1). */
     /** The argument that tells a new window which contact to knock on: one token, the name after "=", so a name the
      *  other side chose can never become an option of its own (re-audit 2, R2-4). A name that is not plain (an older
      *  cfucli kept any) is refused: rename the contact first. */
@@ -41,6 +35,12 @@ public final class Relaunch {
         return "--connect=" + contact;
     }
 
+    /** {@code cfucli.exe window <args>} with the exe's own flags, or javaw with the same flags (SelfJvm): a window
+     *  started from a tray menu must not drag a console along.
+     *  <p>
+     *  {@code from}: the node this window is let in to (null for none). The new window is told to ask that node, and
+     *  only that one, for the open vault, and right after it starts the node is told the new process is this window's
+     *  own, so it is handed the vault once instead of asking the passphrase (DelegatedUnlock, re-audit 1 N1). */
     public static Process spawn(NodeInfo from, String... args) {
         var rest = new ArrayList<String>(List.of(args));
         if (from != null) rest.add(DelegatedUnlock.arg(from));
