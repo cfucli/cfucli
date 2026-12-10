@@ -57,6 +57,30 @@ class NodePeerTest {
                 "the node still answers the real client");
     }
 
+    /** Re-audit 2, R2-2: another process rewrites the node file to name itself and serves a pipe of its own while the
+     *  real node runs. This process, which has reached the real node, sends it nothing, a passphrase least of all. */
+    @Test
+    void aRewrittenNodeFileGetsNothingWhileTheNodeItReplacedRuns() throws Exception {
+        Assumptions.assumeTrue(LeasePlatform.WINDOWS, "the fake serves a named pipe");
+        var real = NodeInfo.read(NODE).orElseThrow();
+        new NodeClient(NODE).call("status", Map.of(), Duration.ofSeconds(20));
+        var java = Path.of(System.getProperty("java.home"), "bin", cfucli.relay.Platform.javaExecutable(false)).toString();
+        var fake = new ProcessBuilder(java, "-Duser.home=" + System.getProperty("user.home"), "--enable-native-access=ALL-UNNAMED",
+                "-cp", System.getProperty("java.class.path"), FakeNode.class.getName(), NODE).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            var out = new BufferedReader(new InputStreamReader(fake.getInputStream()));
+            assertEquals("ready", out.readLine());
+            assertEquals(fake.pid(), NodeInfo.read(NODE).orElseThrow().pid(), "the node file now names the fake");
+            var e = assertThrows(NodeException.class, () -> new NodeClient(NODE).call("unlock", Map.of("passphrase", "correct horse"),
+                    Duration.ofSeconds(20)));
+            assertTrue(e.getMessage().contains("still runs") && e.getMessage().contains("Nothing was sent"), e.getMessage());
+            assertFalse(fake.waitFor(2, TimeUnit.SECONDS), "the fake was sent nothing (it ends once it gets a frame)");
+        } finally {
+            fake.destroyForcibly();
+            real.write();
+        }
+    }
+
     @Test
     void theRules() {
         var me = ProcessHandle.current().info().user();

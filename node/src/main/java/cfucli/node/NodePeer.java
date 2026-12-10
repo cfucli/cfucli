@@ -19,8 +19,26 @@ import static leasegate.transport.win.Win32.*;
  *  leasegate's clients check their server themselves (leasegate PRP 0015). */
 final class NodePeer {
 
+    /** The process each node file named when this process last reached that node (re-audit 2, R2-2). A node file
+     *  rewritten to name another process while that one still runs is refused, so the passphrase a window sends (an
+     *  unlock, a proof) never goes to a program that only rewrote the file. A node that ended is replaced freely. */
+    static final Map<String, NodeInfo> KNOWN = new ConcurrentHashMap<>();
+
     static Links.Duplex connect(NodeInfo info) {
-        return LeasePlatform.WINDOWS ? pipe(info) : socket(info);
+        var key = NodeInfo.path(info.node()).toString();
+        var known = KNOWN.get(key);
+        if (known != null && known.pid() != info.pid() && alive(known))
+            throw refused(info, "its node file now names pid " + info.pid() + ", while pid " + known.pid()
+                    + ", which this process reached as that node, still runs");
+        var link = LeasePlatform.WINDOWS ? pipe(info) : socket(info);
+        KNOWN.put(key, info);
+        return link;
+    }
+
+    static boolean alive(NodeInfo n) {
+        return ProcessHandle.of(n.pid()).filter(ProcessHandle::isAlive)
+                .map(h -> n.processStart() == 0 || h.info().startInstant().map(Instant::toEpochMilli).orElse(-1L) == n.processStart())
+                .orElse(false);
     }
 
     /** Why the process serving the endpoint is not the node of the node file; empty when it is. */
