@@ -257,6 +257,16 @@
                             <releaseFile>${project.basedir}/shade/cfucli-mac.jar</releaseFile>
                             <releaseFile>${project.basedir}/shade/cfucli-mac-aarch64.jar</releaseFile>
                         </releaseFiles>
+                        <!-- What the Mac app needs from macOS (jr-maven-plugin PRP-61: a release build stops on a use
+                             nothing declares). Screen Recording has no Info.plist key: macOS asks nothing, the person
+                             turns it on in System Settings, Privacy and Security; this text goes into the build's
+                             permissions report (target/jr/macos/cfucli.permissions.txt). -->
+                        <macosPermissions>
+                            <screenRecording>cfucli records this screen, or shows it to someone you let in, only when you start it or agree to it.</screenRecording>
+                        </macosPermissions>
+                        <macosPermissionsNotNeeded>
+                            <appleEvents>The tray (littlejlib-fxtray) runs osascript only for display notification, which sends no Apple event to another app.</appleEvents>
+                        </macosPermissionsNotNeeded>
                     </configuration>
                 </plugin>
             </plugins>
