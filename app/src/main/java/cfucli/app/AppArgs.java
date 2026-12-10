@@ -23,6 +23,11 @@ public record AppArgs(AppRole role, String node, String shell, String sessionId,
         var local = false;
         for (var i = 0; i < args.size(); i++) {
             var a = args.get(i);
+            if (a.startsWith("--connect=")) {
+                role = AppRole.CONNECT;
+                sessionId = a.substring("--connect=".length());
+                continue;
+            }
             switch (a) {
                 case "--tray", "tray" -> role = AppRole.TRAY;
                 case "--host", "host" -> role = AppRole.HOST;

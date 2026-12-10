@@ -180,9 +180,10 @@ final class FirstContact {
         return to;
     }
 
-    /** A contact name from an email or presence name: printable, at most 64 characters. */
+    /** A contact name from an email or presence name, which the other side chose: printable, at most 64 characters, no
+     *  quote or backslash, not starting with a dash (Contacts.plainName, re-audit 2 R2-4). */
     static String name(String who) {
-        var n = who.strip().replaceAll("\\p{Cntrl}", "");
+        var n = who.replaceAll("[\\p{Cntrl}\"\\\\]", "").strip().replaceFirst("^-+", "").strip();
         return n.length() > 64 ? n.substring(0, 64) : n.isEmpty() ? "contact" : n;
     }
 

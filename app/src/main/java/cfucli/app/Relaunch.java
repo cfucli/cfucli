@@ -3,6 +3,7 @@ package cfucli.app;
 import module java.base;
 import cfucli.node.DelegatedUnlock;
 import cfucli.node.NodeInfo;
+import cfucli.relay.Contacts;
 import cfucli.relay.SelfJvm;
 
 /** Starting another window as its own process, which is what the manager's "share" and "connect"
@@ -31,6 +32,15 @@ public final class Relaunch {
      *  {@code from}: the node this window is let in to (null for none). The new window is told to ask that node, and
      *  only that one, for the open vault, and right after it starts the node is told the new process is this window's
      *  own, so it is handed the vault once instead of asking the passphrase (DelegatedUnlock, re-audit 1 N1). */
+    /** The argument that tells a new window which contact to knock on: one token, the name after "=", so a name the
+     *  other side chose can never become an option of its own (re-audit 2, R2-4). A name that is not plain (an older
+     *  cfucli kept any) is refused: rename the contact first. */
+    public static String connect(String contact) {
+        if (!Contacts.plainName(contact))
+            throw new IllegalArgumentException("the contact name " + contact.strip() + " has a quote, a backslash or a leading dash: rename it first");
+        return "--connect=" + contact;
+    }
+
     public static Process spawn(NodeInfo from, String... args) {
         var rest = new ArrayList<String>(List.of(args));
         if (from != null) rest.add(DelegatedUnlock.arg(from));

@@ -13,8 +13,17 @@ class WindowCmdTest {
     void connectIsPassedToTheWindow() {
         var cmd = new WindowCmd();
         new CommandLine(cmd).parseArgs("--connect", "ben", "--node", "default-2");
-        assertEquals(List.of("--node", "default-2", "--connect", "ben").stream().sorted().toList(), cmd.args().stream().sorted().toList());
-        assertTrue(cmd.args().containsAll(List.of("--connect", "ben")));
+        assertEquals(List.of("--node", "default-2", "--connect=ben").stream().sorted().toList(), cmd.args().stream().sorted().toList());
+    }
+
+    /** Re-audit 2, R2-4: a name the other side chose stays one value, whatever it looks like. */
+    @Test
+    void aContactNameIsOneValueEvenWhenItLooksLikeAnOption() {
+        var cmd = new WindowCmd();
+        new CommandLine(cmd).parseArgs("--connect=--node evil x", "--node", "default-2");
+        assertEquals("--node evil x", cmd.connect);
+        assertEquals("default-2", cmd.node);
+        assertTrue(cmd.args().contains("--connect=--node evil x"), cmd.args().toString());
     }
 
     @Test

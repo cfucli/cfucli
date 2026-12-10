@@ -168,6 +168,13 @@ class FirstContactTest {
     }
 
     @Test
+    void aNameTheOtherSideChoseBecomesAPlainContactName() {
+        assertEquals("evil x yz", FirstContact.name("--evil \"x\" y\\z"));
+        assertTrue(cfucli.relay.Contacts.plainName(FirstContact.name("--node \"evil\"")));
+        assertEquals("contact", FirstContact.name("--\""));
+    }
+
+    @Test
     void anOlderApproverIsNamedAndNotJoined() {
         var said = FirstContact.olderPeer(APPROVER);
         assertTrue(said.contains("not joining") && said.contains("cfucli update"), said);

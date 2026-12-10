@@ -1009,10 +1009,19 @@ public final class MainWindow {
                 }));
     }
 
+    /** A window of its own that knocks on {@code contact}; a name that cannot be passed safely is refused (R2-4). */
+    void spawnConnect(String contact) {
+        try {
+            spawn(Relaunch.connect(contact));
+        } catch (IllegalArgumentException e) {
+            message.setText(e.getMessage());
+        }
+    }
+
     void connect(String contact) {
         // A node holds one viewer: the first connect lives in this window, a second one still gets its own window.
         if (ownHost != null || ownStarting) {
-            spawn("--connect", contact);
+            spawnConnect(contact);
             message.setText("knocking on " + contact + " - a window opens when they let you in");
             return;
         }
@@ -1025,7 +1034,7 @@ public final class MainWindow {
         try {
             host = NodeHost.open(NodeHost.freeName(AppArgs.DEFAULT_NODE));
         } catch (RuntimeException e) {
-            spawn("--connect", contact);
+            spawnConnect(contact);
             message.setText("knocking on " + contact + " - a window opens when they let you in");
             return;
         }

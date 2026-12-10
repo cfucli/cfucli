@@ -29,4 +29,15 @@ class ContactsTest {
         assertEquals(24, c.fingerprint().length());
         assertTrue(Contacts.remove(d, "desk").contacts().isEmpty());
     }
+
+    /** Re-audit 2, R2-4: a contact name can be handed to another process as one value. */
+    @Test
+    void aNameIsPlain() {
+        var d = VaultData.fresh();
+        for (var bad : List.of("--evil", "-x", "a\"b", "a\\b", "x\u0007", " ", "a".repeat(65)))
+            assertThrows(IllegalArgumentException.class, () -> Contacts.add(d, bad, key(), ""), bad);
+        assertEquals(1, Contacts.add(d, "Asha Rao (2)", key(), "").contacts().size());
+        assertTrue(Contacts.plainName("asha@example.org"));
+        assertFalse(Contacts.plainName("a\" b"));
+    }
 }

@@ -53,10 +53,16 @@ public final class Contacts {
         return d.withContacts(d.contacts().stream().map(c -> c == old ? fresh : c).toList());
     }
 
+    /** A name that is safe to hand to another process as part of one argument (re-audit 2, R2-4): 1 to 64 printable
+     *  characters, no quote or backslash (they change how a Windows command line splits), not starting with a dash. */
+    public static boolean plainName(String name) {
+        return name != null && !name.isBlank() && name.length() <= 64 && name.chars().noneMatch(Character::isISOControl)
+                && name.chars().noneMatch(c -> c == '"' || c == '\\') && !name.strip().startsWith("-");
+    }
+
     static void checkName(VaultData d, String name) {
-        if (name == null || name.isBlank() || name.length() > 64 || name.chars().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("a contact name is 1 to 64 printable characters");
-        }
+        if (!plainName(name))
+            throw new IllegalArgumentException("a contact name is 1 to 64 printable characters, without quotes or backslashes, not starting with -");
         if (find(d, name).isPresent()) throw new IllegalArgumentException("there is already a contact named " + name);
     }
 

@@ -70,7 +70,7 @@ public final class WindowCmd implements Callable<Integer> {
             a.add("--join");
             if (sessionId != null) a.add(sessionId);
         }
-        if (connect != null) a.addAll(List.of("--connect", connect));
+        if (connect != null) a.add("--connect=" + connect);
         if (password != null) a.addAll(List.of("--password", password));
         if (node != null) a.addAll(List.of("--node", node));
         if (shell != null) a.addAll(List.of("--shell", shell));
