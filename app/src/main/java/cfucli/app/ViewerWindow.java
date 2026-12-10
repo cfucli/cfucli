@@ -139,7 +139,10 @@ public final class ViewerWindow {
         // The host's geometry only arrives with its first STATE frame, which is after this window
         // was built. Matching it once, unasked, is what stops the mirror opening the wrong shape.
         if (remote.known() && sized.compareAndSet(false, true)) matchHost();
-        state.text(live ? "connected" : "left").styleClass("pill", live ? "pill-live" : "pill-wait");
+        // until the host lets this viewer in, its person is being asked: waiting, not connected (D14)
+        var in = live && session.admitted();
+        state.text(!live ? "left" : in ? "connected" : session.notLetIn() ? "not let in" : "waiting to be let in")
+                .styleClass("pill", in ? "pill-live" : "pill-wait");
         where.text((remote.hostName() == null ? "the host" : remote.hostName())
                    + "  ·  " + (remote.shell() == null ? "a shell" : remote.shell())
                    + "  ·  " + remote.columns() + "x" + remote.rows()

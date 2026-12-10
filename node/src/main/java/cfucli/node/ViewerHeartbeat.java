@@ -78,6 +78,12 @@ final class ViewerHeartbeat implements AutoCloseable {
 
     void beat() {
         var now = System.currentTimeMillis();
+        // Before the host has let this viewer in it says nothing on purpose (its person is being asked): that is waiting,
+        // not silence, and the time it takes is no reason to give up (D14).
+        if (!viewer.admitted()) {
+            heardAt = now;
+            return;
+        }
         if (now - lastPing >= every.toMillis() && pinging.compareAndSet(false, true)) {
             lastPing = now;
             Thread.ofVirtual().name("viewer ping").start(() -> {

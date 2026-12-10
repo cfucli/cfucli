@@ -30,4 +30,6 @@ public final class NodeCard extends NodeCard_A {
     Boolean recording;
     /** A viewer: the host records its own screen, to this file there. */
     String farRecording;
+    /** A viewer not let in yet: "waiting for <host> to let you in", or "<host> did not let you in" (D14); null once in. */
+    String admission;
 }

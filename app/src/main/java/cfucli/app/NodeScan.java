@@ -67,10 +67,17 @@ public final class NodeScan {
                     .pathAnswering(viewer.path("pathAnswering").asBoolean(true) && !"HOST_SILENT".equals(viewer.path("state").asText()))
                     .quietSeconds(viewer.path("quietSeconds").asLong(0))
                     .farRecording(viewer.path("farRecording").asText(null))
+                    .admission(admitting(viewer))
                     .detail("watching " + viewer.path("hostName").asText("a host") + "  ·  "
                             + viewer.path("detail").asText(""));
         }
         return card.role("idle").detail("no session - ready for host or join");
+    }
+
+    /** The words for a viewer the host has not let in (yet), from the node's status; null once it is in (D14). */
+    static String admitting(JsonNode viewer) {
+        var state = viewer.path("state").asText("");
+        return state.equals("WAITING_FOR_HOST") || state.equals("NOT_LET_IN") ? viewer.path("detail").asText(null) : null;
     }
 
     public static String title(NodeCard c) {
@@ -88,7 +95,7 @@ public final class NodeScan {
         if (Boolean.TRUE.equals(c.viewOnly())) return "view only";
         return switch (c.role() == null ? "idle" : c.role()) {
             case "host" -> Boolean.TRUE.equals(c.connected()) ? "live" : "waiting";
-            case "viewer" -> Boolean.TRUE.equals(c.connected()) ? "connected" : "host silent";
+            case "viewer" -> c.admission() != null ? c.admission() : Boolean.TRUE.equals(c.connected()) ? "connected" : "host silent";
             case "unreachable" -> "not answering";
             default -> "idle";
         };
