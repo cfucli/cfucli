@@ -2,6 +2,7 @@ package cfucli.app;
 
 import module java.base;
 import leasegate.core.access.PassphraseGate;
+import leasegate.core.access.Presence;
 import leasegate.frame.SecretField;
 import leasegate.ui.HumanPresence;
 
@@ -35,11 +36,18 @@ final class CfuPresence {
         HumanPresence.passphraseTyped(GATE, field.typedByHand());
     }
 
-    /** For the window's status line. */
+    /** For the window's status line: short, so it fits beside the keys at 1024 px. */
     static String line() {
         var p = GATE.presence();
         if (p.present()) return p.endsAt().map(t -> "F2 approves until " + HHMM.format(t)).orElse("F2 approves");
-        return "passphrase needed: " + p.reason();
+        return "F2 asks the passphrase";
+    }
+
+    /** The whole reason, for the status line's tooltip. */
+    static String why() {
+        var p = GATE.presence();
+        return p.present() ? "You typed your passphrase here: until then F2 approves without it, unless this computer locks,"
+                + " sleeps or goes unused for " + Presence.words(p.idle()) + "." : "Approving asks your passphrase: " + p.reason();
     }
 
     private CfuPresence() {}

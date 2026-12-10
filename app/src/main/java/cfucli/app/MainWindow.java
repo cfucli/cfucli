@@ -201,6 +201,8 @@ public final class MainWindow {
         bar.widthProperty().addListener((o, was, is) -> fitKeys());
         message.widthProperty().addListener((o, was, is) -> fitKeys());
         usage.widthProperty().addListener((o, was, is) -> fitKeys());
+        presenceLine.widthProperty().addListener((o, was, is) -> fitKeys());
+        leaseNote.widthProperty().addListener((o, was, is) -> fitKeys());
         rec.widthProperty().addListener((o, was, is) -> fitKeys());
         this.statusBar = bar;
 
@@ -532,6 +534,7 @@ public final class MainWindow {
                 ? "a lease for " + text(nudged.get(0), "name") + " is nearly over: extend it in Approvals and leases"
                 : nudged.size() + " leases are nearly over: extend them in Approvals and leases");
         presenceLine.setText(snap.queryNode() == null || snap.vaultLocked() ? "" : CfuPresence.line());
+        presenceLine.setTooltip(presenceLine.getText().isEmpty() ? null : new Tooltip(CfuPresence.why()));
         renderKeys();
     }
 
