@@ -41,4 +41,9 @@ public interface Approver {
     default RecordConsent record(String who, String detail) {
         return RecordConsent.NOBODY;
     }
+
+    /** The far side puts a program or script on this machine (Programs): yes only when the person said so, by hand. */
+    default boolean allowProgram(String sessionId, String detail) {
+        return false;
+    }
 }

@@ -13,6 +13,8 @@ final class LoopEnd implements FileEnd {
     final FileMover mover = new FileMover(this);
     final ExecutorService inbox = Executors.newSingleThreadExecutor();
     LoopEnd peer;
+    boolean mayRun = true;
+    java.util.function.Predicate<String> programAnswer = n -> true;
 
     LoopEnd(String name, Settings settings) {
         this.name = name;
@@ -36,6 +38,7 @@ final class LoopEnd implements FileEnd {
     @Override public Settings settings() { return settings; }
     @Override public boolean sameMachine() { return false; }
     @Override public boolean refuse(String what) { return false; }
+    @Override public boolean allowProgram(String xferId, String name, String target, long size) { return ProgramAsk.decide(mayRun, () -> programAnswer.test(name)); }
     @Override public boolean peerShared() { return false; }
     @Override public boolean attached() { return true; }
 

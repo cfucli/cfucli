@@ -36,6 +36,12 @@ public interface ConsentGate {
         return RecordConsent.NOBODY;
     }
 
+    /** A program or script arrives on this machine from the far end: asked every time, a specific yes by hand, even in a leased visit.
+     *  Nobody to ask means no (the password is consent to a session, not to a program). */
+    default boolean allowProgram(String sessionId, String detail) {
+        return false;
+    }
+
     ConsentGate PASSWORD_IS_CONSENT = (sessionId, detail) -> true;
 
     ConsentGate DENY = (sessionId, detail) -> false;

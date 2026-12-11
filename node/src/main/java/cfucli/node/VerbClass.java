@@ -13,7 +13,7 @@ public enum VerbClass {
 
     static final Set<String>
             OPEN_VERBS = Set.of("unlock", "ping"),
-            READ_VERBS = Set.of("presence", "relayUsage", "online", "requests", "locals", "sessions", "summary", "show"),
+            READ_VERBS = Set.of("presence", "relayUsage", "online", "requests", "locals", "sessions", "summary"),
             CONTENT_VERBS = Set.of("screen", "tail", "events", "grep", "jobs", "job", "wait");
 
     public static VerbClass of(String verb, JsonNode args) {

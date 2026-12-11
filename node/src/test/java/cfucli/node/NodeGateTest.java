@@ -280,4 +280,32 @@ class NodeGateTest {
     void aCommandsOwnPassphraseCountsAsTheProof() {
         assertEquals("allowed", code(call("contact", Map.of("do", "add", "passphrase", PASS), Map.of())));
     }
+
+    /** Review L6: the approver in this process is held to what a window over the pipe is held to: a request marked
+     *  "passphrase" is taken only when a passphrase was proved after the question. */
+    @Test
+    void theLocalApproverCannotApproveAPassphraseRequestWithoutAProof() {
+        var scope = new CfuScope(VerbClass.FULL, "cfucli exec", null, true);
+        gate.localApprover(approving(true));
+        var v = gate.asked(me, ProcessTree.rawChain(me.pid()), scope);
+        assertEquals(Verdict.NOT_APPROVED, code(v), "no proof: refused");
+        assertTrue(((Verdict.Refuse) v).message().contains("without the passphrase"), ((Verdict.Refuse) v).message());
+    }
+
+    @Test
+    void theLocalApproverMayApproveAPassphraseRequestAfterAProof() {
+        var scope = new CfuScope(VerbClass.FULL, "cfucli exec", null, true);
+        var inner = approving(true);
+        gate.localApprover(new Approver() {
+            public Optional<Approval.Decision<CfuScope>> attest(Approval.Request<CfuScope> r) {
+                gate.localProved();
+                return inner.attest(r);
+            }
+
+            public Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r) {
+                return inner.trust(r);
+            }
+        });
+        assertEquals("allowed", code(gate.asked(me, ProcessTree.rawChain(me.pid()), scope)));
+    }
 }

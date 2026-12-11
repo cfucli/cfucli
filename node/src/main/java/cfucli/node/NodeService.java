@@ -399,6 +399,32 @@ public final class NodeService implements AutoCloseable {
             public RecordConsent record(String who, String detail) {
                 return consent.record(who, detail);
             }
+
+            public boolean allowProgram(String sessionId, String detail) {
+                var own = consent;
+                if (own != ConsentGate.PASSWORD_IS_CONSENT) return own.allowProgram(sessionId, detail);
+                var window = gate.linked();
+                return window != null && window.allowProgram(sessionId, detail);
+            }
+        };
+    }
+
+    /** Whatever let the visitor in, a program or script the visitor puts on this machine is asked of the person here, by this node's own
+     *  gate and window (item 70): a leased visit, or the password alone, is not a yes to that. */
+    ConsentGate withPrograms(ConsentGate joined) {
+        var person = hostConsent();
+        return new ConsentGate() {
+            public boolean allow(String sessionId, String detail) {
+                return joined.allow(sessionId, detail);
+            }
+
+            public RecordConsent record(String who, String detail) {
+                return joined.record(who, detail);
+            }
+
+            public boolean allowProgram(String sessionId, String detail) {
+                return person.allowProgram(sessionId, detail);
+            }
         };
     }
 
@@ -418,7 +444,7 @@ public final class NodeService implements AutoCloseable {
         var localOnly = Wire.bool(a, "local", false) && !keyed;
         var relay = localOnly ? null : relay();
         host = HostSession.start(store.db(), node, shell, cwd == null ? null : Paths.get(cwd), relay,
-                localOnly ? null : transportName(), HideIp.apply(settings, hideIp(a), contactHideIp), gate, keyed);
+                localOnly ? null : transportName(), HideIp.apply(settings, hideIp(a), contactHideIp), withPrograms(gate), keyed);
         host.onExpiry(why -> expired(why));
         host.onVideoRequest(video.far::handle, video::state);
         sessionChanged();

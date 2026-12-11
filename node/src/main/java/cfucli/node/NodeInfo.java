@@ -11,8 +11,8 @@ import cfucli.relay.Home;
  *  reports it) lets a client tell the node from a later process that got its pid (NodePeer). */
 public record NodeInfo(String node, int port, long pid, long startedAt, String endpoint, long processStart, String kind) {
 
-    /** The node inside the cfucli app, and the one a cli starts where there is no app. A file without it is from an older cfucli. */
-    public static final String APP = "app", HEADLESS = "headless";
+    /** The node inside the cfucli app, the one a cli starts where there is no app, and the node of a session window process (a share or connect window). A file without it is from an older cfucli. */
+    public static final String APP = "app", HEADLESS = "headless", WINDOW = "window";
 
     static final ObjectMapper JSON = new ObjectMapper();
 
@@ -77,6 +77,21 @@ public record NodeInfo(String node, int port, long pid, long startedAt, String e
 
     public boolean processAlive() {
         return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
+    }
+
+    /** True only when the process at this pid is the one the node file was written by (same start time) and its program or
+     *  command line names cfucli. A pid read from a plain file may name anything by now, so nothing is ended on the file
+     *  alone (review L2). Unknown details (the OS gave none) count as no. */
+    public boolean endable() {
+        return ProcessHandle.of(pid).map(ProcessHandle::info).map(i -> endable(i, processStart)).orElse(false);
+    }
+
+    public static boolean endable(ProcessHandle.Info info, long processStart) {
+        if (processStart == 0 || info.startInstant().map(Instant::toEpochMilli).orElse(-1L) != processStart) return false;
+        var text = new StringBuilder(info.command().orElse(""));
+        info.arguments().ifPresent(a -> text.append(' ').append(String.join(" ", a)));
+        info.commandLine().ifPresent(c -> text.append(' ').append(c));
+        return text.toString().toLowerCase(Locale.ROOT).contains("cfucli");
     }
 
     /** Written by a node from before the user-only endpoint (cfucli 0.6 and earlier). */

@@ -59,4 +59,15 @@ class HomeLockTest {
             assertThrows(HomeLock.Held.class, () -> HomeLock.take("default"));
         }
     }
+
+    /** Review L1: the one refused says who holds the lock (pid and program), read past the locked byte. */
+    @Test
+    void aRefusedStartNamesTheHolder() {
+        try (var a = HomeLock.take("who")) {
+            var e = assertThrows(HomeLock.Held.class, () -> HomeLock.take("who"));
+            assertTrue(e.getMessage().contains("held by pid " + ProcessHandle.current().pid()), e.getMessage());
+            // the file itself, as another process would find it
+            assertTrue(HomeLock.holder(HomeLock.file("who")).contains("pid " + ProcessHandle.current().pid()));
+        }
+    }
 }

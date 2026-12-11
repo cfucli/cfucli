@@ -27,6 +27,12 @@ public interface FileEnd {
     /** True when the far end has been refused and told why, so the caller must not proceed. */
     boolean refuse(String what);
 
+    /** A program or script (see {@link Programs}) is being put on this machine by the far end: true only when the person here said
+     *  yes to it specifically, by hand, even when the visit is leased. An end with nobody to ask refuses, which is the default. */
+    default boolean allowProgram(String xferId, String name, String target, long size) {
+        return false;
+    }
+
     /** True when the link the two ends are actually talking over right now is a private wire -
      *  LAN, or a future NAT-punched one - rather than the metered relay. Distinct from
      *  {@link #sameMachine()}: there is still a real transfer to make, but the 256K threshold and

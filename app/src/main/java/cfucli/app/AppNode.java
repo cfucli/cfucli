@@ -56,6 +56,7 @@ final class AppNode {
             return NodeHost.open(NAME, NodeInfo.APP, AppNode::beforeDoor);
         } catch (NodeBusy busy) {
             if (!askTakeOver(busy.held)) {
+                ForeignNodeGuard.ACCEPTED.add(busy.held.pid());
                 problem = busy.getMessage() + ", and it was left running: the window uses that node";
                 return null;
             }
@@ -63,7 +64,25 @@ final class AppNode {
             return NodeHost.open(NAME, NodeInfo.APP, AppNode::beforeDoor);
         } catch (cfucli.node.HomeLock.Held held) {
             problem = held.getMessage();
+            // A program holds the lock and may have left a node file of its own (review N3): unless it runs from this install,
+            // the person is told what it is and decides by hand; without a yes the window never sends it the passphrase.
+            NodeInfo.read(NAME).filter(NodeInfo::processAlive).filter(i -> !ForeignNodeGuard.recognised(i)).ifPresent(i -> {
+                if (askUseHolder(i)) ForeignNodeGuard.ACCEPTED.add(i.pid());
+            });
             return null;
+        }
+    }
+
+    static boolean askUseHolder(NodeInfo held) {
+        var answer = new CompletableFuture<Integer>();
+        Platform.runLater(() -> answer.complete(Dialogs.choose(null, "Another program holds this home's node",
+                "This program holds the node of this home, and it is not part of this cfucli:\n" + describe(held)
+                + "\n\nUse it? The window would send it your passphrase when you unlock. Say no unless you started it yourself.",
+                List.of("No, do not use it", "Yes, I started it"), Icons.TRAY_ACCENT, true)));
+        try {
+            return answer.get() == 1;
+        } catch (InterruptedException | ExecutionException e) {
+            return false;
         }
     }
 

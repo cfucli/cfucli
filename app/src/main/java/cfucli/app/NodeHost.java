@@ -27,7 +27,7 @@ public final class NodeHost implements AutoCloseable {
     }
 
     public static NodeHost open(String node) {
-        return open(node, NodeInfo.APP);
+        return open(node, NodeInfo.WINDOW);
     }
 
     /** The home lock first (it decides a race), then the port file of a node that does not know the lock (an older cfucli). */
@@ -61,7 +61,8 @@ public final class NodeHost implements AutoCloseable {
         try {
             new NodeClient(held.node()).call("shutdown", Map.of(), Duration.ofSeconds(10));
         } catch (RuntimeException e) {
-            ProcessHandle.of(held.pid()).ifPresent(ProcessHandle::destroy);
+            // a pid read from a file is ended only when it is verifiably this node (same start time, a cfucli program): review L2
+            if (held.endable()) ProcessHandle.of(held.pid()).ifPresent(ProcessHandle::destroy);
         }
         var deadline = Instant.now().plus(wait);
         while (Instant.now().isBefore(deadline)) {

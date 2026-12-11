@@ -216,6 +216,15 @@ public final class HostSession implements AutoCloseable, FileEnd {
         return refuseIfRestricted(what);
     }
 
+    /** The visitor puts a program or script on this machine: a visitor who may run commands gets it (logged); one who may not needs the person here (item 70). */
+    @Override
+    public boolean allowProgram(String xferId, String name, String target, long size) {
+        var mayRun = !locked && !viewOnly;
+        var yes = ProgramAsk.decide(mayRun, () -> consent.allowProgram(sessionId(), ProgramAsk.detail(name, target, size)));
+        note((yes ? (mayRun ? "received" : "allowed by the person here") : "refused") + " the program " + name + " (put " + xferId + ")");
+        return yes;
+    }
+
     static final long ROOM_BYTES = 512 * 1024;
 
     @Override
