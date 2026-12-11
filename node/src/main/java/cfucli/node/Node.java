@@ -9,6 +9,7 @@ import cfucli.relay.SettingsStore;
 public final class Node {
 
     public static void main(String[] args) {
+        ProcessDacl.applyIfRelease("node");
         var name = arg(args, "--node", RecordDb.DEFAULT_NODE);
         try {
             HomeLock.take(name);

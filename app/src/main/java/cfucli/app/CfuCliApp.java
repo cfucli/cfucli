@@ -160,6 +160,7 @@ public final class CfuCliApp extends Application {
     }
 
     public static void main(String[] args) {
+        cfucli.node.ProcessDacl.applyIfRelease("cfucli-app");
         VertBar.prepare();
         launch(args);
     }
