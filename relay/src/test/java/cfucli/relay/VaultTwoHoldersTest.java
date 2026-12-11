@@ -53,8 +53,9 @@ class VaultTwoHoldersTest {
         var out = new String(child.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertTrue(child.waitFor(60, TimeUnit.SECONDS) && child.exitValue() == 0, out);
         var secrets = Vault.open("correct horse".toCharArray()).data().secrets();
-        assertEquals(80, secrets.size(), "every write of both processes is in the vault");
-        assertEquals(80, near.data().secrets().size(), "and this holder sees the other's");
+        assertEquals(81, secrets.size(), "every write of both processes is in the vault, and the revision counter");
+        assertEquals(81, Vault.revisionOf(Vault.open("correct horse".toCharArray()).data()), "one revision per write");
+        assertEquals(81, near.data().secrets().size(), "and this holder sees the other's");
         Vault.reset();
     }
 }

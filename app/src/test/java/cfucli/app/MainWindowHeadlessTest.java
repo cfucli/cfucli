@@ -97,7 +97,7 @@ class MainWindowHeadlessTest {
         var t = (String) shown[1];
         assertTrue(t.contains("Choose your cfucli passphrase"), t);
         assertTrue(t.contains("no way to recover"), t);
-        assertTrue(t.contains("6 characters or more"), t);
+        assertTrue(t.contains("10 characters or more"), t);
     }
 
     @Test

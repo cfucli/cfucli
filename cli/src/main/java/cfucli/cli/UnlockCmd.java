@@ -20,7 +20,7 @@ public final class UnlockCmd implements Callable<Integer> {
             return 0;
         }
         var create = !st.path("exists").asBoolean();
-        var pass = create ? Passphrase.askNew("New passphrase (6 characters or more; it cannot be recovered): ", opts.stdin) : Passphrase.ask("Passphrase: ", opts.stdin);
+        var pass = create ? Passphrase.askNew("New passphrase (10 characters or more; it cannot be recovered): ", opts.stdin) : Passphrase.ask("Passphrase: ", opts.stdin);
         if (pass == null) return Exits.USAGE;
         com.fasterxml.jackson.databind.JsonNode r;
         try {

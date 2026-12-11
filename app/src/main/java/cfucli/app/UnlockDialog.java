@@ -55,7 +55,7 @@ final class UnlockDialog {
 
     UnlockDialog(Window owner, NodeService service) {
         var create = !Vault.exists();
-        var pass = Secrets.field(create ? "new passphrase, 6 characters or more" : "passphrase");
+        var pass = Secrets.field(create ? "new passphrase, 10 characters or more" : "passphrase");
         var again = Secrets.field("the same again");
         again.setVisible(create);
         again.setManaged(create);

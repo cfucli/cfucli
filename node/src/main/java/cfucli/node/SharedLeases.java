@@ -164,15 +164,24 @@ final class SharedLeases {
         }
     }
 
+    /** Everything an entry says is sealed, the display fields {@code anchor} and {@code detail} too (audit I3), so
+     *  what {@code cfucli leases} shows cannot be edited by a program that lacks the vault key. */
     static String entryText(String node, JsonNode g) {
+        return legacyEntryText(node, g) + "\n" + g.path("anchor").asText() + "\n" + g.path("detail").asText();
+    }
+
+    /** How entries were sealed before the display fields were: still accepted, so approvals given before an update
+     *  survive it; every entry a node writes now is sealed with {@link #entryText}. */
+    static String legacyEntryText(String node, JsonNode g) {
         return String.join("\n", node, g.path("id").asText(), g.path("epoch").asText(), g.path("tier").asText(),
                 g.path("client").isNull() ? "*" : g.path("client").asText(), g.path("anchorPid").asText(), g.path("anchorStart").asText(),
                 g.path("expiresAt").asText());
     }
 
     static boolean sealed(byte[] key, String node, JsonNode g) {
-        return MessageDigest.isEqual(mac(key, entryText(node, g)).getBytes(StandardCharsets.US_ASCII),
-                g.path("mac").asText("").getBytes(StandardCharsets.US_ASCII));
+        var have = g.path("mac").asText("").getBytes(StandardCharsets.US_ASCII);
+        return MessageDigest.isEqual(mac(key, entryText(node, g)).getBytes(StandardCharsets.US_ASCII), have)
+                || MessageDigest.isEqual(mac(key, legacyEntryText(node, g)).getBytes(StandardCharsets.US_ASCII), have);
     }
 
     static String mac(byte[] key, String text) {

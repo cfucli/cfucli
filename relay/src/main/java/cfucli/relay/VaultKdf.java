@@ -14,10 +14,21 @@ record VaultKdf(String name, int rounds, int memoryKiB, int passes, int lanes) {
             ARGON2ID = new VaultKdf("Argon2id", 0, 65_536, 3, 1),
             PBKDF2 = new VaultKdf("PBKDF2WithHmacSHA256", ROUNDS, 0, 0, 0);
 
+    /** Upper bounds on what a vault file may ask of unlock (audit I2): cfucli writes 64 MiB, 3 passes, 1 lane and
+     *  600 000 rounds; a crafted file asking for more would only make unlock allocate or spin, since a vault is
+     *  sealed under the key its own settings made. Lower settings are not refused: they only lock the user out. */
+    static final int MAX_MEMORY_KIB = 262_144, MAX_PASSES = 10, MAX_LANES = 8, MAX_ROUNDS = 5_000_000;
+
     static VaultKdf read(JsonNode n) {
-        if ("Argon2id".equals(n.path("kdf").asText()))
-            return new VaultKdf("Argon2id", 0, n.path("memoryKiB").asInt(65_536), n.path("passes").asInt(3), n.path("lanes").asInt(1));
-        return new VaultKdf("PBKDF2WithHmacSHA256", n.path("rounds").asInt(ROUNDS), 0, 0, 0);
+        if ("Argon2id".equals(n.path("kdf").asText())) {
+            var k = new VaultKdf("Argon2id", 0, n.path("memoryKiB").asInt(65_536), n.path("passes").asInt(3), n.path("lanes").asInt(1));
+            if (k.lanes < 1 || k.lanes > MAX_LANES || k.passes < 1 || k.passes > MAX_PASSES || k.memoryKiB < 8 * k.lanes || k.memoryKiB > MAX_MEMORY_KIB)
+                throw new IllegalStateException("this vault file asks for key settings cfucli never writes: refusing to unlock it");
+            return k;
+        }
+        var rounds = n.path("rounds").asInt(ROUNDS);
+        if (rounds < 1 || rounds > MAX_ROUNDS) throw new IllegalStateException("this vault file asks for key settings cfucli never writes: refusing to unlock it");
+        return new VaultKdf("PBKDF2WithHmacSHA256", rounds, 0, 0, 0);
     }
 
     boolean argon() {
