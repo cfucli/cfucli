@@ -20,7 +20,7 @@ class ProgramsTest {
 
     /** One end with a scripted person; the far end puts files across. */
     @Test
-    void aProgramIsPlacedOnlyAfterAYesAndATextFileNeverAsks() throws Exception {
+    void anExecCapableVisitorGetsProgramsWithoutAPromptAndARestrictedOneNeedsAYes() throws Exception {
         var home = System.getProperty("user.home");
         var dir = Files.createTempDirectory("programs-test");
         System.setProperty("user.home", dir.toString());
@@ -33,19 +33,26 @@ class ProgramsTest {
                 var src = dir.resolve("src");
                 Files.createDirectories(src);
                 Files.writeString(src.resolve("setup.exe"), "MZ");
-                Files.writeString(src.resolve("notes.txt"), "hello");
                 var out = dir.resolve("out");
                 Files.createDirectories(out);
-                var no = pair[0].mover.put(src.resolve("setup.exe").toString(), out.resolve("setup.exe").toString(), "relay", false, Duration.ofSeconds(20));
+                var s = src.resolve("setup.exe").toString();
+                // may run commands: delivered, nobody asked
+                var free = pair[0].mover.put(s, out.resolve("a.exe").toString(), "relay", false, Duration.ofSeconds(20));
+                assertTrue(free.path("ok").asBoolean(), free.toString());
+                assertEquals(List.of(), asked, "no prompt for a visitor who may exec");
+                assertTrue(Files.exists(out.resolve("a.exe")));
+                // may not: asked; no (or silence) refuses, yes delivers; a text file never asks
+                pair[1].mayRun = false;
+                var no = pair[0].mover.put(s, out.resolve("b.exe").toString(), "relay", false, Duration.ofSeconds(20));
                 assertFalse(no.path("ok").asBoolean(), no.toString());
-                assertFalse(Files.exists(out.resolve("setup.exe")), "refused: not placed");
-                var txt = pair[0].mover.put(src.resolve("notes.txt").toString(), out.resolve("notes.txt").toString(), "relay", false, Duration.ofSeconds(20));
-                assertTrue(txt.path("ok").asBoolean(), txt.toString());
-                assertEquals(List.of("setup.exe"), asked, "only the program was asked about");
+                assertFalse(Files.exists(out.resolve("b.exe")));
+                Files.writeString(src.resolve("n.txt"), "hi");
+                assertTrue(pair[0].mover.put(src.resolve("n.txt").toString(), out.resolve("n.txt").toString(), "relay", false, Duration.ofSeconds(20)).path("ok").asBoolean());
+                assertEquals(List.of("setup.exe"), asked);
                 answer.set(true);
-                var yes = pair[0].mover.put(src.resolve("setup.exe").toString(), out.resolve("setup.exe").toString(), "relay", false, Duration.ofSeconds(20));
+                var yes = pair[0].mover.put(s, out.resolve("c.exe").toString(), "relay", false, Duration.ofSeconds(20));
                 assertTrue(yes.path("ok").asBoolean(), yes.toString());
-                assertTrue(Files.exists(out.resolve("setup.exe")));
+                assertTrue(Files.exists(out.resolve("c.exe")));
             } finally {
                 pair[0].close();
                 pair[1].close();
@@ -53,5 +60,12 @@ class ProgramsTest {
         } finally {
             System.setProperty("user.home", home);
         }
+    }
+
+    /** A host with no window: nobody to ask, so a restricted visitor is refused and an exec-capable one is not. */
+    @Test
+    void headlessFollowsTheSameRule() {
+        assertTrue(ProgramAsk.decide(true, () -> false));
+        assertFalse(ProgramAsk.decide(false, () -> ConsentGate.PASSWORD_IS_CONSENT.allowProgram("s", "d")));
     }
 }
