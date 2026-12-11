@@ -34,7 +34,10 @@ public final class NodeHost implements AutoCloseable {
     public static NodeHost open(String node, String kind) {
         var lock = HomeLock.take(node);
         try {
-            var held = NodeInfo.read(node).filter(NodeInfo::processAlive);
+            // A node of this version holds the home lock, which this process now holds: a live file that names a kind is
+            // a lie (a planted file, a crashed node whose pid was reused) and is simply replaced. Only an older node, which
+            // knows no lock, can hold the name with a file alone (review M3).
+            var held = NodeInfo.read(node).filter(NodeInfo::processAlive).filter(i -> i.kind() == null);
             if (held.isPresent()) throw new NodeBusy(held.get());
             var service = new NodeService(node, SettingsStore.load());
             var server = NodeServer.start(node, service, kind);

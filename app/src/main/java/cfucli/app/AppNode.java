@@ -69,12 +69,12 @@ final class AppNode {
 
     /** One question, over whatever is on screen; ends sessions of the other node, so only on yes. */
     static boolean askTakeOver(NodeInfo held) {
-        var what = held.isApp() ? "another cfucli app" : held.kind() == null ? "a node from an older cfucli" : "a background node";
         var answer = new CompletableFuture<Integer>();
+        // by hand only: a program that clicks must not end another node, nor send the passphrase to whatever answers there (review M3)
         Platform.runLater(() -> answer.complete(Dialogs.choose(null, "A cfucli node is already running",
-                "Your machine already runs " + what + " (pid " + held.pid() + ") that holds this home's node. Stop it and take over? "
-                + "Any session it serves ends. Without it, this window works through that node.",
-                List.of("Leave it running", "Stop it and take over"), Icons.TRAY_ACCENT)));
+                "A node from an older cfucli holds this home's node:\n" + describe(held) + "\n\nStop it and take over? "
+                + "Any session it serves ends. If you leave it running and do not recognise this program, do not type your passphrase here.",
+                List.of("Leave it running", "Stop it and take over"), Icons.TRAY_ACCENT, true)));
         try {
             return answer.get() == 1;
         } catch (InterruptedException | ExecutionException e) {
@@ -86,6 +86,14 @@ final class AppNode {
      *  by InProcessNode) from now until something ends it. Not for the node of a session window. */
     static void proved(cfucli.node.NodeService service) {
         if (isMain(service.nodeName())) service.trustOwnProcess();
+    }
+
+    /** What the person needs to recognise the holder: its program, when it started, its pid. */
+    static String describe(NodeInfo held) {
+        var h = ProcessHandle.of(held.pid());
+        var image = h.flatMap(p -> p.info().command()).orElse("(unknown program)");
+        var start = h.flatMap(p -> p.info().startInstant()).map(Object::toString).orElse("unknown time");
+        return image + "\nstarted " + start + ", pid " + held.pid();
     }
 
     /** Ends the node with the app: sessions, pipe door, store. */
