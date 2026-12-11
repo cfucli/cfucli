@@ -32,6 +32,12 @@ public final class NodeHost implements AutoCloseable {
 
     /** The home lock first (it decides a race), then the port file of a node that does not know the lock (an older cfucli). */
     public static NodeHost open(String node, String kind) {
+        return open(node, kind, s -> {});
+    }
+
+    /** {@code beforeDoor}: runs on the new service before its endpoint opens, so the consent gate and the approver are
+     *  in place from the first call that can reach it (review L3). */
+    public static NodeHost open(String node, String kind, Consumer<NodeService> beforeDoor) {
         var lock = HomeLock.take(node);
         try {
             // A node of this version holds the home lock, which this process now holds: a live file that names a kind is
@@ -40,6 +46,7 @@ public final class NodeHost implements AutoCloseable {
             var held = NodeInfo.read(node).filter(NodeInfo::processAlive).filter(i -> i.kind() == null);
             if (held.isPresent()) throw new NodeBusy(held.get());
             var service = new NodeService(node, SettingsStore.load());
+            beforeDoor.accept(service);
             var server = NodeServer.start(node, service, kind);
             return new NodeHost(node, service, server, lock);
         } catch (RuntimeException | Error e) {

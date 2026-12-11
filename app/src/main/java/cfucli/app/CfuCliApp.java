@@ -52,8 +52,7 @@ public final class CfuCliApp extends Application {
         var host = AppNode.host();
         if (host == null || w == null) return;
         var service = host.service();
-        service.gate().localApprover(FxApprover.inProcess(service));
-        service.consent(new FxConsentGate(() -> w.stage.isShowing() ? w.stage : null));
+        AppNode.window = w;
         service.window(new StageControl(w.stage));
         service.alsoOnShutdown(() -> Platform.runLater(w.exit));
     }

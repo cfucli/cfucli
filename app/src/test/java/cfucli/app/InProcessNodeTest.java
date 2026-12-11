@@ -65,10 +65,23 @@ class InProcessNodeTest {
         assertTrue(NodeInfo.read("ip").orElseThrow().isApp());
     }
 
-    /** No remote path reaches InProcessNode: nothing in the node module (which the pipe, the cli and every verb live in)
-     *  names it, and in the app only the window builds one. */
+    /** The tripwire for the class: only the window builds an InProcessNode. */
     @Test
-    void onlyTheWindowBuildsOne() throws IOException {
+    void onlyTheWindowNamesInProcessNode() throws IOException {
+        assertEquals(List.of("app/InProcessNode.java", "app/MainWindow.java"), callers("InProcessNode", false));
+    }
+
+    /** The property the review asked for: the node's dispatch (which skips NodeGate) is called, in all main sources, only by the
+     *  pipe server after the gate, and by the window and approver code of the app itself. A new caller anywhere else fails here
+     *  and has to be added to this list on purpose. */
+    @Test
+    void onlyTheseFilesCallDispatchWhichSkipsTheGate() throws IOException {
+        assertEquals(List.of("app/CfuCliApp.java", "app/FxApprover.java", "app/HostWindow.java", "app/InProcessNode.java",
+                "app/MainWindow.java", "app/UnlockDialog.java", "app/ViewerWindow.java", "node/NodeServer.java", "node/NodeService.java"),
+                callers("dispatch(", true));
+    }
+
+    static List<String> callers(String needle, boolean allModules) throws IOException {
         var here = Path.of("").toAbsolutePath();
         var root = here.getFileName().toString().equals("app") ? here.getParent() : here;
         var users = new ArrayList<String>();
@@ -78,13 +91,13 @@ class InProcessNodeTest {
             try (var files = Files.walk(src)) {
                 files.filter(f -> f.toString().endsWith(".java")).forEach(f -> {
                     try {
-                        if (Files.readString(f).contains("InProcessNode")) users.add(module + "/" + f.getFileName());
+                        if (Files.readString(f).contains(needle)) users.add(module + "/" + f.getFileName());
                     } catch (IOException e) {
                         throw new UncheckedIOException(e);
                     }
                 });
             }
         }
-        assertEquals(List.of("app/InProcessNode.java", "app/MainWindow.java"), users.stream().sorted().toList());
+        return users.stream().sorted().toList();
     }
 }

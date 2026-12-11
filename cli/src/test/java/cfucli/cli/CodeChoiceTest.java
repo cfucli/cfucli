@@ -1,7 +1,6 @@
 package cfucli.cli;
 
 import module java.base;
-import cfucli.relay.SelfJvm;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -21,7 +20,6 @@ class CodeChoiceTest {
         assertTrue(env.getOrDefault("JAVA_TOOL_OPTIONS", "").isEmpty() || env.get("JAVA_TOOL_OPTIONS").startsWith("-Duser.home="),
                 "only our own home flag may remain (native image): " + env.get("JAVA_TOOL_OPTIONS"));
         assertEquals("1", env.get("KEEP"));
-        assertFalse(SelfJvm.scrub(new ProcessBuilder("x")).environment().containsKey("JAVA_TOOL_OPTIONS") && false);
     }
 
     @Test

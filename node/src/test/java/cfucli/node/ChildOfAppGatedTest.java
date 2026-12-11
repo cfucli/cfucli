@@ -36,6 +36,10 @@ class ChildOfAppGatedTest {
     @Test
     void aChildProcessOfTheAppIsGatedLikeAnyoneElse() {
         var gate = new NodeGate(() -> VaultState.PRESENT, p -> {});
+        var me = PeerIdentity.resolve(ProcessHandle.current().pid());
+        gate.windows.add(me);
+        assertEquals("allowed", gate.admit(me, () -> ProcessTree.rawChain(me.pid()), "exec", Wire.request("exec", Map.of()).get("args"), null, () -> {}) instanceof Verdict.Refuse ? "refused" : "allowed",
+                "the trusted parent itself passes");
         var args = Wire.request("exec", Map.of()).get("args");
         var verdict = gate.admit(kid, () -> ProcessTree.rawChain(kid.pid()), "exec", args, null, () -> {});
         assertInstanceOf(Verdict.Refuse.class, verdict, "a child of the app gets no free pass");

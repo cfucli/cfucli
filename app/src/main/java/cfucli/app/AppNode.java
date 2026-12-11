@@ -53,14 +53,14 @@ final class AppNode {
     /** Tries the name; when another process holds it, asks whether to stop it and take over. */
     static NodeHost take() {
         try {
-            return NodeHost.open(NAME, NodeInfo.APP);
+            return NodeHost.open(NAME, NodeInfo.APP, AppNode::beforeDoor);
         } catch (NodeBusy busy) {
             if (!askTakeOver(busy.held)) {
                 problem = busy.getMessage() + ", and it was left running: the window uses that node";
                 return null;
             }
             NodeHost.evict(busy.held, Duration.ofSeconds(20));
-            return NodeHost.open(NAME, NodeInfo.APP);
+            return NodeHost.open(NAME, NodeInfo.APP, AppNode::beforeDoor);
         } catch (cfucli.node.HomeLock.Held held) {
             problem = held.getMessage();
             return null;
@@ -86,6 +86,34 @@ final class AppNode {
      *  by InProcessNode) from now until something ends it. Not for the node of a session window. */
     static void proved(cfucli.node.NodeService service) {
         if (isMain(service.nodeName())) service.trustOwnProcess();
+    }
+
+    /** The main window, once the tray has built it (CfuCliApp.wire); the consent prompt shows over it when it shows. */
+    static volatile MainWindow window;
+
+    static javafx.stage.Stage ownerStage() {
+        var w = window;
+        return w != null && w.stage.isShowing() ? w.stage : null;
+    }
+
+    /** Before the endpoint opens: no moment where the one-time password alone is the consent, and an agent's call finds
+     *  the approval window (review L3). Built on the FX thread, which the toolkit's own objects need. */
+    static void beforeDoor(cfucli.node.NodeService service) {
+        var done = new CompletableFuture<Void>();
+        Platform.runLater(() -> {
+            try {
+                service.gate().localApprover(FxApprover.inProcess(service));
+                service.consent(new FxConsentGate(AppNode::ownerStage));
+                done.complete(null);
+            } catch (Throwable t) {
+                done.completeExceptionally(t);
+            }
+        });
+        try {
+            done.get(30, TimeUnit.SECONDS);
+        } catch (InterruptedException | ExecutionException | TimeoutException e) {
+            throw new IllegalStateException("the approval window could not be set up: " + e.getMessage(), e);
+        }
     }
 
     /** What the person needs to recognise the holder: its program, when it started, its pid. */
