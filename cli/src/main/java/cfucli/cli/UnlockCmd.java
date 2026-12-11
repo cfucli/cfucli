@@ -12,6 +12,9 @@ public final class UnlockCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
 
+    @Option(names = "--test-vault", description = "When this makes the vault: make it a TEST vault, which a java agent may sit in the process of. For scripts and test runners only; never for a vault that holds anything real.")
+    boolean testVault;
+
     @Override
     public Integer call() {
         var st = opts.client().call("vault", Map.of(), Duration.ofSeconds(10));
@@ -24,7 +27,7 @@ public final class UnlockCmd implements Callable<Integer> {
         if (pass == null) return Exits.USAGE;
         com.fasterxml.jackson.databind.JsonNode r;
         try {
-            r = opts.client().call("unlock", Map.of("passphrase", new String(pass), "create", create), Duration.ofMinutes(1));
+            r = opts.client().call("unlock", Map.of("passphrase", new String(pass), "create", create, "test", create && testVault),Duration.ofMinutes(1));
         } catch (cfucli.node.NodeException e) {
             if (create) throw e;
             Out.err("cfucli: " + e.getMessage());

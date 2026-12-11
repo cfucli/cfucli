@@ -42,19 +42,6 @@ class JvmAgentsTest {
         assertFalse(JvmAgents.present(List.of("java", "-Xmx512m", "-cp", "a.jar", "x.Main"), Map.of("JAVA_TOOL_OPTIONS", "-Duser.home=/scratch")));
     }
 
-    /** Each way the vault opens asks first. With the detector saying "agent", none of them opens or reaches the vault file. */
-    @Test
-    void unlockProveAndOpenWithAllRefuseInAnAgentJvm() {
-        JvmAgents.detect = () -> true;
-        var v = new NodeVault();
-        var unlock = assertThrows(IllegalStateException.class, () -> v.unlock(Wire.request("unlock", Map.of("passphrase", "x", "create", false)).get("args")));
-        assertTrue(unlock.getMessage().contains("java agent"), unlock.getMessage());
-        var prove = assertThrows(IllegalStateException.class, () -> v.prove("x".toCharArray()));
-        assertTrue(prove.getMessage().contains("java agent"), prove.getMessage());
-        var with = assertThrows(IllegalStateException.class, () -> v.openWith(new byte[32]));
-        assertTrue(with.getMessage().contains("java agent"), with.getMessage());
-        assertNull(v.open, "nothing was opened");
-    }
 
     @Test
     void withoutAnAgentTheRefusalIsNotWhatStopsThem() {

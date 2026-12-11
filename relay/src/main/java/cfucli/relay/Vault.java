@@ -33,6 +33,11 @@ public final class Vault {
     /** The highest revision this process has seen or written (audit L1): an older copy of the file put back is refused. */
     long highest;
     static final String REVISION = "vault-revision";
+    /** The test mark (PRP 001C): an entry in the secrets map, so it is inside the sealed contents, survives every re-encryption
+     *  and passphrase change, and an older cfucli keeps it like any secret it does not know (it opens the vault as usual and
+     *  does not show it). Set only by {@link #markTest} (the node lets that through only with the passphrase) or at creation. */
+    static final String TEST = "test-vault";
+    static final Map<String, String> MARK = Map.of("v", "1");
 
     Vault(byte[] key, byte[] salt, VaultKdf kdf, VaultData data) {
         this.key = key;
@@ -87,12 +92,18 @@ public final class Vault {
     }
 
     public static Vault create(char[] passphrase) {
+        return create(passphrase, false);
+    }
+
+    /** {@code test}: made as a test vault ({@link #isTest}), for scripts that start cfucli under a java agent. */
+    public static Vault create(char[] passphrase, boolean test) {
         if (exists()) throw new IllegalStateException("a vault already exists: unlock it, or cfucli vault reset");
         checkNew(passphrase);
         return VaultFile.locked(() -> {
             if (exists()) throw new IllegalStateException("a vault already exists: unlock it, or cfucli vault reset");
             var salt = random(SALT);
-            var v = new Vault(VaultKdf.ARGON2ID.derive(passphrase, salt), salt, VaultKdf.ARGON2ID, VaultData.fresh());
+            var v = new Vault(VaultKdf.ARGON2ID.derive(passphrase, salt), salt, VaultKdf.ARGON2ID,
+                    test ? VaultData.fresh().withSecret(TEST, MARK) : VaultData.fresh());
             v.save();
             return v;
         });
@@ -146,6 +157,16 @@ public final class Vault {
         } catch (IOException | GeneralSecurityException e) {
             throw new IllegalStateException("cannot read " + path() + ": " + e.getMessage(), e);
         }
+    }
+
+    /** Whether this is a test vault: the one kind a java agent may sit in the process of (JvmAgents in the node). */
+    public boolean isTest() {
+        return data().secrets().containsKey(TEST);
+    }
+
+    /** Marks this vault as a test vault for good (there is no way back). The caller has proved the passphrase. */
+    public void markTest() {
+        change(d -> d.withSecret(TEST, MARK));
     }
 
     /** The key this vault is open with, to hand to another cfucli process the human approved. */

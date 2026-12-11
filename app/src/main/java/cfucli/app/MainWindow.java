@@ -421,6 +421,8 @@ public final class MainWindow {
             try {
                 var s = read();
                 Platform.runLater(() -> {
+                    var title = s.vault() != null && s.vault().path("testVault").asBoolean(false) ? "cfucli - TEST VAULT" : "cfucli";
+                    if (!title.equals(stage.getTitle())) stage.setTitle(title);
                     // Re-drawing rebuilds the view, which would reset scrolling and focus every few
                     // seconds; so only when something actually changed.
                     if (s.key().equals(snap.key()) && !snap.nodes().isEmpty() && !RecordControl.changed(s.nodes())) return;

@@ -6,7 +6,7 @@ import cfucli.node.VaultForget;
 import picocli.CommandLine.*;
 
 @Command(name = "vault", description = "This machine's vault: status, its public key, or reset.",
-        subcommands = {VaultKeyCmd.class, VaultPassphraseCmd.class, VaultResetCmd.class})
+        subcommands = {VaultKeyCmd.class, VaultPassphraseCmd.class, VaultResetCmd.class, VaultMarkTestCmd.class})
 public final class VaultCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
@@ -20,7 +20,28 @@ public final class VaultCmd implements Callable<Integer> {
         }
         if (!r.path("exists").asBoolean()) Out.line("No vault yet: cfucli unlock creates one.");
         else if (!r.path("unlocked").asBoolean()) Out.line("Locked: cfucli unlock.");
-        else Out.line("Unlocked. Machine key " + r.path("fingerprint").asText());
+        else Out.line("Unlocked. Machine key " + r.path("fingerprint").asText() + (r.path("testVault").asBoolean() ? "  TEST VAULT" : ""));
+        return 0;
+    }
+}
+
+@Command(name = "mark-test", description = {
+        "Mark this vault as a TEST vault, for good: a java agent may then sit in the process of a cfucli that opens it (test runners need that to press keys on a machine with no hand).",
+        "Asks the passphrase. Never do this to a vault that holds anything real: there is no way back."})
+final class VaultMarkTestCmd implements Callable<Integer> {
+
+    @Mixin CommonOpts opts;
+
+    @Override
+    public Integer call() {
+        var pass = Passphrase.ask("Passphrase: ", opts.stdin);
+        if (pass == null) return Exits.USAGE;
+        try {
+            opts.client().call("vault", Map.of("do", "mark-test", "passphrase", new String(pass)), Duration.ofMinutes(1));
+        } finally {
+            Arrays.fill(pass, '\0');
+        }
+        Out.line("Marked: this is now a TEST vault.");
         return 0;
     }
 }

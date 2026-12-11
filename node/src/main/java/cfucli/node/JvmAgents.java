@@ -44,8 +44,9 @@ final class JvmAgents {
         return Arrays.stream(s.split("\\s+")).map(x -> x.replace("\"", "").replace("'", "")).filter(x -> !x.isEmpty()).toList();
     }
 
-    static void refuse() {
-        if (detect.getAsBoolean()) throw new IllegalStateException("this cfucli runs with a java agent, which could read the vault: it is not unlocked here."
+    /** {@code testVault}: the vault about to be opened (or made) carries the sealed test mark, the one kind that is let through. */
+    static void refuse(boolean testVault) {
+        if (!testVault && detect.getAsBoolean()) throw new IllegalStateException("this cfucli runs with a java agent, which could read the vault: it is not unlocked here."
                 + " Start cfucli without -javaagent, -agentlib, -agentpath, -Xrun, -Xdebug or JAVA_TOOL_OPTIONS naming one");
     }
 
