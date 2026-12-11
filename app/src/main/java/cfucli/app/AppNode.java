@@ -83,7 +83,7 @@ final class AppNode {
     }
 
     /** A passphrase typed in this app was accepted by the app's own node: the app is let in (trusted over the pipe and
-     *  by InProcessNode) from now until something ends it. Not for the node of a session window. */
+     *  by the window's direct line) from now until something ends it. Not for the node of a session window. */
     static void proved(cfucli.node.NodeService service) {
         if (isMain(service.nodeName())) service.trustOwnProcess();
     }
