@@ -33,7 +33,7 @@ final class JvmAgents {
     }
 
     static Source compute() {
-        var args = new ArrayList<>(split(ProcessHandle.current().info().commandLine().orElse("")));
+        var args = new ArrayList<>(jvmOptions(split(ProcessHandle.current().info().commandLine().orElse(""))));
         try {
             // the launcher's own record of the options it gave the JVM: on the runner the process table gave no command line for
             // the java process, and an agent named there went unseen. It lists what JAVA_TOOL_OPTIONS supplied too, which is why the
@@ -62,6 +62,28 @@ final class JvmAgents {
     /** On the command line: an @argfile or an options file the JVM reads (its own parser, not ours): unknown, so treated like an agent. */
     static boolean unknownOnCommandLine(List<String> args) {
         return args.stream().anyMatch(t -> (t.startsWith("@") && t.length() > 1) || t.contains("-XX:VMOptionsFile") || t.contains("-XX:Flags="));
+    }
+
+    /** Options that take their value as the next word. */
+    static final Set<String> WITH_VALUE = Set.of("-cp", "-classpath", "--class-path", "-p", "--module-path", "--upgrade-module-path", "--add-modules",
+            "--add-opens", "--add-exports", "--add-reads", "--patch-module", "--limit-modules", "--source");
+
+    /** Only the JVM's own options out of a process-table command line, which also carries the program's arguments (a contact or a
+     *  file named @alice is the program's, not an @argfile): everything between the java executable and the main class, or the
+     *  jar after -jar. A command line with no java executable (the jr exe, which bakes its options in) has none to look at. */
+    static List<String> jvmOptions(List<String> cmd) {
+        var exe = java.util.regex.Pattern.compile("(?i).*[\\\\/]?javaw?(\\.exe)?$");
+        var i = 0;
+        while (i < cmd.size() && !exe.matcher(cmd.get(i)).matches()) i++;
+        var out = new ArrayList<String>();
+        for (i++; i < cmd.size(); i++) {
+            var t = cmd.get(i);
+            if (!t.startsWith("-") && !t.startsWith("@")) break;
+            out.add(t);
+            if (t.equals("-jar") || t.equals("-m") || t.equals("--module")) break;
+            if (WITH_VALUE.contains(t) && i + 1 < cmd.size()) out.add(cmd.get(++i));
+        }
+        return out;
     }
 
     static Source classify(List<String> args, Map<String, String> env) {
