@@ -1721,7 +1721,6 @@ public final class MainWindow {
         act("Starting the node", () -> {
             AppNode.host = AppNode.take();
             startFailure = AppNode.problem;
-            if (AppNode.host != null) AppNode.host.service().trustOwnProcess();
             if (AppNode.host == null) throw new IllegalStateException(Objects.toString(AppNode.problem, "the node did not start"));
             Platform.runLater(() -> CfuCliApp.wire(this));
             return "node started";

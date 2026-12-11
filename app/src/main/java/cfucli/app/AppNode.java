@@ -31,10 +31,7 @@ final class AppNode {
         Thread.ofPlatform().name("app-node").daemon().start(() -> {
             try {
                 host = take();
-                if (host != null) {
-                    host.service().trustOwnProcess();
-                    whenUp.run();
-                }
+                if (host != null) whenUp.run();
             } catch (RuntimeException e) {
                 problem = Dialogs.reason(e);
                 System.err.println("[cfucli-app] the node did not start: " + problem);
@@ -83,6 +80,12 @@ final class AppNode {
         } catch (InterruptedException | ExecutionException e) {
             return false;
         }
+    }
+
+    /** A passphrase typed in this app was accepted by the app's own node: the app is let in (trusted over the pipe and
+     *  by InProcessNode) from now until something ends it. Not for the node of a session window. */
+    static void proved(cfucli.node.NodeService service) {
+        if (isMain(service.nodeName())) service.trustOwnProcess();
     }
 
     /** Ends the node with the app: sessions, pipe door, store. */

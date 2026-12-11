@@ -117,7 +117,26 @@ public final class NodeService implements AutoCloseable {
      *  of this node, so it can name the windows it starts and hand them the vault (VaultHandover). Not its children: a
      *  hosted shell is gated like any other caller, and so is an agent running in it. */
     public void trustOwnProcess() {
-        gate.windows.add(leasegate.core.win.PeerIdentity.resolve(ProcessHandle.current().pid()));
+        gate.windows.add(ownPeer());
+    }
+
+    /** Whether the app's own process is trusted now: it proved the passphrase (typed in the app, accepted), and nothing
+     *  ended that since ({@code leases clear} does). The window reads this as "let in". */
+    public boolean ownProcessTrusted() {
+        return gate.trustedWindow(ownPeer());
+    }
+
+    /** No vault was ever made: there is no passphrase to prove, and the gate lets everything in, as it does on the pipe. */
+    public boolean noVaultYet() {
+        return vault.state() == VaultState.NONE_YET;
+    }
+
+    volatile leasegate.core.win.PeerIdentity ownPeer;
+
+    leasegate.core.win.PeerIdentity ownPeer() {
+        var p = ownPeer;
+        if (p == null) ownPeer = p = leasegate.core.win.PeerIdentity.resolve(ProcessHandle.current().pid());
+        return p;
     }
 
     public NodeGate gate() {

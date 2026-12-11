@@ -2,12 +2,20 @@ package cfucli.app;
 
 import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import cfucli.node.NodeException;
 import cfucli.node.NodeLink;
 import cfucli.node.NodeService;
+import cfucli.node.VerbClass;
 import cfucli.node.Wire;
 
 /** The window's way to the node that lives in its own process: the verb goes straight to the node's dispatch, not
- *  over the pipe, so the window needs no "trusted window" standing, no approver link and no passphrase to be let in.
+ *  over the pipe, so the window needs no approver link and no passphrase for the pipe.
+ *  <p>
+ *  It keeps the one rule the pipe had for a window: until a passphrase typed in this app has been accepted, only OPEN
+ *  verbs run (and the verbs that carry the passphrase themselves). A program that clicks the window while the vault was
+ *  opened elsewhere gets nothing until the person has typed the passphrase here; {@code vault status} says
+ *  {@code trusted: false}, which shows the "let this window in" screen. {@code leases clear} ends the trust again.
  *  <p>
  *  It is for UI code only. Nothing a remote caller controls reaches it: a cli, an agent or a shell in a hosted
  *  session talks to the pipe, where NodeGate decides, and a hosted shell is a child of this process but never this
@@ -16,6 +24,8 @@ import cfucli.node.Wire;
 public final class InProcessNode implements NodeLink {
 
     static final String FX_THREAD = "JavaFX Application Thread";
+    /** The verbs that check a passphrase themselves; one accepted proves the person is at this window. */
+    static final Set<String> CHECKED = Set.of("unlock", "vault", "contact", "approvals");
 
     final NodeService service;
 
@@ -30,6 +40,13 @@ public final class InProcessNode implements NodeLink {
     @Override
     public JsonNode call(String verb, Map<String, Object> args, Duration timeout) {
         if (onFxThread()) throw new IllegalStateException("a node call must not run on the FX thread: " + verb);
-        return service.dispatch(verb, Wire.request(verb, args).get("args"));
+        var a = Wire.request(verb, args).get("args");
+        var typed = CHECKED.contains(verb) && !Wire.str(a, "passphrase", "").isEmpty();
+        if (VerbClass.of(verb, a) != VerbClass.OPEN && !typed && !service.ownProcessTrusted() && !service.noVaultYet())
+            throw new NodeException("this window is not let in yet: type your passphrase here once", "passphrase");
+        var result = service.dispatch(verb, a);
+        if (typed) service.trustOwnProcess();
+        if (verb.equals("vault") && result instanceof ObjectNode o) o.put("trusted", service.ownProcessTrusted());
+        return result;
     }
 }
