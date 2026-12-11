@@ -37,9 +37,9 @@
             <artifactId>leasegate-core</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.jetbrains.pty4j</groupId>
-            <artifactId>pty4j</artifactId>
-            <version>${pty4j.version}</version>
+            <groupId>io.github.fxterm</groupId>
+            <artifactId>fxterm-pty4jffm</artifactId>
+            <version>${pty4jffm.version}</version>
         </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>

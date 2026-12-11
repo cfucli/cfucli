@@ -26,15 +26,14 @@
         <datahelper.version>2.0</datahelper.version>
         <picocli.version>4.7.7</picocli.version>
         <slf4j.version>2.0.18</slf4j.version>
-        <!-- jeditermfx 1.1.0 is the released one on Central; it was built against JavaFX 19 and
-             pty4j 0.12.25. pty4j is pinned to that same 0.12.25 rather than the newer 0.13.x so
-             there is one native pty binding in the tree, not two. JavaFX is taken to 25 to match
+        <!-- jeditermfx 1.1.0 is the released one on Central; it was built against JavaFX 19. The shell
+             runs on pty4jffm (FFM, no JNA, no native files; fxterm/pty4jffm). JavaFX is taken to 25 to match
              the JDK; drop to 21 if the terminal widget turns out to touch something removed. -->
         <jeditermfx.version>1.1.0</jeditermfx.version>
         <luvjfx.version>1.0</luvjfx.version>
-        <pty4j.version>0.12.25</pty4j.version>
         <!-- the node's local endpoint, process chains, leases and the approval windows (PRP 000W) -->
         <leasegate.version>0.5.1</leasegate.version>
+        <pty4jffm.version>0.1.0</pty4jffm.version>
         <javafx.version>25.0.4</javafx.version>
         <!-- the tray icon and its JavaFX menu through FFM on Windows, macOS and Linux, no java.awt (PRP 0012) -->
         <fxtray.version>0.1</fxtray.version>
@@ -44,13 +43,7 @@
         <shade.plugin.version>3.6.0</shade.plugin.version>
     </properties>
 
-    <!-- pty4j pulls org.jetbrains.pty4j:purejavacomm, which is not on Maven Central. jeditermfx's
-         own pom declares the same repository for the same reason. -->
     <repositories>
-        <repository>
-            <id>jetbrains-intellij-dependencies</id>
-            <url>https://packages.jetbrains.team/maven/p/ij/intellij-dependencies</url>
-        </repository>
         <!-- littlejlib-weakpass is a snapshot until cfucli is done (user, 2026-12-05) -->
         <repository>
             <id>central-snapshots</id>

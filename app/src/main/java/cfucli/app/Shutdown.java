@@ -31,7 +31,7 @@ public final class Shutdown {
         } catch (RuntimeException ignored) {
         }
         Platform.exit();
-        // pty4j and the relay both keep non-daemon threads alive in some states, and a window a
+        // The relay keeps non-daemon threads alive in some states (pty4j did too), and a window a
         // person closed must not leave a process behind in the task manager.
         new Thread(() -> {
             try {
