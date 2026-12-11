@@ -2,6 +2,7 @@ package cfucli.app;
 
 import module java.base;
 import javafx.application.Platform;
+import cfucli.node.NodeInfo;
 
 /** cfucli's one Exit: the rail's button, the tray menu's row, and the window's close when the desktop has no tray all
  *  come here, and it has one meaning: everything ends. The node lives in this process, so its sessions end with it;
@@ -92,7 +93,9 @@ final class ExitCfucli {
             w.nodeCall.apply(n.node(), "shutdown");
         } catch (RuntimeException e) {
             System.err.println("[cfucli-app] stopping node " + n.node() + ": " + Dialogs.reason(e));
-            if (n.pid() != null) ProcessHandle.of(n.pid()).ifPresent(ProcessHandle::destroy);
+            // only the process the node file was written by, and only a cfucli program (review L2)
+            if (n.pid() != null) NodeInfo.read(n.node()).filter(i -> i.pid() == n.pid() && i.endable())
+                    .ifPresent(i -> ProcessHandle.of(i.pid()).ifPresent(ProcessHandle::destroy));
         }
     }
 
