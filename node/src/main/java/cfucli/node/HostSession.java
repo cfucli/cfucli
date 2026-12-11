@@ -216,6 +216,14 @@ public final class HostSession implements AutoCloseable, FileEnd {
         return refuseIfRestricted(what);
     }
 
+    /** The visitor puts a program or script on this machine: the person at it is asked, every time (item 70). */
+    @Override
+    public boolean allowProgram(String xferId, String name, String target, long size) {
+        var yes = consent.allowProgram(sessionId(), ProgramAsk.detail(name, target, size));
+        note((yes ? "allowed" : "refused") + " the program " + name + " (put " + xferId + ")");
+        return yes;
+    }
+
     static final long ROOM_BYTES = 512 * 1024;
 
     @Override

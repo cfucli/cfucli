@@ -51,6 +51,26 @@ public final class FxConsentGate implements ConsentGate {
         }
     }
 
+    /** The far side puts a program or script on this machine (item 70): its own question, F2 by hand, Esc refuses, silence refuses.
+     *  It is a speed bump, not a malware check, and the text says so. */
+    @Override
+    public boolean allowProgram(String sessionId, String detail) {
+        var answer = new CompletableFuture<Boolean>();
+        Platform.runLater(() -> ask(sessionId, detail, answer, "Someone sends a program to this machine",
+                "A program or script can do anything you can. cfucli only looks at the file name, not inside the file, so this is a speed bump and not a malware check. "
+                + "Allow it only if you expect it. Here F2 allows, Esc refuses.", "accept a program", "A program or script is saved on this machine."));
+        try {
+            return answer.get(limit.toSeconds() + 5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            Platform.runLater(this::dismiss);
+            return false;
+        } catch (TimeoutException | ExecutionException e) {
+            Platform.runLater(this::dismiss);
+            return false;
+        }
+    }
+
     /** A contact's knock: the window that also offers a lease or a standing yes. */
     @Override
     public cfucli.node.Grant decide(String contact, String detail) {
@@ -91,6 +111,12 @@ public final class FxConsentGate implements ConsentGate {
     }
 
     void ask(String sessionId, String detail, CompletableFuture<Boolean> answer) {
+        ask(sessionId, detail, answer, "Someone is joining this machine",
+                "They will see this shell and be able to type into it. You keep typing too, and F2 in the session window locks them out at any moment. Here F2 allows, Esc refuses.",
+                "let them join", "Someone joins the shell of this machine.");
+    }
+
+    void ask(String sessionId, String detail, CompletableFuture<Boolean> answer, String heading, String explain, String confirmWhat, String confirmBody) {
         var stage = new Stage(StageStyle.UTILITY);
         open.set(stage);
         var left = new AtomicLong(limit.toSeconds());
@@ -98,15 +124,14 @@ public final class FxConsentGate implements ConsentGate {
         var countdown = label("").styleClass("subtitle");
 
         var root = vbox($ -> $.spacing(12).padding(18)).nodes(
-                label("Someone is joining this machine").styleClass("title"),
+                label(heading).styleClass("title"),
                 label(detail).styleClass("subtitle"),
                 label("session " + Ids.prettySessionId(sessionId)).styleClass("mono"),
-                wrapped("They will see this shell and be able to type into it. You keep typing too, "
-                        + "and F2 in the session window locks them out at any moment. Here F2 allows, Esc refuses."),
+                wrapped(explain),
                 countdown,
                 hbox($ -> $.spacing(10)).nodes(
                         button("F2  Allow").styleClass("primary").onAction(e -> {
-                            if (Physical.byHand(e) && System.nanoTime() - opened.get() >= ContactPrompt.DEAF.toNanos()) decide(stage, answer, true);
+                            if (Physical.byHand(e) && System.nanoTime() - opened.get() >= ContactPrompt.DEAF.toNanos()) decide(stage, answer, true, confirmWhat, confirmBody);
                         }),
                         button("Esc  Refuse").styleClass("danger").onAction(e -> decide(stage, answer, false))));
 
@@ -117,7 +142,7 @@ public final class FxConsentGate implements ConsentGate {
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             e.consume();
             if (System.nanoTime() - opened.get() < ContactPrompt.DEAF.toNanos()) return;
-            if (Keys.plain(e, KeyCode.F2)) decide(stage, answer, true);
+            if (Keys.plain(e, KeyCode.F2)) decide(stage, answer, true, confirmWhat, confirmBody);
             else if (Keys.plain(e, KeyCode.N) || Keys.plain(e, KeyCode.ESCAPE)) decide(stage, answer, false);
         });
 
@@ -152,7 +177,11 @@ public final class FxConsentGate implements ConsentGate {
     }
 
     void decide(Stage stage, CompletableFuture<Boolean> answer, boolean allowed) {
-        if (allowed && !Physical.confirmed("let them join", "Someone joins the shell of this machine.")) return;
+        decide(stage, answer, allowed, "let them join", "Someone joins the shell of this machine.");
+    }
+
+    void decide(Stage stage, CompletableFuture<Boolean> answer, boolean allowed, String confirmWhat, String confirmBody) {
+        if (allowed && !Physical.confirmed(confirmWhat, confirmBody)) return;
         open.compareAndSet(stage, null);
         answer.complete(allowed);
         stage.close();

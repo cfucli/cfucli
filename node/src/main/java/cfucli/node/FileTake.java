@@ -38,14 +38,41 @@ final class FileTake {
                 : FilePaths.resolveDest(Wire.str(n, DEST, null), name, Wire.bool(n, FORCE, false));
         mover.end.note((mine != null ? "get " : "put ") + xferId + ": " + name + " "
                        + FileRoute.human(size) + " over " + route + " -> " + target);
-        switch (route) {
-            case FileRoute.WORMHOLE -> WormholeTake.run(mover, xferId, attempt, Wire.str(n, CODE, ""), target);
-            case FileRoute.DRIVE -> DriveTake.run(mover, xferId, attempt, n, target, size);
-            case FileRoute.SAME_MACHINE -> copy(xferId, Paths.get(Wire.str(n, SOURCE, "")), target);
-            case FileRoute.SHARED -> fromShared(xferId, Wire.str(n, RELATIVE, ""), target, size, sha,
-                    Wire.l(n, WAIT_MS, FileMover.DEFAULT_WAIT.toMillis()));
-            default -> inbound.put(xferId, new FileRecv(xferId, name, target, size, sha, (int) Wire.l(n, CHUNKS, 1), route));
+        Runnable start = () -> {
+            switch (route) {
+                case FileRoute.WORMHOLE -> WormholeTake.run(mover, xferId, attempt, Wire.str(n, CODE, ""), target);
+                case FileRoute.DRIVE -> DriveTake.run(mover, xferId, attempt, n, target, size);
+                case FileRoute.SAME_MACHINE -> copy(xferId, Paths.get(Wire.str(n, SOURCE, "")), target);
+                case FileRoute.SHARED -> fromShared(xferId, Wire.str(n, RELATIVE, ""), target, size, sha,
+                        Wire.l(n, WAIT_MS, FileMover.DEFAULT_WAIT.toMillis()));
+                default -> inbound.put(xferId, new FileRecv(xferId, name, target, size, sha, (int) Wire.l(n, CHUNKS, 1), route));
+            }
+        };
+        // A program or script from the far end needs a specific yes from the person here, a leased visit or not (item 70).
+        // Asked on a worker (the person takes their time; this thread reads the session's frames). A push (the relay's chunks) is
+        // received meanwhile into its part-file and only placed on a yes; a pull (wormhole, Drive, shared folder, copy) starts on one.
+        if (mine != null || !Programs.any(name, target.getFileName().toString())) {
+            start.run();
+            return;
         }
+        var push = !Set.of(FileRoute.WORMHOLE, FileRoute.DRIVE, FileRoute.SAME_MACHINE, FileRoute.SHARED).contains(route);
+        var yes = new CompletableFuture<Boolean>();
+        if (push) {
+            start.run();
+            var recv = inbound.get(xferId);
+            if (recv != null) recv.approval = yes;
+        }
+        mover.submit(xferId, () -> {
+            var said = false;
+            try {
+                said = mover.end.allowProgram(xferId, name, target.toString(), size);
+            } finally {
+                yes.complete(said);
+            }
+            if (!said) throw new SecurityException("the person at this machine did not allow " + name
+                    + " to be received: a program or script needs a yes from them, even in a leased visit");
+            if (!push) start.run();
+        });
     }
 
     void chunk(JsonNode n) {
@@ -55,6 +82,7 @@ final class FileTake {
         recv.chunk(Base64.getDecoder().decode(Wire.str(n, DATA, "")));
         if (!recv.complete()) return;
         mover.submit(xferId, () -> {
+            if (!recv.allowed()) return;
             var placed = recv.finish();
             inbound.remove(xferId);
             mover.complete(xferId, placed, recv.bytes, recv.millis(), recv.route);

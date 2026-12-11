@@ -13,6 +13,8 @@ final class FileRecv implements Closeable {
     final Path target, temp;
     final long startedAt = System.currentTimeMillis();
 
+    /** Set when the file is a program or script: it is placed only after the person here said yes (Programs). */
+    volatile CompletableFuture<Boolean> approval;
     OutputStream out;
     int received;
     long bytes;
@@ -37,6 +39,21 @@ final class FileRecv implements Closeable {
             bytes += data.length;
         } catch (IOException e) {
             throw new UncheckedIOException("cannot write " + temp, e);
+        }
+    }
+
+    /** Waits for the person's answer when there is a question; false when it was no (the sender was already told, and the
+     *  part-file is removed by the abort). */
+    boolean allowed() {
+        var a = approval;
+        if (a == null) return true;
+        try {
+            return a.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (ExecutionException e) {
+            return false;
         }
     }
 
