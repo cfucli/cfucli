@@ -223,7 +223,7 @@ try {
     Result 'the window unlocked the node with the passphrase from stdin' $unlocked "$(Said 'vault-state')"
     Start-Sleep -Seconds 8   # the window links to the node within 3 s of being let in
     Shot '0-window'; Windows 'the window is up'
-    $procs = HomeProcs
+    $procs = @(HomeProcs)   # @(): a function hands back a one-element list as the bare item, whose .Count is empty in PowerShell 5.1 (one process is the 0.9 normal)
     $procs | ForEach-Object { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" } | Set-Content (Join-Path $Out 'processes.txt')
     $agents = @($procs | Where-Object { $_.CommandLine -match '-javaagent|-agentlib|-agentpath' })
     Result 'no cfucli process runs with a java agent' ($procs.Count -gt 0 -and $agents.Count -eq 0) "$($procs.Count) java processes in the scratch home, $($agents.Count) with an agent; JAVA_TOOL_OPTIONS '$env:JAVA_TOOL_OPTIONS'"
