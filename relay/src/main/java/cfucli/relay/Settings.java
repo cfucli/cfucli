@@ -35,5 +35,7 @@ public final class Settings extends Settings_A {
     Double terminalFontSize = 13.5;
     /** How many agentic exchanges the window shows as tabs per connection; all are kept regardless. */
     Integer agenticTabs = 100;
+    /** The length of the last approval the person gave an AI agent (minutes): the next trust window offers it again. */
+    Integer trustMinutes;
     String appJar;
 }
