@@ -31,6 +31,7 @@ public final class Busy {
         stage.setTitle("cfucli");
         stage.setScene(scene);
         stage.setOnCloseRequest(javafx.event.Event::consume);
+        stage.setOnShown(e -> DarkTitleBar.apply(stage));
         stage.show();
 
         Thread.ofPlatform().name("busy").daemon().start(() -> {

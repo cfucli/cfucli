@@ -23,6 +23,7 @@ final class ForgotPassphrase {
      *  thread after it worked. {@code unlockedNow}: cfucli is unlocked, so there is nothing to reset from here. */
     static void show(Window owner, boolean unlockedNow, Supplier<JsonNode> reset, Consumer<JsonNode> done) {
         var dlg = new Stage();
+        dlg.setResizable(false);
         if (owner != null && owner.isShowing()) {
             dlg.initOwner(owner);
             dlg.initModality(Modality.WINDOW_MODAL);

@@ -61,6 +61,12 @@
     -fx-font-size: 12px;
 }
 
+/* the body of a question dialog: readable, not the muted caption colour */
+.subtitle.dlgtext {
+    -fx-text-fill: -ucli-text;
+    -fx-font-size: 13.5px;
+}
+
 .mono {
     -fx-font-family: "Consolas", "Courier New", monospace;
     -fx-font-size: 15px;

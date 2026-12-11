@@ -23,7 +23,7 @@ final class FirewallNotice {
                 + "relay, which can be slower and counts against the relay's monthly allowance. The bar under the "
                 + "terminal shows which ways work. Changing the answer later needs an administrator."
                 + (publicNet ? "\n\nThis network is marked Public, so Allow covers public networks only." : ""),
-                List.of("Continue", "Not now"), Icons.HOST_ACCENT);
+                List.of("F2  Continue", "Esc  Not now"), Icons.HOST_ACCENT);
         return answer == 0;
     }
 

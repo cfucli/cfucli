@@ -66,7 +66,12 @@
 .inp { -fx-background-color: #15181c; -fx-border-color: -c-line; -fx-border-radius: 5; -fx-background-radius: 5; -fx-padding: 6 10 6 10; -fx-spacing: 10; -fx-alignment: center-left; }
 .inp.ro { -fx-background-color: #22262c; }
 .form { -fx-hgap: 18; -fx-vgap: 12; }
-.check-box .label { -fx-text-fill: -c-fg; }
+/* a CheckBox is itself the labelled text (it has no .label child), so its colour is set on it; the box and tick are dark too */
+.check-box, .check-box:disabled { -fx-text-fill: -c-fg; -fx-opacity: 1; }
+.check-box .box { -fx-background-color: #15181c; -fx-background-radius: 0; -fx-border-color: #4a525d; -fx-border-radius: 0; -fx-background-insets: 0; }
+.check-box:focused .box, .check-box:hover .box { -fx-border-color: #4ea1ff; }
+.check-box .mark { -fx-background-color: -c-fg; }
+.check-box:selected .box { -fx-background-color: #1f6feb; -fx-border-color: #4ea1ff; }
 
 /* activity feed */
 .ev { -fx-padding: 9 4 9 4; -fx-spacing: 12; -fx-alignment: center-left; -fx-border-color: transparent transparent -c-line transparent; }
