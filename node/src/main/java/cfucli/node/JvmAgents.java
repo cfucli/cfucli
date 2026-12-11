@@ -24,7 +24,16 @@ final class JvmAgents {
     static volatile Supplier<Source> source = JvmAgents::actual;
 
     static Source actual() {
-        return classify(split(ProcessHandle.current().info().commandLine().orElse("")), System.getenv());
+        var args = new ArrayList<>(split(ProcessHandle.current().info().commandLine().orElse("")));
+        try {
+            // the launcher's own record of the options it gave the JVM: on the runner the process table gave no command line for
+            // the java process, and an agent named there went unseen. It lists what JAVA_TOOL_OPTIONS supplied too, which is why the
+            // variables are looked at first in classify: a name in them is ENV however it was also reported.
+            args.addAll(java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments());
+        } catch (Throwable e) {
+            // no management module: the process table alone
+        }
+        return classify(args, System.getenv());
     }
 
     static Source classify(List<String> args, Map<String, String> env) {
