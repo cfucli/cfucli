@@ -43,6 +43,9 @@ jobs:
       - name: HeadlessTest (the reactor up to the window, JavaFX 26 headless)
         shell: bash
         run: mvn -B -ntp -Pui-headless,host-platform -pl app -am test '-Dtest=*HeadlessTest' -Dsurefire.failIfNoSpecifiedTests=false
+      - name: floor for the headless lane (a pattern that matches nothing passes, so count the tests that ran)
+        shell: bash
+        run: sed 's/\r$//' .github/check/count-tests.sh | bash -s 40 app
       - name: recorder on the runner's real screen (Windows; a macOS runner has no screen-recording permission)
         if: runner.os == 'Windows'
         shell: bash
@@ -51,6 +54,10 @@ jobs:
           export PATH="$PATH:/c/ProgramData/chocolatey/bin"
           ffprobe -version | head -1
           mvn -B -ntp -pl video -am test '-Dtest=RecorderTest' -Dsurefire.failIfNoSpecifiedTests=false
+      - name: floor for the recorder lane
+        if: runner.os == 'Windows'
+        shell: bash
+        run: sed 's/\r$//' .github/check/count-tests.sh | bash -s 5 video
       - name: hide addresses in the reports
         if: always()
         shell: bash

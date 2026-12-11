@@ -29,6 +29,14 @@
 #
 # $env:GH names the GitHub CLI to use (default: gh), for machines that pick an identity through a
 # wrapper. Requires a clean, pushed working tree: a release must match a public commit.
+#
+# A release is DONE only when the release gate is green. After the site push (the update file must be live), run
+#     gh workflow run release-check.yml -R cfucli/cfucli --ref main -f version=<version> -f previous=<previous stable>
+# and watch it (gh run watch). On a GitHub runner it waits until https://cfucli.github.io/update/cfucli.json names
+# the version as stable, checks the exe hashes in it against the release's SHA256SUMS, installs the previous stable
+# on a clean Windows machine and checks that `update --check` there reports the new version, and runs the 000X proof
+# (the window from the released jar keeps to -Duser.home). Never call a release done on "the push went through":
+# 0.8.9 was called done with its update file never pushed, and github.io may be unreachable from the releasing machine.
 
 param([switch]$DryRun, [string]$Changes)
 $ErrorActionPreference = 'Stop'
