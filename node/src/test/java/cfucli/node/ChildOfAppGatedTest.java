@@ -54,4 +54,18 @@ class ChildOfAppGatedTest {
         assertTrue(gate.trustedWindow(me));
         assertFalse(gate.trustedWindow(kid), "a child of the app is not the app");
     }
+
+    /** Review I3: a pid the OS handed to a later process is not the trusted process: trust is pid AND start time. */
+    @Test
+    void aReusedPidIsNotTheTrustedProcess() {
+        var gate = new NodeGate(() -> VaultState.PRESENT, p -> {});
+        var me = PeerIdentity.resolve(ProcessHandle.current().pid());
+        gate.windows.add(me);
+        var sameNumberOtherStart = new PeerIdentity(me.pid(), me.imagePath(), me.startInstant().map(s -> s.plusSeconds(60)));
+        assertFalse(gate.trustedWindow(sameNumberOtherStart), "same pid, another start time");
+        assertFalse(gate.trustedWindow(me), "and the entry was dropped on the mismatch");
+        var noStart = new PeerIdentity(me.pid(), me.imagePath(), Optional.empty());
+        gate.windows.add(me);
+        assertFalse(gate.trustedWindow(noStart), "a caller whose start time is unknown is not covered");
+    }
 }
