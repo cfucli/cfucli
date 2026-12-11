@@ -67,11 +67,17 @@ public final class Vault {
         }
     }
 
-    /** The rule for a new passphrase (user, 2026-12-05): at least 6 characters and not too easy to
-     *  guess (littlejlib-weakpass: not blank, no repeats, runs, keyboard walks or common passwords);
-     *  no composition rules, so it can be simple and memorable. */
+    /** Shortest passphrase accepted for a NEW vault or a changed passphrase (audit M7, 2026-12-11:
+     *  6 was within reach of an offline attack on a stolen vault file). A vault made earlier with a
+     *  shorter one keeps opening: this is checked only when a passphrase is chosen. */
+    public static final int MIN_LENGTH = 10;
+
+    /** The rule for a new passphrase (user, 2026-12-05; length raised 2026-12-11): at least
+     *  {@link #MIN_LENGTH} characters and not too easy to guess (littlejlib-weakpass: not blank, no
+     *  repeats, runs, keyboard walks or common passwords); no composition rules, so a few ordinary
+     *  words are enough. */
     public static void checkNew(char[] passphrase) {
-        littlejlib.weakpass.WeakPass.problem(new String(passphrase), 6, "cfucli").ifPresent(p -> {
+        littlejlib.weakpass.WeakPass.problem(new String(passphrase), MIN_LENGTH, "cfucli").ifPresent(p -> {
             throw new IllegalArgumentException(p);
         });
     }

@@ -57,7 +57,7 @@ final class VaultPassphraseCmd implements Callable<Integer> {
     public Integer call() {
         var old = Passphrase.ask("Current passphrase: ", opts.stdin);
         if (old == null) return Exits.USAGE;
-        var fresh = Passphrase.askNew("New passphrase (6 characters or more; it cannot be recovered): ", opts.stdin);
+        var fresh = Passphrase.askNew("New passphrase (10 characters or more; it cannot be recovered): ", opts.stdin);
         if (fresh == null) return Exits.USAGE;
         opts.client().call("vault", Map.of("do", "passphrase", "passphrase", new String(old), "newPassphrase", new String(fresh)),
                 Duration.ofMinutes(1));

@@ -698,7 +698,7 @@ public final class MainWindow {
         box.setMaxSize(560, Region.USE_PREF_SIZE);
         switch (g) {
             case SETUP -> {
-                pass1.setPromptText("passphrase, 6 characters or more");
+                pass1.setPromptText("passphrase, 10 characters or more");
                 pass2.setPromptText("the same again");
                 pass2.setVisible(true);
                 pass2.setManaged(true);
@@ -709,7 +709,7 @@ public final class MainWindow {
                 warn.setMaxWidth(Double.MAX_VALUE);
                 box.getChildren().addAll(h3("Choose your cfucli passphrase"),
                         note("cfucli keeps your sign-in, contacts and approvals locked under a passphrase on this machine. "
-                                + "It can be simple and memorable: 6 characters or more, just not an obvious one like 123456 or qwerty."),
+                                + "It can be simple and memorable, for example a few ordinary words: 10 characters or more, just not an obvious one like 1234567890 or qwertyuiop."),
                         warn, pass1, pass2, passProblem, row(10, button("Enter  Create", true, this::submitPassphrase)));
             }
             case UNLOCK -> {
@@ -759,7 +759,7 @@ public final class MainWindow {
         var create = shownGate == Gate.SETUP;
         var p = pass1.getText();
         if (create) {
-            var weak = littlejlib.weakpass.WeakPass.problem(p, 6, "cfucli");
+            var weak = littlejlib.weakpass.WeakPass.problem(p, cfucli.relay.Vault.MIN_LENGTH, "cfucli");
             if (weak.isPresent()) {
                 passProblem.setText(weak.get());
                 return;
@@ -1952,7 +1952,7 @@ public final class MainWindow {
         var old = Secrets.field("");
         old.setPromptText("current passphrase");
         var fresh = Secrets.field("");
-        fresh.setPromptText("new passphrase, 6 characters or more");
+        fresh.setPromptText("new passphrase, 10 characters or more");
         var again = Secrets.field("");
         again.setPromptText("the new one again");
         var problem = new Label("");
@@ -1964,7 +1964,7 @@ public final class MainWindow {
                 problem.setText("Type your current passphrase.");
                 return;
             }
-            var weak = littlejlib.weakpass.WeakPass.problem(fresh.getText(), 6, "cfucli");
+            var weak = littlejlib.weakpass.WeakPass.problem(fresh.getText(), cfucli.relay.Vault.MIN_LENGTH, "cfucli");
             if (weak.isPresent()) {
                 problem.setText(weak.get());
                 return;
