@@ -172,6 +172,27 @@ class SharedLeasesTest {
         assertFalse(allowed(call(b)), "ten years: no node honours it");
     }
 
+    /** Audit I3: the text the leases list shows (detail, anchor) is under the seal, so editing it breaks the entry; an
+     *  entry sealed the old way, before those fields were, is still honoured. */
+    @Test
+    void theDisplayFieldsAreSealedAndOldEntriesStillCount() throws IOException {
+        a.approver(approving());
+        assertTrue(allowed(call(a)));
+        var key = SharedLeases.key(vault);
+        var file = Wire.JSON.readTree(Files.readString(SharedLeases.file("na")));
+        var g = (com.fasterxml.jackson.databind.node.ObjectNode) file.path("grants").get(0);
+        assertTrue(SharedLeases.sealed(key, "na", g));
+        var shown = g.deepCopy();
+        shown.put("detail", "only reads a list");
+        assertFalse(SharedLeases.sealed(key, "na", shown), "an edited detail breaks the seal");
+        shown = g.deepCopy();
+        shown.put("anchor", "C:\\somewhere\\else.exe");
+        assertFalse(SharedLeases.sealed(key, "na", shown), "so does an edited anchor");
+        var old = g.deepCopy();
+        old.put("mac", SharedLeases.mac(key, SharedLeases.legacyEntryText("na", old)));
+        assertTrue(SharedLeases.sealed(key, "na", old), "sealed as before the update: still honoured");
+    }
+
     /** Audit M8: Exit ends every approval in every node, the one that gave it too, with no key needed. */
     @Test
     void exitEndsEveryLeaseEverywhere() {
