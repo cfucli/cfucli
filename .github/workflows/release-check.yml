@@ -1,0 +1,118 @@
+# The release gate: a release of cfucli is done only when this is green for its version (see the header of release.ps1).
+# Run after the site push:  gh workflow run release-check.yml -R cfucli/cfucli --ref main -f version=X.Y.Z -f previous=A.B.C
+# Public, no secrets; everything is thrown away with the runner.
+#   live     waits (up to 15 minutes) until the live update file names `version` as stable, checks its exe hashes against
+#            the release's SHA256SUMS, installs the PREVIOUS stable on a clean runner and checks `update --check` there.
+#   userhome the window started from the released jar with only -Duser.home keeps to that home (PRP 000X).
+name: release-check
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: version that must be live as stable
+        required: true
+      previous:
+        description: previous stable, installed to check the update path
+        required: true
+        default: '0.8.10'
+  release:
+    types: [published]
+  push:
+    branches: ['rel-*', 'check-*']
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ github.event.inputs.version || (github.event_name == 'release' && github.event.release.tag_name) || '0.9.0' }}
+  PREVIOUS: ${{ github.event.inputs.previous || '0.8.10' }}
+
+jobs:
+  live:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: update file names the version as stable (wait up to 15 minutes)
+        shell: powershell
+        run: |
+          $v = $env:VERSION -replace '^v', ''
+          $until = (Get-Date).AddMinutes(15)
+          $j = $null
+          while ($true) {
+            try {
+              $j = Invoke-RestMethod "https://cfucli.github.io/update/cfucli.json?t=$([guid]::NewGuid())" -Headers @{ 'Cache-Control' = 'no-cache' }
+              if ($j.channels.stable -eq $v) { break }
+              Write-Host "stable is $($j.channels.stable), waiting for $v"
+            } catch { Write-Host "fetch failed: $($_.Exception.Message)" }
+            if ((Get-Date) -gt $until) { Write-Host "FAIL: stable never became $v"; exit 1 }
+            Start-Sleep -Seconds 20
+          }
+          Write-Host "live update file: stable = $($j.channels.stable)"
+          $j | ConvertTo-Json -Depth 10 | Set-Content live.json -Encoding utf8
+      - name: exe hashes in the update file equal the release's SHA256SUMS
+        shell: powershell
+        run: |
+          $v = $env:VERSION -replace '^v', ''
+          $j = Get-Content -Raw live.json | ConvertFrom-Json
+          $rel = $j.releases | Where-Object { $_.version -eq $v }
+          if (-not $rel) { Write-Host "FAIL: no release $v in the update file"; exit 1 }
+          curl.exe -fLo SHA256SUMS "https://github.com/cfucli/cfucli/releases/download/v$v/SHA256SUMS"
+          if ($LASTEXITCODE) { exit 1 }
+          $sums = @{}
+          Get-Content SHA256SUMS | ForEach-Object { if ($_ -match '^([0-9a-f]{64})\s+\*?(\S+)$') { $sums[$Matches[2]] = $Matches[1] } }
+          $bad = 0
+          foreach ($plat in $rel.exe.PSObject.Properties) {
+            $url = $plat.Value.urls[0]
+            $name = $url.Substring($url.LastIndexOf('/') + 1)
+            $want = $sums[$name]
+            $ok = ($want -eq $plat.Value.sha256) -and ($url -like "*/download/v$v/*")
+            Write-Host "$($plat.Name) $name update=$($plat.Value.sha256) sums=$want $(if ($ok) { 'ok' } else { 'MISMATCH' })"
+            if (-not $ok) { $bad++ }
+          }
+          if ($bad -or -not $rel.exe.PSObject.Properties.Name) { exit 1 }
+      - name: previous stable installed on a clean machine sees the new version
+        shell: powershell
+        run: |
+          $v = $env:VERSION -replace '^v', ''
+          $p = $env:PREVIOUS
+          curl.exe -fLo prev.exe "https://github.com/cfucli/cfucli/releases/download/v$p/cfucli.exe"
+          if ($LASTEXITCODE) { exit 1 }
+          .\prev.exe install
+          if ($LASTEXITCODE) { exit 1 }
+          $installed = "$env:LOCALAPPDATA\Programs\cfucli\cfucli.exe"
+          $ver = & $installed -V
+          Write-Host "installed: $ver"
+          if (-not ($ver -match [regex]::Escape($p))) { Write-Host "FAIL: installed is not $p"; exit 1 }
+          $out = (& $installed update --check 2>&1 | Out-String)
+          Write-Host $out
+          if (-not ($out -match [regex]::Escape($v))) { Write-Host "FAIL: update --check does not report $v"; exit 1 }
+          Write-Host "PASS: $p reports $v available"
+
+  userhome:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: the released jar
+        shell: powershell
+        run: |
+          $v = $env:VERSION -replace '^v', ''
+          $names = (Invoke-RestMethod "https://api.github.com/repos/cfucli/cfucli/releases/tags/v$v").assets.name
+          $jar = $names | Where-Object { $_ -match '^cfucli-win-[0-9a-f]{8}\.jar$' } | Select-Object -First 1
+          Write-Host "jar: $jar"
+          curl.exe -fLo cfucli.jar "https://github.com/cfucli/cfucli/releases/download/v$v/$jar"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: window from the jar keeps to -Duser.home
+        shell: powershell
+        run: .\.github\check\userhome.ps1 -Jar "$env:GITHUB_WORKSPACE\cfucli.jar" -Out "$env:GITHUB_WORKSPACE\uh-out"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: userhome
+          path: uh-out/
+          if-no-files-found: warn
+          retention-days: 14
