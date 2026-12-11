@@ -33,6 +33,18 @@ public final class InProcessNode implements NodeLink {
         this.service = service;
     }
 
+    /** Trust follows a passphrase the vault verified, not a verb that merely did not throw (review N2): a verb that ignores
+     *  the passphrase it was handed proves nothing. {@code unlock} already checked it. */
+    void proveAndTrust(String verb, Map<String, Object> args) {
+        try {
+            if (!verb.equals("unlock"))
+                service.dispatch("vault", Wire.request("vault", Map.of("do", "verify", "passphrase", args.get("passphrase"))).get("args"));
+            service.trustOwnProcess();
+        } catch (RuntimeException notTheRightPassphrase) {
+            // the verb ran, the person is not let in
+        }
+    }
+
     static boolean onFxThread() {
         return FX_THREAD.equals(Thread.currentThread().getName());
     }
@@ -45,7 +57,7 @@ public final class InProcessNode implements NodeLink {
         if (VerbClass.of(verb, a) != VerbClass.OPEN && !typed && !service.ownProcessTrusted() && !service.noVaultYet())
             throw new NodeException("this window is not let in yet: type your passphrase here once", "passphrase");
         var result = service.dispatch(verb, a);
-        if (typed) service.trustOwnProcess();
+        if (typed) proveAndTrust(verb, args);
         if (verb.equals("vault") && result instanceof ObjectNode o) o.put("trusted", service.ownProcessTrusted());
         return result;
     }

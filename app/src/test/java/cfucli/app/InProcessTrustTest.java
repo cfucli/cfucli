@@ -50,6 +50,15 @@ class InProcessTrustTest {
         assertDoesNotThrow(() -> window.call("ping", Map.of()), "OPEN verbs run");
     }
 
+    /** Review N2: a verb that ignores the passphrase it was handed does not let the app in. */
+    @Test
+    void aJunkPassphraseOnAVerbThatIgnoresItProvesNothing() {
+        window.call("approvals", Map.of("do", "list", "passphrase", "junk"));
+        assertFalse(service.ownProcessTrusted());
+        window.call("approvals", Map.of("do", "list", "passphrase", PASS));
+        assertTrue(service.ownProcessTrusted(), "the right one, verified by the vault, does");
+    }
+
     @Test
     void vaultStatusSaysTheWindowIsNotLetInSoTheUnlockPathShows() {
         assertFalse(window.call("vault", Map.of("do", "status")).path("trusted").asBoolean(true));
