@@ -24,6 +24,17 @@ public final class AgentRefusal {
                 + "): it can read what is typed. Type a real passphrase only if you started it that way yourself.";
     }
 
+    /** N6: why THIS JVM (the cli's own) must not be typed into, or null: its options come from the environment. */
+    public static String ownEnvRefusal() {
+        if (JvmAgents.source.get() != JvmAgents.Source.ENV) return null;
+        try {
+            JvmAgents.refuse(false);
+            return null;
+        } catch (IllegalStateException e) {
+            return e.getMessage();
+        }
+    }
+
     /** Whether THIS JVM has an agent on its own command line and nowhere else (the cli of a test harness). */
     public static boolean commandLineAgentHere() {
         return JvmAgents.source.get() == JvmAgents.Source.COMMAND_LINE;
