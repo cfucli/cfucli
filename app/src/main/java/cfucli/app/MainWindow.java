@@ -697,6 +697,10 @@ public final class MainWindow {
         box.setMaxSize(560, Region.USE_PREF_SIZE);
         switch (g) {
             case SETUP -> {
+                var refusedNew = cfucli.node.AgentRefusal.reason();
+                if (refusedNew != null) {
+                    box.getChildren().addAll(h3("cfucli will not make a vault here"), note(refusedNew));
+                } else {
                 pass1.setPromptText("passphrase, 10 characters or more");
                 pass2.setPromptText("the same again");
                 pass2.setVisible(true);
@@ -710,12 +714,17 @@ public final class MainWindow {
                         note("cfucli keeps your sign-in, contacts and approvals locked under a passphrase on this machine. "
                                 + "It can be simple and memorable, for example a few ordinary words: 10 characters or more, just not an obvious one like 1234567890 or qwertyuiop."),
                         warn, pass1, pass2, passProblem, row(10, button("Enter  Create", true, this::submitPassphrase)));
+                var agentWarn = cfucli.node.AgentRefusal.warning();
+                if (agentWarn != null) box.getChildren().add(3, note(agentWarn));
+                }
             }
             case UNLOCK -> {
                 var refused = cfucli.node.AgentRefusal.reason();
                 if (refused != null) {
                     box.getChildren().addAll(h3("cfucli will not unlock here"), note(refused));
                 } else {
+                var agentWarn = cfucli.node.AgentRefusal.warning();
+                if (agentWarn != null) box.getChildren().add(note(agentWarn));
                 pass1.setPromptText("passphrase");
                 pass2.setVisible(false);
                 pass2.setManaged(false);

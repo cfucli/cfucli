@@ -96,6 +96,7 @@ final class NodeVault {
     com.fasterxml.jackson.databind.node.ObjectNode status() {
         var n = Wire.obj().put("exists", Vault.exists()).put("unlocked", open != null);
         if (open == null && AgentRefusal.reason() != null) n.put("refused", AgentRefusal.reason());
+        if (AgentRefusal.warning() != null) n.put("agent", AgentRefusal.warning());
         if (open != null) {
             if (open.isTest()) n.put("testVault", true);
             var k = open.machineKey();

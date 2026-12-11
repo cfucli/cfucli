@@ -17,6 +17,10 @@ public final class UnlockCmd implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        if (testVault && !cfucli.node.AgentRefusal.commandLineAgentHere()) {
+            Out.err("cfucli: --test-vault is for test runners that start this cli with a java agent on its command line; not here.");
+            return Exits.USAGE;
+        }
         var st = opts.client().call("vault", Map.of(), Duration.ofSeconds(10));
         if (st.path("unlocked").asBoolean()) {
             Out.line("Already unlocked. Machine key " + st.path("fingerprint").asText());

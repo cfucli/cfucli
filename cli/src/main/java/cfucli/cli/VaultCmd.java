@@ -34,6 +34,10 @@ final class VaultMarkTestCmd implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        if (!cfucli.node.AgentRefusal.commandLineAgentHere()) {
+            Out.err("cfucli: mark-test is for test runners that start this cli with a java agent on its command line; not here.");
+            return Exits.USAGE;
+        }
         var pass = Passphrase.ask("Passphrase: ", opts.stdin);
         if (pass == null) return Exits.USAGE;
         try {

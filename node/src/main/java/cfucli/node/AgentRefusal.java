@@ -7,13 +7,26 @@ import cfucli.relay.Vault;
 public final class AgentRefusal {
 
     public static String reason() {
-        if (!Vault.exists() || Vault.headerTest() || !JvmAgents.detect.getAsBoolean()) return null;
+        // a vault that does not exist is refused too (the create dialog would take a new passphrase), unless it is a test vault
+        // being made, which only the cli's --test-vault does, and not through a prompt in this JVM
         try {
-            JvmAgents.refuse(false);
+            JvmAgents.refuse(Vault.exists() && Vault.headerTest());
             return null;
         } catch (IllegalStateException e) {
             return e.getMessage();
         }
+    }
+
+    /** One line for a person about to type a passphrase, or null: an agent is present (the vault may still be allowed). */
+    public static String warning() {
+        var s = JvmAgents.source.get();
+        return s == JvmAgents.Source.NONE ? null : "a java agent runs in this cfucli (" + (s == JvmAgents.Source.ENV ? "from the environment" : "on its command line")
+                + "): it can read what is typed. Type a real passphrase only if you started it that way yourself.";
+    }
+
+    /** Whether THIS JVM has an agent on its own command line and nowhere else (the cli of a test harness). */
+    public static boolean commandLineAgentHere() {
+        return JvmAgents.source.get() == JvmAgents.Source.COMMAND_LINE;
     }
 
     private AgentRefusal() {}

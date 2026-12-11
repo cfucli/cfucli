@@ -41,6 +41,7 @@ public final class CommonOpts {
 
     /** The node's client, set up to ask the passphrase here when no window can approve the call. */
     public NodeClient existing() {
+        Passphrase.node = node;
         var forced = askPassphrase || "1".equals(System.getenv("CFUCLI_ASK_PASSPHRASE"));
         return new NodeClient(node)
                 .forcePassphrase(forced)
