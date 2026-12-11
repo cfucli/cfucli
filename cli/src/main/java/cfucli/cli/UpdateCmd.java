@@ -36,7 +36,6 @@ final class UpdateCmd implements Callable<Integer> {
         if (check.status() != UpdateResult.Status.NEWER || checkOnly) return check.ok() ? Exits.OK : Exits.FAILED;
 
         var wasApp = RunningNodes.appRunning();
-        if (wasApp) RunningNodes.markRestart();
         for (var node : RunningNodes.stopAll()) Out.line("stopped node '" + node + "' so it restarts on the new version");
         var r = Updater.update(); // jr shows its progress and its result on stderr
         if (!r.updated()) {
@@ -62,8 +61,6 @@ final class UpdateCmd implements Callable<Integer> {
             Out.line("cfucli is starting again in the background");
         } catch (RuntimeException e) {
             Out.err("cfucli: could not start the app again: " + e.getMessage() + ". The next command starts it.");
-        } finally {
-            RunningNodes.clearRestart();
         }
     }
 }

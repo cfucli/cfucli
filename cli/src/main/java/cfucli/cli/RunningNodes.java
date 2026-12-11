@@ -11,28 +11,9 @@ import cfucli.relay.Home;
 final class RunningNodes {
     private RunningNodes() {}
 
-    static Path restartMarker() {
-        return Home.subdir("run").resolve("restart-app");
-    }
-
     /** Whether the node of this home is the app (its port file says so). */
     static boolean appRunning() {
         return NodeInfo.read("default").filter(NodeInfo::processAlive).filter(NodeInfo::isApp).isPresent();
-    }
-
-    /** Written before the app is stopped for an update, removed once it was started again: a marker left behind says it did not come back. */
-    static void markRestart() {
-        try {
-            Files.writeString(restartMarker(), Instant.now().toString());
-        } catch (IOException ignored) {
-        }
-    }
-
-    static void clearRestart() {
-        try {
-            Files.deleteIfExists(restartMarker());
-        } catch (IOException ignored) {
-        }
     }
 
     /** The names of the nodes it stopped. */
@@ -48,6 +29,11 @@ final class RunningNodes {
                 try {
                     new NodeClient(node).call("shutdown", Map.of(), Duration.ofSeconds(5));
                 } catch (RuntimeException e) {
+                    // only the process the node file was written by, and only a cfucli program (review L2)
+                    if (!info.get().endable()) {
+                        Out.err("cfucli: node '" + node + "' did not answer, and pid " + info.get().pid() + " is not verifiably its cfucli process; left running");
+                        continue;
+                    }
                     ProcessHandle.of(info.get().pid()).ifPresent(ProcessHandle::destroy);
                 }
                 ProcessHandle.of(info.get().pid()).ifPresent(p -> {
