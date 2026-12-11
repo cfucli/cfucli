@@ -1,6 +1,7 @@
 # Pre-release checks that need a real desktop or JavaFX, on GitHub's runners. Uses no secrets: everything it makes
 # (a vault, a passphrase, a session) is thrown away with the runner, and its logs and artifacts are public.
-#   headless  every *HeadlessTest of the window (JavaFX 26 headless; excluded from a normal build), on Windows and macOS.
+#   headless  every *HeadlessTest of the window (JavaFX 26 headless; excluded from a normal build), on Windows and macOS;
+#             on Windows also the recorder's real-screen test (RecorderTest, runs only where CI=true).
 #   negative  Windows, the real window from the jar just built, no test agent: a program's keys, a key posted to the
 #             window and a UI Automation Invoke must not answer leasegate's approval window or cfucli's own
 #             "someone is joining" prompt, and silence must refuse (.github/check/negative.ps1).
@@ -42,6 +43,14 @@ jobs:
       - name: HeadlessTest (the reactor up to the window, JavaFX 26 headless)
         shell: bash
         run: mvn -B -ntp -Pui-headless,host-platform -pl app -am test '-Dtest=*HeadlessTest' -Dsurefire.failIfNoSpecifiedTests=false
+      - name: recorder on the runner's real screen (Windows; a macOS runner has no screen-recording permission)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          command -v ffprobe >/dev/null || choco install ffmpeg -y --no-progress >/dev/null
+          export PATH="$PATH:/c/ProgramData/chocolatey/bin"
+          ffprobe -version | head -1
+          mvn -B -ntp -pl video -am test '-Dtest=RecorderTest' -Dsurefire.failIfNoSpecifiedTests=false
       - name: hide addresses in the reports
         if: always()
         shell: bash
