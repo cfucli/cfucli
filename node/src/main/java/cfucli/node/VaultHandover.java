@@ -27,12 +27,20 @@ final class VaultHandover {
     static ObjectNode started(NodeService service, PeerIdentity peer, JsonNode args) {
         var gate = service.gate;
         if (service.vault.open == null) return Wire.fail("this node is locked").put("code", "locked");
-        if (!gate.windows.covers(peer))
+        if (!gate.windows.covers(peer) && !isThisProcess(peer))
             return Wire.fail("only a cfucli window let in with the passphrase can start windows that need no passphrase")
                     .put("code", Verdict.PASSPHRASE);
         if (!gate.spawned.register(peer, args.path("pid").asLong(-1)))
             return Wire.fail("that process is not a window this one has just started");
         return Wire.ok(Wire.obj().put("registered", true));
+    }
+
+    /** The app that holds this node in its own process names the window it just started, with no passphrase to prove: it
+     *  is the node. Only the exact process (pid and start time, as the kernel names the caller); not its children, a
+     *  hosted shell and what runs in it are gated like anyone else. */
+    static boolean isThisProcess(PeerIdentity peer) {
+        var me = ProcessHandle.current();
+        return peer.pid() == me.pid() && peer.startInstant().equals(me.info().startInstant());
     }
 
     static ObjectNode key(NodeGate gate, cfucli.relay.Vault vault) {

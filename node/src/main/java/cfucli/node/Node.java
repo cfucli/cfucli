@@ -16,9 +16,15 @@ public final class Node {
                                + " (pid " + existing.get().pid() + ")");
             System.exit(3);
         }
+        try {
+            HomeLock.take(name);
+        } catch (HomeLock.Held held) {
+            System.err.println("[node] " + name + " already running (" + held.getMessage() + ")");
+            System.exit(3);
+        }
         var settings = SettingsStore.load();
         var service = new NodeService(name, settings);
-        var server = NodeServer.start(name, service);
+        var server = NodeServer.start(name, service, NodeInfo.HEADLESS);
         Runtime.getRuntime().addShutdownHook(new Thread(server::close, "node-shutdown"));
         IdleTrimmer.start();
         NodeHealth.start();

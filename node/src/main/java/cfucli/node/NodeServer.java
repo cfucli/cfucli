@@ -39,9 +39,14 @@ public final class NodeServer implements AutoCloseable {
     }
 
     public static NodeServer start(String node, NodeService service) {
+        return start(node, service, null);
+    }
+
+    /** {@code kind}: what this node is, written to its port file for a caller to read (NodeInfo.APP or HEADLESS). */
+    public static NodeServer start(String node, NodeService service, String kind) {
         var endpoint = NodeEndpoint.of(node);
         var server = new NodeServer(node, service, endpoint, NodeEndpoint.serve(endpoint), LegacyPort.open());
-        new NodeInfo(node, server.legacy.port(), ProcessHandle.current().pid(), System.currentTimeMillis(), endpoint, NodeInfo.ownStart()).write();
+        new NodeInfo(node, server.legacy.port(), ProcessHandle.current().pid(), System.currentTimeMillis(), endpoint, NodeInfo.ownStart(), kind).write();
         service.onShutdown(server::close);
         Thread.ofPlatform().name("node-accept").daemon().start(server::accept);
         return server;

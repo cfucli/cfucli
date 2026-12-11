@@ -9,7 +9,7 @@ import cfucli.relay.SelfJvm;
  *  have to know that a daemon exists. A call the node will not take without a lease comes back
  *  with code "passphrase" when no window can approve it; with a passphrase source set, the
  *  passphrase is asked once and the call made again with it. */
-public final class NodeClient {
+public final class NodeClient implements NodeLink {
 
     public static final Duration START_TIMEOUT = Duration.ofSeconds(45);
     /** How long a call may wait once the node says a human is being asked in the window. */
@@ -54,10 +54,12 @@ public final class NodeClient {
         return NodeInfo.read(node).filter(NodeInfo::processAlive).isPresent();
     }
 
+    @Override
     public JsonNode call(String verb, Map<String, Object> args) {
         return call(verb, args, Duration.ofMinutes(10));
     }
 
+    @Override
     public JsonNode call(String verb, Map<String, Object> args, Duration timeout) {
         var info = NodeInfo.read(node).filter(NodeInfo::processAlive)
                 .orElseThrow(() -> new IllegalStateException("no node '" + node + "' is running"));
