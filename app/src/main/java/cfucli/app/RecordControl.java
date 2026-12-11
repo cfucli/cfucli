@@ -47,7 +47,7 @@ final class RecordControl {
         Thread.ofPlatform().daemon().name("record " + action).start(() -> {
             String msg;
             try {
-                msg = told(action, new NodeClient(node).asWindow().call("record", Map.<String, Object>of("action", action, "side", side), CALL));
+                msg = told(action, MainWindow.link(node).call("record", Map.<String, Object>of("action", action, "side", side), CALL));
             } catch (RuntimeException e) {
                 msg = "recording: " + Dialogs.reason(e);
             }

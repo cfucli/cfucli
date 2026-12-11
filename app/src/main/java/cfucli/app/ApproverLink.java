@@ -108,7 +108,7 @@ final class ApproverLink {
 
     static boolean verify(String node, String passphrase) {
         try {
-            new NodeClient(node).asWindow().call("vault", Map.of("do", "verify", "passphrase", passphrase), Duration.ofMinutes(1));
+            MainWindow.link(node).call("vault", Map.of("do", "verify", "passphrase", passphrase), Duration.ofMinutes(1));
             return true;
         } catch (RuntimeException e) {
             return false;
