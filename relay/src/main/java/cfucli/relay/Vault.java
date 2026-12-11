@@ -30,12 +30,16 @@ public final class Vault {
     VaultData data;
     String nonce;
     FileTime seen;
+    /** The highest revision this process has seen or written (audit L1): an older copy of the file put back is refused. */
+    long highest;
+    static final String REVISION = "vault-revision";
 
     Vault(byte[] key, byte[] salt, VaultKdf kdf, VaultData data) {
         this.key = key;
         this.salt = salt;
         this.kdf = kdf;
         this.data = data;
+        this.highest = revisionOf(data);
     }
 
     public static Path path() {
@@ -186,7 +190,10 @@ public final class Vault {
                 var n = VaultFile.read();
                 seen = t;
                 if (!VaultFile.nonce(n).equals(nonce) && MessageDigest.isEqual(VaultFile.salt(n), salt)) {
-                    data = VaultFile.decrypt(n, key);
+                    var read = VaultFile.decrypt(n, key);
+                    if (revisionOf(read) < highest) return data; // an older copy of the file was put back (audit L1): keep the newer one in hand
+                    data = read;
+                    highest = Math.max(highest, revisionOf(read));
                     nonce = VaultFile.nonce(n);
                     Secrets.changed();
                 }
@@ -204,7 +211,8 @@ public final class Vault {
     public void change(UnaryOperator<VaultData> f) {
         VaultFile.locked(() -> {
             var next = f.apply(current());
-            hold(next, VaultFile.write(key, salt, kdf, next));
+            var sealed = bumped(next);
+            hold(sealed, VaultFile.write(key, salt, kdf, sealed));
             return null;
         });
     }
@@ -213,10 +221,28 @@ public final class Vault {
         var n = VaultFile.read();
         if (!MessageDigest.isEqual(VaultFile.salt(n), salt))
             throw new IllegalStateException("the passphrase was changed by another cfucli on this machine: unlock this one again");
-        return VaultFile.decrypt(n, key);
+        var d = VaultFile.decrypt(n, key);
+        if (revisionOf(d) < highest)
+            throw new IllegalStateException("the vault file on disk is older than one this cfucli has already seen (a backup or sync put an old copy back?): restart cfucli to accept it");
+        return d;
+    }
+
+    /** A counter kept inside the sealed contents, one more at every write (audit L1). It sits in the secrets map, which
+     *  an older cfucli preserves, so a vault written by this version still opens in an earlier one. */
+    static long revisionOf(VaultData d) {
+        try {
+            return Long.parseLong(d.secrets().getOrDefault(REVISION, Map.of()).getOrDefault("n", "0"));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    static VaultData bumped(VaultData d) {
+        return d.withSecret(REVISION, Map.of("n", Long.toString(revisionOf(d) + 1)));
     }
 
     synchronized void hold(VaultData d, String sealedWith) {
+        highest = Math.max(highest, revisionOf(d));
         data = d;
         nonce = sealedWith;
         seen = null;
@@ -228,6 +254,7 @@ public final class Vault {
 
     void save() {
         try {
+            data = bumped(data);
             hold(data, VaultFile.write(key, salt, kdf, data));
             markMade();
         } catch (IOException | GeneralSecurityException e) {
