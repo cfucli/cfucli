@@ -27,7 +27,7 @@ public final class NodeHost implements AutoCloseable {
     }
 
     public static NodeHost open(String node) {
-        return open(node, NodeInfo.APP);
+        return open(node, NodeInfo.WINDOW);
     }
 
     /** The home lock first (it decides a race), then the port file of a node that does not know the lock (an older cfucli). */

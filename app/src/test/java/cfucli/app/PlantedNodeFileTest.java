@@ -38,4 +38,14 @@ class PlantedNodeFileTest {
         new NodeInfo("older", 1, other, 5, "cfucli-older-x", 7).write();
         assertThrows(NodeBusy.class, () -> NodeHost.open("older"));
     }
+
+    /** Review I1: a node opened for a session window is a window's node, not "another cfucli app". */
+    @Test
+    void aSessionWindowsNodeIsStampedWindowNotApp() {
+        try (var host = NodeHost.open("sessionwin")) {
+            var info = NodeInfo.read("sessionwin").orElseThrow();
+            assertEquals(NodeInfo.WINDOW, info.kind());
+            assertFalse(info.isApp());
+        }
+    }
 }

@@ -11,8 +11,8 @@ import cfucli.relay.Home;
  *  reports it) lets a client tell the node from a later process that got its pid (NodePeer). */
 public record NodeInfo(String node, int port, long pid, long startedAt, String endpoint, long processStart, String kind) {
 
-    /** The node inside the cfucli app, and the one a cli starts where there is no app. A file without it is from an older cfucli. */
-    public static final String APP = "app", HEADLESS = "headless";
+    /** The node inside the cfucli app, the one a cli starts where there is no app, and the node of a session window process (a share or connect window). A file without it is from an older cfucli. */
+    public static final String APP = "app", HEADLESS = "headless", WINDOW = "window";
 
     static final ObjectMapper JSON = new ObjectMapper();
 
