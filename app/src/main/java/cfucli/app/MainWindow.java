@@ -1741,7 +1741,7 @@ public final class MainWindow {
     /** The node the window talks to: straight into this process for the app's own, over the pipe for any other. */
     static cfucli.node.NodeLink link(String node) {
         var h = AppNode.host();
-        return h != null && h.node().equals(node) ? new InProcessNode(h.service()) : new NodeClient(node).asWindow();
+        return h != null && h.node().equals(node) ? new InProcessNode(h.service()) : new ForeignNodeGuard(node, new NodeClient(node).asWindow());
     }
 
     /** Google sign-in: the browser opens, the passphrase (asked first, here) keeps the result in the vault. */
