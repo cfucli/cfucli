@@ -113,6 +113,13 @@ public final class NodeService implements AutoCloseable {
         return settings;
     }
 
+    /** The app that holds this node in its own process: the exact process (pid and start time) is trusted as a window
+     *  of this node, so it can name the windows it starts and hand them the vault (VaultHandover). Not its children: a
+     *  hosted shell is gated like any other caller, and so is an agent running in it. */
+    public void trustOwnProcess() {
+        gate.windows.add(leasegate.core.win.PeerIdentity.resolve(ProcessHandle.current().pid()));
+    }
+
     public NodeGate gate() {
         return gate;
     }

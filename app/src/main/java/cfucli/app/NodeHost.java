@@ -17,18 +17,32 @@ public final class NodeHost implements AutoCloseable {
     final NodeService service;
     final NodeServer server;
 
-    NodeHost(String node, NodeService service, NodeServer server) {
+    final HomeLock lock;
+
+    NodeHost(String node, NodeService service, NodeServer server, HomeLock lock) {
         this.node = node;
         this.service = service;
         this.server = server;
+        this.lock = lock;
     }
 
     public static NodeHost open(String node) {
-        var held = NodeInfo.read(node).filter(NodeInfo::processAlive);
-        if (held.isPresent()) throw new NodeBusy(held.get());
-        var service = new NodeService(node, SettingsStore.load());
-        var server = NodeServer.start(node, service);
-        return new NodeHost(node, service, server);
+        return open(node, NodeInfo.APP);
+    }
+
+    /** The home lock first (it decides a race), then the port file of a node that does not know the lock (an older cfucli). */
+    public static NodeHost open(String node, String kind) {
+        var lock = HomeLock.take(node);
+        try {
+            var held = NodeInfo.read(node).filter(NodeInfo::processAlive);
+            if (held.isPresent()) throw new NodeBusy(held.get());
+            var service = new NodeService(node, SettingsStore.load());
+            var server = NodeServer.start(node, service, kind);
+            return new NodeHost(node, service, server, lock);
+        } catch (RuntimeException | Error e) {
+            lock.close();
+            throw e;
+        }
     }
 
     /** Ends whatever holds the name, then waits for the port file to go. Only ever on an explicit
@@ -76,6 +90,10 @@ public final class NodeHost implements AutoCloseable {
 
     @Override
     public void close() {
-        server.close();
+        try {
+            server.close();
+        } finally {
+            lock.close();
+        }
     }
 }

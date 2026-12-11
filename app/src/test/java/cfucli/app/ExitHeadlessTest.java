@@ -27,8 +27,8 @@ class ExitHeadlessTest {
         System.setProperty("user.home", Files.createTempDirectory("exit-test").toString());
         System.setProperty("glass.platform", "Headless");
         System.setProperty("prism.order", "sw");
-        // a refresh in a test must never start a real node
-        MainWindow.STARTED_NODE.set(true);
+        // a refresh in a test must never start or wait for a real node
+        AppNode.SETTLED.countDown();
         var up = new CountDownLatch(1);
         try {
             Platform.startup(up::countDown);
@@ -125,18 +125,13 @@ class ExitHeadlessTest {
         var q = p.asked().poll(5, TimeUnit.SECONDS);
         assertNotNull(q);
         assertTrue(q.startsWith("1 session is open."), q);
-        assertTrue(q.endsWith("Cancel / Exit, keep them running / Exit and stop everything"), q);
+        assertTrue(q.endsWith("Cancel / Exit and end everything"), q);
         assertTrue(p.exits().isEmpty() && p.calls().isEmpty(), "Cancel does nothing");
 
         exitNow(p, -1);
         assertTrue(p.exits().isEmpty() && p.calls().isEmpty(), "Esc on the question does nothing");
 
-        exitNow(p, ExitCfucli.KEEP);
-        assertEquals("exit", p.exits().poll(5, TimeUnit.SECONDS));
-        assertEquals("end leases", p.calls().poll(), "keeping them stops nothing, but the approvals end (M8)");
-        assertTrue(p.calls().isEmpty(), "keeping them stops nothing");
-
-        exitNow(p, ExitCfucli.STOP);
+        exitNow(p, ExitCfucli.EXIT);
         assertEquals("rtest shutdown", p.calls().poll(5, TimeUnit.SECONDS));
         assertEquals("end leases", p.calls().poll(5, TimeUnit.SECONDS));
         assertEquals("exit", p.exits().poll(5, TimeUnit.SECONDS));
@@ -169,10 +164,10 @@ class ExitHeadlessTest {
     }
 
     @Test
-    void aSessionInTheWindowItselfEndsEitherWay() {
-        assertEquals("The session in this window ends when cfucli exits.", ExitCfucli.question(1, true, true));
-        assertTrue(ExitCfucli.question(2, true, false).contains("The one in this window ends either way."));
-        assertTrue(ExitCfucli.question(0, false, false).startsWith("No session is open, but cfucli is still running in the background."));
+    void exitHasOneMeaningAndSaysWhatEnds() {
+        assertTrue(ExitCfucli.question(1, 0).startsWith("1 session is open."));
+        assertTrue(ExitCfucli.question(2, 1).startsWith("2 sessions are open, and 1 approval an agent holds ends."));
+        assertTrue(ExitCfucli.question(0, 2).startsWith("2 approvals agents hold end."));
     }
 
     @Test

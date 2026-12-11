@@ -19,7 +19,7 @@ final class OneWindow {
 
     /** Started as the main window: nothing on the command line (a double-click, the shortcut), or the tray role. */
     static boolean isMain(String[] args) {
-        return args.length == 0 || args.length == 1 && List.of("--tray", "tray").contains(args[0]);
+        return args.length == 0 || Arrays.stream(args).allMatch(a -> List.of("--tray", "tray", "--background").contains(a));
     }
 
     /** True when another main window of this home took the request and showed itself: this process then has nothing to do. */

@@ -27,6 +27,7 @@ class MainWindowHeadlessTest {
         System.setProperty("user.home", Files.createTempDirectory("window-test").toString());
         System.setProperty("glass.platform", "Headless");
         System.setProperty("prism.order", "sw");
+        AppNode.SETTLED.countDown();
         var up = new CountDownLatch(1);
         try {
             Platform.startup(up::countDown);

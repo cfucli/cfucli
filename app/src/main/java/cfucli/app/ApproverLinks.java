@@ -31,7 +31,7 @@ final class ApproverLinks {
             try (var files = Files.list(Home.subdir("run"))) {
                 files.map(f -> f.getFileName().toString()).filter(n -> n.startsWith("node-") && n.endsWith(".json"))
                         .map(n -> n.substring(5, n.length() - 5))
-                        .filter(n -> NodeInfo.read(n).filter(NodeInfo::processAlive).isPresent())
+                        .filter(n -> !AppNode.isMain(n) && NodeInfo.read(n).filter(NodeInfo::processAlive).isPresent())
                         .forEach(n -> links.computeIfAbsent(n, name -> {
                             var l = new ApproverLink(() -> name);
                             l.start();

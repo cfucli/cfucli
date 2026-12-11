@@ -4,7 +4,7 @@ import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /** What a caller does with a node: one verb, answered. A cli talks to a node over its pipe (NodeClient); the app's
- *  own window talks to the node inside its process directly (cfucli.app.InProcessNode). */
+ *  own window talks to the node inside its process directly (a class of the app). */
 public interface NodeLink {
 
     JsonNode call(String verb, Map<String, Object> args, Duration timeout);

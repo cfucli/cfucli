@@ -36,12 +36,26 @@ public final class CfuCliApp extends Application {
         switch (role) {
             case TRAY -> {
                 var tray = new TrayRole();
-                tray.start();
+                // the node first, on a thread of its own: the window waits for it before it reads anything
+                AppNode.begin(() -> Platform.runLater(() -> wire(tray.manager)));
+                tray.start(getParameters().getRaw().contains("--background"));
                 OneWindow.serve(() -> Platform.runLater(tray.manager::show));
             }
             case ASK -> new LauncherWindow(stage, args, next -> open(new Stage(), next));
             case HOST, JOIN, CONNECT -> session(stage, args);
         }
+    }
+
+    /** What the app's own node needs from the window: the approval window, the consent prompt, the window verbs, and
+     *  Exit when the node is stopped ("cfucli node stop" on the app's node means Exit). */
+    static void wire(MainWindow w) {
+        var host = AppNode.host();
+        if (host == null || w == null) return;
+        var service = host.service();
+        service.gate().localApprover(FxApprover.inProcess(service));
+        service.consent(new FxConsentGate(() -> w.stage.isShowing() ? w.stage : null));
+        service.window(new StageControl(w.stage));
+        service.alsoOnShutdown(() -> Platform.runLater(w.exit));
     }
 
     void session(Stage stage, AppArgs args) {

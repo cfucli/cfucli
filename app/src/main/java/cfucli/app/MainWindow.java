@@ -56,7 +56,7 @@ public final class MainWindow {
     final Label version = new Label("cfucli " + version());
     final Label message = new Label("");
     /** What a window action asks of a node: the verb, answered. A seam so the window can be tried without one. */
-    BiFunction<String, String, JsonNode> nodeCall = (node, verb) -> new NodeClient(node).asWindow().call(verb, Map.of(), CALL);
+    BiFunction<String, String, JsonNode> nodeCall = (node, verb) -> link(node).call(verb, Map.of(), CALL);
     /** What the window does once an action has finished: look again. */
     Runnable refreshAfter = this::refresh;
     /** One short reminder while any lease is past 90% of its time. */
@@ -91,7 +91,6 @@ public final class MainWindow {
     final ApproverLinks approverLinks = new ApproverLinks();
     Timeline ticker;
     final AtomicBoolean busy = new AtomicBoolean();
-    static final AtomicBoolean STARTED_NODE = new AtomicBoolean();
     /** Why the node the window started on its own did not come up, said on Home rather than only in a log. */
     static volatile String startFailure;
     /** In place of a node's refusal while this window is not let in yet. */
@@ -150,14 +149,11 @@ public final class MainWindow {
 
     public MainWindow() {
         Shutdown.beforeExit = () -> {
-            var h = ownHost;
-            if (h == null) return;
             ownHost = null;
             try {
                 if (ownView != null) ownView.close();
             } catch (RuntimeException ignored) {
             }
-            h.close();
         };
         // -Dcfucli.window.open=<outer>[:<inner>] opens on a given tab: for screenshots and support.
         var open = System.getProperty("cfucli.window.open");
@@ -435,23 +431,17 @@ public final class MainWindow {
     }
 
     static Snapshot read() {
+        // the app takes its node before anything is read; this is a worker thread, so waiting is fine
+        AppNode.await(java.time.Duration.ofSeconds(30));
         var nodes = NodeScan.scan();
-        var q = nodes.stream().filter(n -> !"unreachable".equals(n.role())).map(NodeCard::node).findFirst().orElse(null);
+        var q = AppNode.host() != null ? AppNode.host().node()
+                : nodes.stream().filter(n -> !"unreachable".equals(n.role())).map(NodeCard::node).findFirst().orElse(null);
         if (q == null) {
-            // Sign-in, contacts and approvals live in a node, and the sign-in check below needs one:
-            // with none running, start the default node in the background, once.
-            if (STARTED_NODE.compareAndSet(false, true)) {
-                try {
-                    new NodeClient(AppArgs.DEFAULT_NODE).asWindow().ensureRunning(null, Relaunch.jar());
-                    return read();
-                } catch (RuntimeException e) {
-                    System.err.println("[cfucli-app] could not start a node: " + e.getMessage());
-                    startFailure = Dialogs.reason(e);
-                }
-            }
+            // none: the app could not take the name and nothing else runs; the reason is on Home
+            startFailure = AppNode.problem;
             return new Snapshot(nodes, null, null, null, null, null, null, null, null, null, null, null);
         }
-        var c = new NodeClient(q).asWindow();
+        var c = link(q);
         var status = quiet(() -> c.call("status", Map.of(), CALL));
         var usage = quiet(() -> c.call("relayUsage", Map.of(), CALL));
         var vault = quiet(() -> c.call("vault", Map.of("do", "status"), CALL));
@@ -483,7 +473,7 @@ public final class MainWindow {
         var want = inner;
         var cap = Math.max(1, Optional.ofNullable(cfucli.relay.SettingsStore.load().agenticTabs()).orElse(100));
         Thread.ofPlatform().name("window-conn").daemon().start(() -> {
-            var c = new NodeClient(node).asWindow();
+            var c = link(node);
             JsonNode jobs = null, job = null;
             String terminal = "", error = null;
             try {
@@ -778,7 +768,7 @@ public final class MainWindow {
         Thread.ofPlatform().daemon().start(() -> {
             String error = null;
             try {
-                new NodeClient(node).asWindow().call("unlock", Map.of("passphrase", p, "create", create), java.time.Duration.ofMinutes(1));
+                link(node).call("unlock", Map.of("passphrase", p, "create", create), java.time.Duration.ofMinutes(1));
                 approverLinks.kick();
             } catch (RuntimeException e) {
                 error = Dialogs.reason(e);
@@ -865,9 +855,9 @@ public final class MainWindow {
         if (snap.queryNode() == null) {
             var failed = startFailure;
             box.getChildren().add(placeholder("No cfucli node is running on this machine yet.",
-                    "Your contacts, sign-in and approvals are kept by a node. Start one, or share this machine (F9)."
-                    + (failed == null ? "" : "\n\nThe node this window started did not come up: " + failed),
-                    button("Start a node", false, this::startNode)));
+                    "Your contacts, sign-in and approvals are kept by a node. Take it up here, or share this machine (F9)."
+                    + (failed == null ? "" : "\n\nThe node of this app did not come up: " + failed),
+                    button("Start the node", false, this::startNode)));
             return box;
         }
         var cards = new FlowPane(14, 14);
@@ -991,7 +981,7 @@ public final class MainWindow {
                 + " own key there. On a call, read the key of this machine to them and have them read theirs. Their machine: " + theirKey
                 + ". This machine: " + mine + ". Mark verified only if both match; otherwise remove them. This asks your passphrase.", p ->
                 act("Marking " + who + " verified", () -> {
-                    new NodeClient(node()).asWindow().call("contact", Map.of("do", "verify", "name", who, "passphrase", p), CALL);
+                    link(node()).call("contact", Map.of("do", "verify", "name", who, "passphrase", p), CALL);
                     return who + " is verified: leases and approvals can now be given to them";
                 }));
     }
@@ -1001,7 +991,7 @@ public final class MainWindow {
         askPassphrase("Remove " + who, "This forgets " + who + " and their key, and takes back any approval given to them. "
                 + "To connect again, add their card again. This asks your passphrase.", p ->
                 act("Removing " + who, () -> {
-                    var c = new NodeClient(node()).asWindow();
+                    var c = link(node());
                     try {
                         c.call("approvals", Map.of("do", "revoke", "name", who, "passphrase", p), CALL);
                     } catch (RuntimeException noApproval) {
@@ -1022,8 +1012,10 @@ public final class MainWindow {
     }
 
     void connect(String contact) {
-        // A node holds one viewer: the first connect lives in this window, a second one still gets its own window.
-        if (ownHost != null || ownStarting) {
+        // A node holds one session: the first connect lives in this window on the app's node, a second one (or any while
+        // the node already hosts or views one, or when the app holds no node) still gets its own window.
+        var main = AppNode.host();
+        if (main == null || ownHost != null || ownStarting || main.service().host() != null || main.service().viewer() != null) {
             spawnConnect(contact);
             message.setText("knocking on " + contact + " - a window opens when they let you in");
             return;
@@ -1033,22 +1025,11 @@ public final class MainWindow {
 
     /** Runs the session in this process, on a node of its own, and shows it as a tab with the real terminal. */
     void connectHere(String contact) {
-        NodeHost host;
-        try {
-            host = NodeHost.open(NodeHost.freeName(AppArgs.DEFAULT_NODE));
-        } catch (RuntimeException e) {
-            spawnConnect(contact);
-            message.setText("knocking on " + contact + " - a window opens when they let you in");
-            return;
-        }
+        var host = AppNode.host();
         ownHost = host;
         ownStarting = true;
         var service = host.service();
-        service.gate().localApprover(FxApprover.inProcess(service));
-        service.handoverFrom(handoverFrom());
-        service.consent(new FxConsentGate(() -> stage.isShowing() ? stage : null));
-        service.window(new StageControl(stage));
-        service.alsoOnShutdown(() -> Platform.runLater(() -> dropOwn(host)));
+
         message.setText("knocking on " + contact);
         UnlockDialog.showIfLocked(stage, service, () -> Busy.run("Knocking on " + contact, "Waiting for them to let you in.",
                 () -> service.dispatch("connect", cfucli.node.Wire.request("connect", Map.of("name", contact, "waitMs", 120_000L)).get("args")),
@@ -1112,8 +1093,10 @@ public final class MainWindow {
             } catch (RuntimeException ignored) {
             }
         }
+        // the node is the app's own and stays: only the viewer on it ends
         try {
-            host.close();
+            var s = host.service().viewer();
+            if (s != null) host.service().dispatch("end", cfucli.node.Wire.request("end", Map.of()).get("args"));
         } catch (RuntimeException ignored) {
         }
         if (isConn() && outer.equals(host.node())) outer = "home";
@@ -1726,19 +1709,29 @@ public final class MainWindow {
     void unlockDialog() {
         askPassphrase("Unlock cfucli", "Your sign-in, contacts and approvals are kept locked under your passphrase.", (p, field) ->
                 act("Unlocking", () -> {
-                    new NodeClient(node()).asWindow().call("unlock", Map.of("passphrase", p, "create", false), CALL);
+                    link(node()).call("unlock", Map.of("passphrase", p, "create", false), CALL);
                     Platform.runLater(() -> CfuPresence.typed(field));
                     approverLinks.kick();
                     return "unlocked";
                 }));
     }
 
+    /** The app takes the home's node again (after the node it found was stopped, or its start failed). */
     void startNode() {
-        act("Starting a node", () -> {
-            new NodeClient(AppArgs.DEFAULT_NODE).asWindow().ensureRunning(null, Relaunch.jar());
-            startFailure = null;
+        act("Starting the node", () -> {
+            AppNode.host = AppNode.take();
+            startFailure = AppNode.problem;
+            if (AppNode.host != null) AppNode.host.service().trustOwnProcess();
+            if (AppNode.host == null) throw new IllegalStateException(Objects.toString(AppNode.problem, "the node did not start"));
+            Platform.runLater(() -> CfuCliApp.wire(this));
             return "node started";
         });
+    }
+
+    /** The node the window talks to: straight into this process for the app's own, over the pipe for any other. */
+    static cfucli.node.NodeLink link(String node) {
+        var h = AppNode.host();
+        return h != null && h.node().equals(node) ? new InProcessNode(h.service()) : new NodeClient(node).asWindow();
     }
 
     /** Google sign-in: the browser opens, the passphrase (asked first, here) keeps the result in the vault. */
@@ -1753,7 +1746,7 @@ public final class MainWindow {
         message.setText("Finish signing in in the browser…");
         Thread.ofPlatform().daemon().start(() -> {
             try {
-                var client = new NodeClient(q).asWindow();
+                var client = link(q);
                 var base = cfucli.relay.Rendezvous.resolve(cfucli.relay.SettingsStore.load()).map(cfucli.relay.RendezvousAddress::url)
                         .orElseThrow(() -> new IllegalStateException("no cfucli relay is configured or live yet"));
                 var si = new cfucli.relay.SignIn(base);
@@ -1792,7 +1785,7 @@ public final class MainWindow {
     void signOutThen(Runnable next) {
         var q = node();
         act("Signing out", () -> {
-            var c = new NodeClient(q).asWindow();
+            var c = link(q);
             try {
                 c.call("dir", Map.of("op", "signOut"), java.time.Duration.ofSeconds(30));
             } catch (RuntimeException ignored) {
@@ -1899,7 +1892,7 @@ public final class MainWindow {
             var pick = lease.getSelectionModel().getSelectedIndex();
             var hours = pick < 1 ? null : ContactPrompt.TIMES.get(pick - 1).toHours() + "h";
             act("Adding " + n, () -> {
-                var c = new NodeClient(node()).asWindow();
+                var c = link(node());
                 c.call("contact", Map.of("do", "add", "name", n, "key", k, "notes", "", "passphrase", p), CALL);
                 // This window has nobody to ask when someone knocks later, so the approval is given now.
                 if (hours != null) c.call("approvals", Map.of("do", "grant", "name", n, "lease", hours, "passphrase", p), CALL);
@@ -1977,7 +1970,7 @@ public final class MainWindow {
             var n = fresh.getText();
             dlg.close();
             act("Changing the passphrase", () -> {
-                new NodeClient(node()).asWindow().call("vault", Map.of("do", "passphrase", "passphrase", o, "newPassphrase", n), CALL);
+                link(node()).call("vault", Map.of("do", "passphrase", "passphrase", o, "newPassphrase", n), CALL);
                 return "passphrase changed - keep it safe, it cannot be recovered";
             });
         };
@@ -2028,7 +2021,7 @@ public final class MainWindow {
     void extend(String who) {
         askPassphrase("Extend " + who, "The lease for " + who + " starts over for its own length, counted from now. This asks your passphrase.", p ->
                 act("Extending " + who, () -> {
-                    new NodeClient(node()).asWindow().call("approvals", Map.of("do", "extend", "name", who, "passphrase", p), CALL);
+                    link(node()).call("approvals", Map.of("do", "extend", "name", who, "passphrase", p), CALL);
                     return "extended " + who + " for its own length again";
                 }));
     }
@@ -2036,7 +2029,7 @@ public final class MainWindow {
     void revoke(String who) {
         askPassphrase("Withdraw " + who, "Taking an approval back asks your passphrase; " + who + " will be asked again next time.", p ->
                 act("Withdrawing " + who, () -> {
-                    new NodeClient(node()).asWindow().call("approvals", Map.of("do", "revoke", "name", who, "passphrase", p), CALL);
+                    link(node()).call("approvals", Map.of("do", "revoke", "name", who, "passphrase", p), CALL);
                     return "withdrew " + who;
                 }));
     }
