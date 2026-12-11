@@ -11,6 +11,30 @@ import cfucli.relay.Home;
 final class RunningNodes {
     private RunningNodes() {}
 
+    static Path restartMarker() {
+        return Home.subdir("run").resolve("restart-app");
+    }
+
+    /** Whether the node of this home is the app (its port file says so). */
+    static boolean appRunning() {
+        return NodeInfo.read("default").filter(NodeInfo::processAlive).filter(NodeInfo::isApp).isPresent();
+    }
+
+    /** Written before the app is stopped for an update, removed once it was started again: a marker left behind says it did not come back. */
+    static void markRestart() {
+        try {
+            Files.writeString(restartMarker(), Instant.now().toString());
+        } catch (IOException ignored) {
+        }
+    }
+
+    static void clearRestart() {
+        try {
+            Files.deleteIfExists(restartMarker());
+        } catch (IOException ignored) {
+        }
+    }
+
     /** The names of the nodes it stopped. */
     static List<String> stopAll() {
         var stopped = new ArrayList<String>();

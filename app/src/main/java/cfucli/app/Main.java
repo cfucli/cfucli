@@ -10,7 +10,8 @@ public final class Main {
     public static void main(String[] args) {
         var rest = StdinPassphrase.strip(args);
         // the main window is already open in another process: it shows itself, and this start has nothing to do
-        if (OneWindow.isMain(rest) && OneWindow.showOther()) System.exit(0);
+        // started by a cli (--background): another app already running is simply enough, nothing is shown to the person
+        if (OneWindow.isMain(rest) && OneWindow.showOther(!List.of(rest).contains("--background"))) System.exit(0);
         cfucli.node.IdleTrimmer.start();
         CfuCliApp.main(rest);
     }

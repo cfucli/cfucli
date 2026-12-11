@@ -69,11 +69,30 @@ public final class Self {
         return cmd;
     }
 
-    /** Starts the node if it is not running, from this jar or, native, through the JVM cfucli. */
     public static NodeClient ensureNode(NodeClient c) {
+        return ensureNode(c, false);
+    }
+
+    /** Makes sure the home's node runs. {@code default} on a desktop is the app (tray, window hidden, no focus); anything
+     *  else, or a machine with no desktop, or {@code headless}, is the headless node. An app that cannot start here (its
+     *  toolkit failed) falls back once to the headless node, and says so. */
+    public static NodeClient ensureNode(NodeClient c, boolean headless) {
+        if (c.running()) return c;
+        var app = "default".equals(c.node()) && Desktop.available(Desktop.Facts.real(), headless, SettingsStore.load().app());
+        if (!app) return headlessNode(c);
+        try {
+            return Launch.startApp(c);
+        } catch (Launch.AppDidNotStart e) {
+            Out.err("cfucli: the app could not start here (" + e.getMessage() + "); starting a headless node instead.");
+            return headlessNode(c);
+        }
+    }
+
+    /** Starts the headless node if it is not running, from this jar or, native, through the JVM cfucli. */
+    static NodeClient headlessNode(NodeClient c) {
         if (c.running()) return c;
         if (!isNative()) return c.ensureRunning(null, jar());
-        var cmd = jvmCommand(jvm().orElseThrow(Self::noJvm), "node", "start", "--node", c.node());
+        var cmd = jvmCommand(jvm().orElseThrow(Self::noJvm), "node", "start", "--node", c.node(), "--headless");
         try {
             var p = inheritHome(new ProcessBuilder(cmd)).redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();

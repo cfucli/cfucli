@@ -24,6 +24,10 @@ final class OneWindow {
 
     /** True when another main window of this home took the request and showed itself: this process then has nothing to do. */
     static boolean showOther() {
+        return showOther(true);
+    }
+
+    static boolean showOther(boolean show) {
         try {
             var ch = FileChannel.open(Home.subdir("run").resolve("window.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
             var l = ch.tryLock();
@@ -36,7 +40,7 @@ final class OneWindow {
         } catch (OverlappingFileLockException | IOException e) {
             return false;
         }
-        return ask();
+        return !show || ask();
     }
 
     static boolean ask() {

@@ -32,6 +32,9 @@ public final class WindowCmd implements Callable<Integer> {
     @Option(names = {"-p", "--password"}, description = "with --join: the one-time password")
     String password;
 
+    @Option(names = "--background", description = "with --tray: the tray icon only; the window stays hidden and takes no focus (what the cli uses to start the app)")
+    boolean background;
+
     @Option(names = "--node", description = "the node this window is (default: default, or a free name if that is taken)")
     String node;
 
@@ -66,6 +69,7 @@ public final class WindowCmd implements Callable<Integer> {
         var a = new ArrayList<String>();
         if (role != null && role.host) a.add("--host");
         if (role != null && role.tray) a.add("--tray");
+        if (background) a.add("--background");
         if (role != null && role.join) {
             a.add("--join");
             if (sessionId != null) a.add(sessionId);

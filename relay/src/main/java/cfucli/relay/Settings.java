@@ -36,4 +36,6 @@ public final class Settings extends Settings_A {
     /** How many agentic exchanges the window shows as tabs per connection; all are kept regardless. */
     Integer agenticTabs = 100;
     String appJar;
+    /** auto (default) or never: never starts a headless node even where there is a desktop (a server). */
+    String app;
 }

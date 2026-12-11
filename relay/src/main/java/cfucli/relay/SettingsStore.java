@@ -57,7 +57,7 @@ public final class SettingsStore {
             $largeFileThresholdBytes, $relayFileCapMb, $wormholeMailboxUrl, $wormholeTransitRelay, $ownRelay, $relayPolicy, $terminalFontSize, $appJar, $lanDirect, $warren, $hideIp, $identityName, $presenceAvailable,
             // these four were missing, so the machine name, the profile choice and the tab count were never written, and
             // any other change wiped a hand-written machineLabel (2026-12-09)
-            $machineLabel, $shareProfile, $agenticTabs, $signInWaived);
+            $machineLabel, $shareProfile, $agenticTabs, $signInWaived, $app);
 
     /** OTHER, then any field it forgot: a field left out of both lists was silently dropped from the file. */
     static List<Field_I<Settings, ?>> others() {

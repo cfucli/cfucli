@@ -15,6 +15,9 @@ public final class CommonOpts {
     @Option(names = "--no-start", description = "fail instead of starting a node that is not running ('status' never starts one)")
     public boolean noStart;
 
+    @Option(names = "--headless", description = "start a headless node, not the app, if none runs (also CFUCLI_HEADLESS=1; for a server)")
+    public boolean headless;
+
     @Option(names = "--passphrase-stdin", description = "read any passphrase this command needs from stdin, one per line (for scripts)")
     public boolean stdin;
 
@@ -31,7 +34,7 @@ public final class CommonOpts {
         var c = existing();
         if (!c.running()) {
             if (noStart) throw new IllegalStateException("no node '" + node + "' is running, and --no-start was given");
-            Self.ensureNode(c);
+            Self.ensureNode(c, headless);
         }
         return c;
     }

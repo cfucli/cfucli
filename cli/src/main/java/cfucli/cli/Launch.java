@@ -29,8 +29,46 @@ public final class Launch {
         spawn(cmd, node);
     }
 
+    /** The app was started and ended without the node's port file appearing. */
+    public static final class AppDidNotStart extends RuntimeException {
+        public AppDidNotStart(String why) {
+            super(why);
+        }
+    }
+
+    /** The command that starts the app for a cli: the tray, the window hidden, focus never taken. Through the jr exe this
+     *  cli runs from, so the process is cfucli.exe with its baked flags. */
+    static List<String> appCommand() {
+        var verbs = List.of("window", "--tray", "--background");
+        if (Self.isNative()) return Self.jvmCommand(Self.jvm().orElseThrow(Self::noJvm), verbs.toArray(String[]::new));
+        var exe = SelfJvm.exe();
+        return exe.isPresent() ? SelfJvm.viaExe(exe.get(), verbs)
+                : SelfJvm.viaJava(null, true, dock(), Self.jar(), AppJar.MAIN, verbs.subList(1, verbs.size()));
+    }
+
+
+    /** Starts the app and waits for its port file. A second app of the same home exits quietly (the first holds the
+     *  window lock), so an early exit is not a failure while the other one comes up; only a nonzero exit with no node
+     *  means the app could not start. */
+    public static NodeClient startApp(NodeClient c) {
+        Process p;
+        try {
+            p = Self.inheritHome(new ProcessBuilder(appCommand())).redirectErrorStream(true).redirectOutput(log(c.node()).toFile()).start();
+        } catch (IOException e) {
+            throw new AppDidNotStart(e.getMessage());
+        }
+        var deadline = Instant.now().plus(NodeClient.START_TIMEOUT);
+        while (Instant.now().isBefore(deadline)) {
+            if (c.running()) return c;
+            if (!p.isAlive() && p.exitValue() != 0 && !c.running())
+                throw new AppDidNotStart("it exited with " + p.exitValue() + ", see " + log(c.node()));
+            sleep(200);
+        }
+        throw new IllegalStateException("started the app but its node never opened its endpoint - see " + log(c.node()));
+    }
+
     public static void headless(String node) {
-        Self.ensureNode(new NodeClient(node));
+        Self.ensureNode(new NodeClient(node), true);
     }
 
     static void spawn(List<String> cmd, String node) {
