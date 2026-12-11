@@ -22,6 +22,10 @@ public final class UnlockCmd implements Callable<Integer> {
             Out.line("Already unlocked. Machine key " + st.path("fingerprint").asText());
             return 0;
         }
+        if (st.hasNonNull("refused")) {
+            Out.err("cfucli: " + st.path("refused").asText());
+            return Exits.REFUSED;
+        }
         var create = !st.path("exists").asBoolean();
         var pass = create ? Passphrase.askNew("New passphrase (10 characters or more; it cannot be recovered): ", opts.stdin) : Passphrase.ask("Passphrase: ", opts.stdin);
         if (pass == null) return Exits.USAGE;

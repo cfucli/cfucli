@@ -123,4 +123,55 @@ class TestVaultTest {
         later.unlock(args("unlock", Map.of("passphrase", "another long phrase", "create", false)));
         assertTrue(later.open.isTest(), "the mark is inside the re-encrypted contents");
     }
-}
+
+    static void editHeader(java.util.function.Consumer<com.fasterxml.jackson.databind.node.ObjectNode> f) throws IOException {
+        var m = new com.fasterxml.jackson.databind.ObjectMapper();
+        var n = (com.fasterxml.jackson.databind.node.ObjectNode) m.readTree(Files.readString(Vault.path()));
+        f.accept(n);
+        Files.writeString(Vault.path(), n.toString());
+    }
+
+    /** The mark is in the header in the clear and bound into the tag: put onto a real vault it makes the tag fail, even
+     *  where the agent check lets a marked header through. */
+    @Test
+    void aMarkForgedOntoARealVaultFailsToOpen() throws IOException {
+        Vault.create(PASS.toCharArray());
+        editHeader(n -> n.put("test", true));
+        JvmAgents.detect = () -> true;
+        var nv = new NodeVault();
+        assertThrows(SecurityException.class, () -> nv.unlock(args("unlock", Map.of("passphrase", PASS, "create", false))), "the header says test, the tag says it is not");
+        assertNull(nv.open);
+        JvmAgents.detect = () -> false;
+        assertThrows(SecurityException.class, () -> Vault.open(PASS.toCharArray()));
+    }
+
+    @Test
+    void aMarkRemovedFromATestVaultFailsToOpenToo() throws IOException {
+        Vault.create(PASS.toCharArray(), true);
+        editHeader(n -> n.remove("test"));
+        assertThrows(SecurityException.class, () -> Vault.open(PASS.toCharArray()));
+    }
+
+    /** A wrong passphrase would say "not right" if a key had been derived; the agent refusal comes instead. */
+    @Test
+    void aRealVaultUnderAnAgentIsRefusedBeforeAnyKeyIsDerived() {
+        Vault.create(PASS.toCharArray());
+        JvmAgents.detect = () -> true;
+        assertNotNull(AgentRefusal.reason());
+        var nv = new NodeVault();
+        assertTrue(nv.status().path("refused").asText().contains("java agent"), "status says why before a passphrase is asked");
+        var e = assertThrows(IllegalStateException.class, () -> nv.unlock(args("unlock", Map.of("passphrase", "x-not-the-passphrase", "create", false))));
+        assertTrue(e.getMessage().contains("java agent"), e.getMessage());
+        assertThrows(IllegalStateException.class, () -> nv.prove("x-not-the-passphrase".toCharArray()));
+        assertThrows(IllegalStateException.class, () -> nv.openWith(new byte[32]));
+    }
+
+    @Test
+    void aMarkedHeaderIsAskedAndOpened() {
+        Vault.create(PASS.toCharArray(), true);
+        JvmAgents.detect = () -> true;
+        assertNull(AgentRefusal.reason());
+        assertFalse(new NodeVault().status().has("refused"));
+        assertThrows(SecurityException.class, () -> new NodeVault().prove("x-not-the-passphrase".toCharArray()), "it asks, and checks");
+        assertTrue(Vault.headerTest());
+    }}

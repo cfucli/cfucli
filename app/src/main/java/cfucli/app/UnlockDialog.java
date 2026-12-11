@@ -19,7 +19,10 @@ final class UnlockDialog {
     static void showIfLocked(Window owner, NodeService service, Runnable then) {
         if (service.dispatch("vault", com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()).path("unlocked").asBoolean()) then.run();
         else if (!Vault.exists()) new UnlockDialog(owner, service).stage.setOnHidden(e -> then.run());
-        else {
+        else if (cfucli.node.AgentRefusal.reason() != null) {
+            Dialogs.error(owner, "cfucli", cfucli.node.AgentRefusal.reason());
+            then.run();
+        } else {
             // an open cfucli window usually answers at once; the box appears only if it does not. While that window is
             // asking the human, the box waits for the answer: one question at a time, not a popup with a box on top
             var asking = new java.util.concurrent.atomic.AtomicBoolean();

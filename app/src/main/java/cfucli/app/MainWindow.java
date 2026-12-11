@@ -712,6 +712,10 @@ public final class MainWindow {
                         warn, pass1, pass2, passProblem, row(10, button("Enter  Create", true, this::submitPassphrase)));
             }
             case UNLOCK -> {
+                var refused = cfucli.node.AgentRefusal.reason();
+                if (refused != null) {
+                    box.getChildren().addAll(h3("cfucli will not unlock here"), note(refused));
+                } else {
                 pass1.setPromptText("passphrase");
                 pass2.setVisible(false);
                 pass2.setManaged(false);
@@ -722,6 +726,7 @@ public final class MainWindow {
                                 : "Your sign-in, contacts and approvals are kept locked under your passphrase."),
                         pass1, passProblem, row(10, button("Enter  Unlock", true, this::submitPassphrase),
                                 button("F4  Forgot passphrase", false, this::forgotPassphrase)));
+                }
             }
             case FORCE -> box.getChildren().addAll(h3("Sign in to use cfucli"),
                     note("cfucli needs a relay to reach other machines, and none is set up here. Signing in lets you use the "

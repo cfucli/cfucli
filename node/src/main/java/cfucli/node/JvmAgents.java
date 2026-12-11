@@ -8,7 +8,7 @@ import module java.base;
  *  the JVM itself reads. A debugger a developer attaches on purpose is refused too; unset the variable to unlock. */
 final class JvmAgents {
 
-    static final List<String> FLAGS = List.of("-java".concat("agent"), "-agentlib", "-agentpath", "-Xrun", "-Xdebug");
+    static final List<String> FLAGS = List.of("-javaagent", "-agentlib", "-agentpath", "-Xrun", "-Xdebug");
     static final List<String> VARIABLES = List.of("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS");
 
     /** What decides, replaceable by a test. */
@@ -47,7 +47,7 @@ final class JvmAgents {
     /** {@code testVault}: the vault about to be opened (or made) carries the sealed test mark, the one kind that is let through. */
     static void refuse(boolean testVault) {
         if (!testVault && detect.getAsBoolean()) throw new IllegalStateException("this cfucli runs with a java agent, which could read the vault: it is not unlocked here."
-                + " Start cfucli without " + FLAGS.getFirst() + ", -agentlib, -agentpath, -Xrun, -Xdebug or JAVA_TOOL_OPTIONS naming one");
+                + " Start cfucli without -javaagent, -agentlib, -agentpath, -Xrun, -Xdebug or JAVA_TOOL_OPTIONS naming one");
     }
 
     private JvmAgents() {}

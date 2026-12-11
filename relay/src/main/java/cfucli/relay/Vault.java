@@ -22,7 +22,7 @@ public final class Vault {
 
     public static final String FILE = "vault.cfv";
     static final int SALT = 16, NONCE = 12;
-    static final byte[] AAD = "cfucli-vault-v1".getBytes(StandardCharsets.UTF_8);
+    static final byte[] AAD = "cfucli-vault-v1".getBytes(StandardCharsets.UTF_8), AAD_TEST = "cfucli-vault-v1|test".getBytes(StandardCharsets.UTF_8);
     static final ObjectMapper JSON = new ObjectMapper();
 
     final byte[] key, salt;
@@ -33,11 +33,12 @@ public final class Vault {
     /** The highest revision this process has seen or written (audit L1): an older copy of the file put back is refused. */
     long highest;
     static final String REVISION = "vault-revision";
-    /** The test mark (PRP 001C): an entry in the secrets map, so it is inside the sealed contents, survives every re-encryption
-     *  and passphrase change, and an older cfucli keeps it like any secret it does not know (it opens the vault as usual and
-     *  does not show it). Set only by {@link #markTest} (the node lets that through only with the passphrase) or at creation. */
-    static final String TEST = "test-vault";
-    static final Map<String, String> MARK = Map.of("v", "1");
+    /** The test mark (PRP 001C): {"test":true} in the file header, in the clear so a cfucli can refuse a real vault BEFORE it
+     *  asks a passphrase or derives a key, and authenticated: it is bound into the AEAD's associated data (AAD_TEST), so a mark
+     *  forged onto a real vault, or removed from a marked one, fails the tag. Set only by {@link #markTest} (passphrase proved
+     *  by the node) or at creation, and written by every later write of this vault. An earlier cfucli reads the file with the
+     *  plain AAD, so a marked file fails its tag there: it refuses, with its "wrong passphrase" message. */
+    volatile boolean test;
 
     Vault(byte[] key, byte[] salt, VaultKdf kdf, VaultData data) {
         this.key = key;
@@ -102,8 +103,8 @@ public final class Vault {
         return VaultFile.locked(() -> {
             if (exists()) throw new IllegalStateException("a vault already exists: unlock it, or cfucli vault reset");
             var salt = random(SALT);
-            var v = new Vault(VaultKdf.ARGON2ID.derive(passphrase, salt), salt, VaultKdf.ARGON2ID,
-                    test ? VaultData.fresh().withSecret(TEST, MARK) : VaultData.fresh());
+            var v = new Vault(VaultKdf.ARGON2ID.derive(passphrase, salt), salt, VaultKdf.ARGON2ID, VaultData.fresh());
+            v.test = test;
             v.save();
             return v;
         });
@@ -119,6 +120,7 @@ public final class Vault {
             if (again.kdf.argon()) return again;
             var fresh = random(SALT);
             var moved = new Vault(VaultKdf.ARGON2ID.derive(passphrase, fresh), fresh, VaultKdf.ARGON2ID, again.data);
+            moved.test = again.test;
             moved.save();
             return moved;
         });
@@ -141,6 +143,7 @@ public final class Vault {
 
     static Vault loaded(byte[] key, byte[] salt, VaultKdf kdf, JsonNode n) throws IOException, GeneralSecurityException {
         var v = new Vault(key, salt, kdf, VaultFile.decrypt(n, key));
+        v.test = VaultFile.test(n);
         v.nonce = VaultFile.nonce(n);
         markMade();
         return v;
@@ -161,12 +164,27 @@ public final class Vault {
 
     /** Whether this is a test vault: the one kind a java agent may sit in the process of (JvmAgents in the node). */
     public boolean isTest() {
-        return data().secrets().containsKey(TEST);
+        return test;
+    }
+
+    /** Whether the vault file's header carries the test mark: read without a passphrase or a key, to refuse a real vault
+     *  in an agent JVM before anything is asked. Not proof (the tag is): a forged mark fails to open. */
+    public static boolean headerTest() {
+        try {
+            return VaultFile.test(VaultFile.read());
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     /** Marks this vault as a test vault for good (there is no way back). The caller has proved the passphrase. */
     public void markTest() {
-        change(d -> d.withSecret(TEST, MARK));
+        VaultFile.locked(() -> {
+            var sealed = bumped(current());
+            test = true;
+            hold(sealed, VaultFile.write(key, salt, kdf, sealed, true));
+            return null;
+        });
     }
 
     /** The key this vault is open with, to hand to another cfucli process the human approved. */
@@ -196,6 +214,7 @@ public final class Vault {
         return VaultFile.locked(() -> {
             var s = random(SALT);
             var v = new Vault(VaultKdf.ARGON2ID.derive(fresh, s), s, VaultKdf.ARGON2ID, current());
+            v.test = test;
             v.save();
             return v;
         });
@@ -233,7 +252,7 @@ public final class Vault {
         VaultFile.locked(() -> {
             var next = f.apply(current());
             var sealed = bumped(next);
-            hold(sealed, VaultFile.write(key, salt, kdf, sealed));
+            hold(sealed, VaultFile.write(key, salt, kdf, sealed, test));
             return null;
         });
     }
@@ -243,6 +262,7 @@ public final class Vault {
         if (!MessageDigest.isEqual(VaultFile.salt(n), salt))
             throw new IllegalStateException("the passphrase was changed by another cfucli on this machine: unlock this one again");
         var d = VaultFile.decrypt(n, key);
+        test |= VaultFile.test(n);
         if (revisionOf(d) < highest)
             throw new IllegalStateException("the vault file on disk is older than one this cfucli has already seen (a backup or sync put an old copy back?): restart cfucli to accept it");
         return d;
@@ -276,17 +296,17 @@ public final class Vault {
     void save() {
         try {
             data = bumped(data);
-            hold(data, VaultFile.write(key, salt, kdf, data));
+            hold(data, VaultFile.write(key, salt, kdf, data, test));
             markMade();
         } catch (IOException | GeneralSecurityException e) {
             throw new IllegalStateException("cannot write " + path() + ": " + e.getMessage(), e);
         }
     }
 
-    static Cipher cipher(int mode, byte[] key, byte[] nonce) throws GeneralSecurityException {
+    static Cipher cipher(int mode, byte[] key, byte[] nonce, boolean test) throws GeneralSecurityException {
         var c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(mode, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
-        c.updateAAD(AAD);
+        c.updateAAD(test ? AAD_TEST : AAD);
         return c;
     }
 

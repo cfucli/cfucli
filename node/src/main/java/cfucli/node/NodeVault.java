@@ -17,8 +17,8 @@ final class NodeVault {
      *  as "none yet": only a node started in a home where none was ever made lets everyone in. */
     volatile boolean held = Vault.everMade();
 
-    /** Every way in ends here, with the vault read but not yet held: in a JVM that runs an agent only a vault with the sealed
-     *  test mark is kept (the mark is inside the encrypted contents, so reading it takes the passphrase or the key). */
+    /** Every way in ends here, with the vault read but not yet held: in a JVM that runs an agent only a vault whose
+     *  authenticated header mark opened (the callers refuse on the header first, before any key is derived). */
     void opened(Vault v) {
         JvmAgents.refuse(v.isTest());
         open = v;
@@ -46,7 +46,8 @@ final class NodeVault {
             if (open == null) {
                 var create = Wire.bool(a, "create", false);
                 var test = create && Wire.bool(a, "test", false);
-                if (create) JvmAgents.refuse(test);
+                // before any key is derived: a real vault is refused in an agent JVM without the passphrase being used
+                JvmAgents.refuse(create ? test : Vault.headerTest());
                 if (!create && !Vault.exists()) throw new IllegalStateException(GONE);
                 opened(create ? Vault.create(pass, test) : guarded(() -> Vault.open(pass)));
             } else if (pass.length > 0) {
@@ -68,6 +69,7 @@ final class NodeVault {
      *  that asks the passphrase also unlocks the node: the passphrase is typed once, not twice. */
     boolean prove(char[] pass) {
         if (open == null) {
+            JvmAgents.refuse(Vault.headerTest());
             opened(guarded(() -> Vault.open(pass)));
             return true;
         }
@@ -83,6 +85,7 @@ final class NodeVault {
     synchronized void openWith(byte[] key) {
         try {
             if (open == null) {
+                JvmAgents.refuse(Vault.headerTest());
                 opened(Vault.openWithKey(key));
             }
         } finally {
@@ -92,6 +95,7 @@ final class NodeVault {
 
     com.fasterxml.jackson.databind.node.ObjectNode status() {
         var n = Wire.obj().put("exists", Vault.exists()).put("unlocked", open != null);
+        if (open == null && AgentRefusal.reason() != null) n.put("refused", AgentRefusal.reason());
         if (open != null) {
             if (open.isTest()) n.put("testVault", true);
             var k = open.machineKey();

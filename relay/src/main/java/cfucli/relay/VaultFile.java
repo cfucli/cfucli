@@ -40,25 +40,30 @@ final class VaultFile {
         return Base64.getDecoder().decode(n.path("salt").asText());
     }
 
+    static boolean test(JsonNode n) {
+        return n.path("test").asBoolean(false);
+    }
+
     static String nonce(JsonNode n) {
         return n.path("nonce").asText();
     }
 
     static VaultData decrypt(JsonNode n, byte[] key) throws IOException, GeneralSecurityException {
         var dec = Base64.getDecoder();
-        var plain = Vault.cipher(Cipher.DECRYPT_MODE, key, dec.decode(nonce(n))).doFinal(dec.decode(n.path("data").asText()));
+        var plain = Vault.cipher(Cipher.DECRYPT_MODE, key, dec.decode(nonce(n)), test(n)).doFinal(dec.decode(n.path("data").asText()));
         return Vault.JSON.readValue(plain, VaultData.class);
     }
 
     /** Writes the whole file (a temporary file moved over it) and returns the nonce it was sealed with. */
-    static String write(byte[] key, byte[] salt, VaultKdf kdf, VaultData data) throws IOException, GeneralSecurityException {
+    static String write(byte[] key, byte[] salt, VaultKdf kdf, VaultData data, boolean test) throws IOException, GeneralSecurityException {
         var nonce = Vault.random(Vault.NONCE);
         var enc = Base64.getEncoder();
         var n = Vault.JSON.createObjectNode().put("v", 1).put("kdf", kdf.name());
         if (kdf.argon()) n.put("memoryKiB", kdf.memoryKiB()).put("passes", kdf.passes()).put("lanes", kdf.lanes());
         else n.put("rounds", kdf.rounds());
+        if (test) n.put("test", true);
         n.put("salt", enc.encodeToString(salt)).put("nonce", enc.encodeToString(nonce))
-                .put("data", enc.encodeToString(Vault.cipher(Cipher.ENCRYPT_MODE, key, nonce).doFinal(Vault.JSON.writeValueAsBytes(data))));
+                .put("data", enc.encodeToString(Vault.cipher(Cipher.ENCRYPT_MODE, key, nonce, test).doFinal(Vault.JSON.writeValueAsBytes(data))));
         var tmp = Vault.path().resolveSibling(Vault.FILE + ".tmp");
         Files.writeString(tmp, n.toPrettyString(), StandardCharsets.UTF_8);
         replace(tmp, Vault.path());
