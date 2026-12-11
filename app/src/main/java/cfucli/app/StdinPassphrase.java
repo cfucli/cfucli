@@ -20,9 +20,7 @@ final class StdinPassphrase {
 
     static void read(InputStream in) {
         try {
-            var line = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)).readLine();
-            // Windows PowerShell 5.1 can put a byte-order mark before what it pipes: it is not part of the passphrase
-            if (line != null && line.startsWith("﻿")) line = line.substring(1);
+            var line = cfucli.relay.PipedText.line(in);
             if (line != null && !line.isEmpty()) HELD.set(line.toCharArray());
         } catch (IOException e) {
             System.err.println("[window] could not read the passphrase from stdin: " + e.getMessage());

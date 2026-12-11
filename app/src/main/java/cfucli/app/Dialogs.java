@@ -46,12 +46,24 @@ public final class Dialogs {
         }
         var root = vbox($ -> $.spacing(12).padding(18)).nodes(
                 label(title).styleClass("title"),
-                FxConsentGate.wrapped(message),
+                FxConsentGate.wrapped(message).styleClass("dlgtext"),
                 buttons);
         var scene = scene(root);
         if (byHand) Physical.guard(scene);
         Ui.dress(scene);
         Keys.onEscape(scene, stage::close);
+        // an option written "F2  Continue" answers on that key too (not for a question that only a hand may answer)
+        if (!byHand) scene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+            for (var i = 0; i < options.size(); i++) {
+                var o = options.get(i);
+                if (o.length() > 3 && o.charAt(0) == 'F' && e.getCode().getName().equals(o.substring(0, o.indexOf(" ")))) {
+                    e.consume();
+                    answer.set(i);
+                    stage.close();
+                    return;
+                }
+            }
+        });
         if (owner != null) {
             stage.initOwner(owner);
             stage.initModality(Modality.WINDOW_MODAL);
@@ -61,6 +73,7 @@ public final class Dialogs {
         stage.setScene(scene);
         var focus = first;
         stage.setOnShown(e -> {
+            DarkTitleBar.apply(stage);
             if (focus != null) focus.requestFocus();
         });
         stage.showAndWait();

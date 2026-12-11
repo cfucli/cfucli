@@ -18,7 +18,7 @@ enum FKey {
     LOCK(KeyCode.F2, "lock them out"),
     ADD_PERSON(KeyCode.F3, "add a person"),
     COPY_INVITE(KeyCode.F4, "copy invite"),
-    UPDATE(KeyCode.F5, "check for updates"),
+    UPDATE(KeyCode.F5, "update cfucli"),
     MATCH_HOST(KeyCode.F6, "match host size"),
     RECORD(KeyCode.F7, "record this screen"),
     END(KeyCode.F8, "end session"),

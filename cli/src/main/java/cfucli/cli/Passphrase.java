@@ -6,16 +6,18 @@ import module java.base;
  *  from stdin, one per line, for scripts and tests. Null when there is nothing to ask on. */
 final class Passphrase {
 
-    static BufferedReader in;
+    /** The first passphrase read from stdin: a command that needs the passphrase twice (once for the call, once for the
+     *  lease the terminal earns) is given the same one, since a pipe holds just one line. */
+    static char[] held;
 
     static char[] ask(String prompt, boolean stdin) {
         if (stdin) {
             try {
-                if (in == null) in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-                var line = in.readLine();
-                // Windows PowerShell 5.1 can put a byte-order mark before what it pipes: it is not part of the passphrase
-                if (line != null && line.startsWith("﻿")) line = line.substring(1);
-                return line == null ? null : line.toCharArray();
+                var line = cfucli.relay.PipedText.line(System.in);
+                if (line == null) return held == null ? null : held.clone();
+                var got = line.toCharArray();
+                if (held == null) held = got.clone();
+                return got;
             } catch (IOException e) {
                 return null;
             }

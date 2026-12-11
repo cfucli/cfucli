@@ -28,12 +28,14 @@ class SettingsKeptTest {
         SettingsStore.update(s -> s.shareProfile(false));
         SettingsStore.update(s -> s.agenticTabs(7));
         SettingsStore.update(s -> s.signInWaived(true));
+        SettingsStore.update(s -> s.trustMinutes(240));
         SettingsStore.update(s -> s.terminalFontSize(15.0));
         var s = SettingsStore.load();
         assertEquals("build-box", s.machineLabel());
         assertEquals(Boolean.FALSE, s.shareProfile());
         assertEquals(7, s.agenticTabs());
         assertEquals(Boolean.TRUE, s.signInWaived());
+        assertEquals(240, s.trustMinutes());
         assertEquals(15.0, s.terminalFontSize());
     }
 

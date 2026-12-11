@@ -34,8 +34,18 @@ public final class FxApprover implements Approver {
         return approval.decide(r);
     }
 
+    /** The window offers the length the person chose last time (settings.toml trustMinutes) instead of always the same
+     *  one; its own cap still applies, and what they choose now is remembered for next time. Falls back to what the
+     *  request already suggested when nothing was chosen yet. */
     @Override public Optional<TrustApproval.Decision<CfuScope>> trust(TrustApproval.Request<CfuScope> r) {
-        return trust.decide(r);
+        var last = cfucli.relay.SettingsStore.load().trustMinutes();
+        var asked = last == null || last <= 0 ? r : new TrustApproval.Request<>(r.client(), r.target(),
+                new CfuScope(r.requested().tier(), r.requested().detail(), last, r.requested().passphrase()), r.app());
+        var d = trust.decide(asked);
+        d.ifPresent(x -> {
+            if (x.minutes() > 0) cfucli.relay.SettingsStore.update(s -> s.trustMinutes(x.minutes()));
+        });
+        return d;
     }
 
     @Override public Grant knock(String contact, String detail) {

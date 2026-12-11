@@ -68,7 +68,7 @@ public final class MainWindow {
 
     /** "home", "set", "appr" or a node name. */
     String outer = "home";
-    /** "act", "term", "scr", "chat" or "job:<id>". */
+    /** "act", "term" or "job:<id>". */
     String inner = "act";
     String settingsPage = "Account";
     static final List<String> SETTINGS_PAGES = List.of("Account", "Relays", "Window", "Updates");
@@ -179,7 +179,7 @@ public final class MainWindow {
         var bar = new HBox(18);
         bar.getStyleClass().add("statusbar");
         keys.setAlignment(Pos.CENTER_LEFT);
-        var check = new Label("Check for updates (" + FKey.UPDATE.key() + ")");
+        var check = new Label("Update (" + FKey.UPDATE.key() + ")");
         check.getStyleClass().add("link");
         check.setOnMouseClicked(e -> checkUpdates());
         message.getStyleClass().add("warn");
@@ -193,7 +193,12 @@ public final class MainWindow {
             if (is != null && !is.isEmpty()) fade.playFromStart();
         });
         leaseNote.getStyleClass().add("warn");
-        for (var l : List.of(usage, version, check, leaseNote, presenceLine)) l.setMinWidth(Region.USE_PREF_SIZE);
+        for (var l : List.of(usage, version, check, leaseNote, presenceLine, rec)) l.setMinWidth(Region.USE_PREF_SIZE);
+        var keysClip = new javafx.scene.shape.Rectangle();
+        keysClip.widthProperty().bind(keys.widthProperty());
+        keysClip.heightProperty().bind(keys.heightProperty());
+        keys.setClip(keysClip);
+        keys.widthProperty().addListener((o, was, is) -> fitKeys());
         keys.setMinWidth(0);
         keys.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(keys, Priority.ALWAYS);
@@ -400,7 +405,7 @@ public final class MainWindow {
     }
 
     void moveInner(int by) {
-        var order = new ArrayList<>(List.of("term", "scr", "chat", "act"));
+        var order = new ArrayList<>(List.of("term", "act"));
         if (conn.jobs() != null && activityOpen) conn.jobs().forEach(j -> order.add("job:" + text(j, "jobId")));
         var i = Math.max(0, order.indexOf(inner));
         selectInner(order.get(Math.max(0, Math.min(order.size() - 1, i + by))));
@@ -640,8 +645,10 @@ public final class MainWindow {
     /** Shows as many keys, from the left, as the status bar has room for; the rest are left out whole. */
     void fitKeys() {
         if (statusBar == null) return;
-        var room = statusBar.getWidth() - statusBar.getPadding().getLeft() - statusBar.getPadding().getRight()
-                - message.getWidth() - leaseNote.getWidth() - presenceLine.getWidth() - usage.getWidth() - version.getWidth() - (rec.getText().isEmpty() ? 0 : rec.getWidth() + 18) - 230 - 5 * 18;
+        // What the key hints may use is exactly the width the bar's layout gave them (the other items keep their own
+        // width), so nothing is guessed: at 1280 px and at 150% scaling the REC text overlapped the hints because the
+        // old sum of the others' widths lagged behind a layout pass. The hints are also clipped to that width.
+        var room = keys.getWidth() - 8;
         var used = 0.0;
         for (var n : keys.getChildren()) {
             n.setVisible(true);
@@ -1217,8 +1224,6 @@ public final class MainWindow {
                 }), button("Save contact card…", false, this::saveCard));
         form.addRow(5, dim("Machine key"), keyRow);
         form.addRow(6, dim("This machine's node"), mono(snap.queryNode() == null ? "(none running)" : snap.queryNode()));
-        var vault = new VBox(6, new Label("🛡 Bitwarden"), note("Saving these secrets to Bitwarden is coming. Today they stay in this machine's vault, under your passphrase."));
-        form.addRow(7, dim("Secrets vault"), vault);
         box.getChildren().add(form);
         return box;
     }
@@ -1242,7 +1247,9 @@ public final class MainWindow {
         var f3 = form();
         f3.addRow(0, dim("REST URL"), secret(s.restUrl()));
         f3.addRow(1, dim("REST token"), secret(s.restToken()));
-        f3.addRow(2, new Label(""), row(10, button("Export Upstash file…", false, this::exportUpstash),
+        var export = button("Export Upstash file…", false, this::exportUpstash);
+        export.setDisable(s.restUrl() == null);
+        f3.addRow(2, new Label(""), row(10, export,
                 button("Import…", false, this::importUpstash)));
         up.getChildren().add(f3);
         box.getChildren().add(scroll(new VBox(10, own, def, up)));
@@ -1273,7 +1280,7 @@ public final class MainWindow {
         box.getChildren().add(h1("Updates"));
         var form = form();
         form.addRow(0, dim("This version"), new Label("cfucli " + version()));
-        form.addRow(1, dim("Check"), button(FKey.UPDATE.on("Check for updates"), false, this::checkUpdates));
+        form.addRow(1, dim("Update"), button(FKey.UPDATE.on("Update cfucli"), false, this::checkUpdates));
         box.getChildren().add(form);
         return box;
     }
@@ -1326,8 +1333,6 @@ public final class MainWindow {
             }
             box.getChildren().add(g);
         }
-        box.getChildren().add(bold("Given to me"));
-        box.getChildren().add(note("Leases other machines gave your account, one per machine, are listed here once the relay keeps them (coming)."));
         return box;
     }
 
@@ -1340,8 +1345,6 @@ public final class MainWindow {
         var ti = new Label("C:\\>");
         ti.getStyleClass().add("tico");
         tabs.getChildren().add(innerTab("term", ti, "Human-visible terminal", card == null || card.shell() == null ? null : card.shell()));
-        tabs.getChildren().add(innerTab("scr", icon("🖥"), "Shared screen", "coming"));
-        tabs.getChildren().add(innerTab("chat", icon("💬"), "Chat and call", "coming"));
         var jobs = conn.jobs();
         var count = jobs == null ? 0 : jobs.size();
         // Agentic activity: one row that is a tab (the summary) and the heading of the group of every
@@ -1380,8 +1383,6 @@ public final class MainWindow {
 
         Node body;
         if (inner.equals("term")) body = terminal(card);
-        else if (inner.equals("scr")) body = coming("Shared screen", "Seeing the other machine's screen, or chosen windows, view-only or with control. Built in PRP 000U.");
-        else if (inner.equals("chat")) body = coming("Chat and call", "Chat between the two people, and a voice or video call, in this tab.");
         else if (inner.startsWith("job:")) body = exchange();
         else body = activity(card);
         var box = new HBox(tabs, body);
@@ -1549,13 +1550,6 @@ public final class MainWindow {
         return t;
     }
 
-    Node coming(String title, String what) {
-        var box = content();
-        box.getChildren().add(h1(title));
-        box.getChildren().add(placeholder("Coming soon.", what, null));
-        return box;
-    }
-
     static String originLabel(String origin) {
         if (origin == null || origin.isBlank()) return "?";
         var o = origin.toLowerCase();
@@ -1656,6 +1650,7 @@ public final class MainWindow {
      *  node then finds the passphrase right can start presence with it (CfuPresence.typed). */
     Stage askPassphrase(String title, String why, BiConsumer<String, SecretField> ok) {
         var dlg = new Stage();
+        dlg.setResizable(false);
         if (stage.isShowing()) {
             dlg.initOwner(stage);
             dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
@@ -1847,6 +1842,7 @@ public final class MainWindow {
     /** A contact: a name and the other machine's key, pinned under the passphrase. */
     void addContact() {
         var dlg = new Stage();
+        dlg.setResizable(false);
         if (stage.isShowing()) {
             dlg.initOwner(stage);
             dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);
@@ -1944,6 +1940,7 @@ public final class MainWindow {
     /** The passphrase of the vault: the current one, the new one twice, judged by the same rule as a first choice. */
     void changePassphrase() {
         var dlg = new Stage();
+        dlg.setResizable(false);
         if (stage.isShowing()) {
             dlg.initOwner(stage);
             dlg.initModality(javafx.stage.Modality.WINDOW_MODAL);

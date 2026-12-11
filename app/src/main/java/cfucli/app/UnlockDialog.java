@@ -109,6 +109,7 @@ final class UnlockDialog {
         Ui.icons(stage, Icons.HOST_ACCENT);
         stage.setTitle(create ? "cfucli - choose a passphrase" : "cfucli - unlock");
         stage.setScene(scene);
+        stage.setOnShown(e -> DarkTitleBar.apply(stage));
         stage.show();
         pass.requestFocus();
     }
