@@ -23,4 +23,13 @@ public final class VideoOptions extends VideoOptions_A {
     String caption;
     /** Stops by itself after this long, so a forgotten recording cannot fill the disk. */
     Integer maxMinutes = 240;
+    /** An exact file to write instead of a name in the folder; .mp4 (an encoder that makes AVI only is then not used). */
+    String file;
+    /** True gives the file an AAC narration track and makes addNarration work (Windows: Media Foundation; elsewhere ffmpeg). */
+    Boolean audio = false;
+    /** Record only this rectangle of the screen, in physical pixels: set all four, or none. */
+    Integer cropX;
+    Integer cropY;
+    Integer cropWidth;
+    Integer cropHeight;
 }

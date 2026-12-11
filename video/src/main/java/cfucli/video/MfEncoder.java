@@ -45,11 +45,17 @@ final class MfEncoder implements Encoder {
     final int width, height, fps, stream;
     final byte[] nv12;
     final MemorySegment out = arena.allocate(P);
-    final boolean com;
+    final boolean com, audio;
+    int audioStream = -1;
     MemorySegment writer = NULL;
     long frames;
 
     MfEncoder(Path file, int width, int height, int fps) {
+        this(file, width, height, fps, false);
+    }
+
+    MfEncoder(Path file, int width, int height, int fps, boolean audio) {
+        this.audio = audio;
         this.file = file;
         this.width = width;
         this.height = height;
@@ -82,6 +88,7 @@ final class MfEncoder implements Encoder {
             var index = arena.allocate(I);
             check((int) PPP_I.invokeExact(slot(writer, ADD_STREAM), writer, output, index), "AddStream (no H.264 encoder on this Windows?)");
             var s = index.get(I, 0);
+            if (audio) audioStream = MfAudio.add(writer, arena);
             check((int) PIPP_I.invokeExact(slot(writer, SET_INPUT_TYPE), writer, s, input, NULL), "SetInputMediaType");
             check((int) P_I.invokeExact(slot(writer, BEGIN), writer), "BeginWriting");
             return s;
@@ -131,6 +138,17 @@ final class MfEncoder implements Encoder {
         } finally {
             release(sample);
             release(buffer);
+        }
+    }
+
+    @Override public boolean audio() { return audio; }
+
+    @Override
+    public void narrate(Narration narration, long nanos) {
+        try {
+            MfAudio.write(writer, audioStream, narration, nanos, arena);
+        } catch (Throwable t) {
+            throw fail(t);
         }
     }
 

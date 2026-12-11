@@ -10,7 +10,8 @@ final class Encoding {
     static volatile boolean wordsBroken;
 
     static Encoder open(VideoOptions options, int width, int height, VideoResult result) {
-        var folder = VideoFiles.folder(options.folder());
+        var exact = options.file() == null || options.file().isBlank() ? null : Path.of(options.file()).toAbsolutePath().normalize();
+        var folder = exact == null ? VideoFiles.folder(options.folder()) : exact.getParent();
         try {
             Files.createDirectories(folder);
         } catch (IOException e) {
@@ -18,10 +19,19 @@ final class Encoding {
         }
         var at = Instant.now();
         var tried = new ArrayList<String>();
+        var audio = Boolean.TRUE.equals(options.audio());
         for (var kind : Encoder.order(options.encoder())) {
-            var file = VideoFiles.name(folder, at, options.role(), Encoder.extension(kind));
+            if (audio && !Encoder.supportsAudio(kind)) {
+                tried.add(kind + " not used: it has no narration track");
+                continue;
+            }
+            if (exact != null && !exact.toString().endsWith(Encoder.extension(kind))) {
+                tried.add(kind + " not used: it writes " + Encoder.extension(kind) + " files, not " + exact.getFileName());
+                continue;
+            }
+            var file = exact != null ? exact : VideoFiles.name(folder, at, options.role(), Encoder.extension(kind));
             try {
-                var encoder = Encoder.open(kind, file, width, height, Math.max(1, Math.min(30, options.fps() == null ? 8 : options.fps())));
+                var encoder = Encoder.open(kind, file, width, height, Math.max(1, Math.min(30, options.fps() == null ? 8 : options.fps())), audio);
                 result.notes(String.join("; ", tried));
                 return encoder;
             } catch (RuntimeException | LinkageError e) {

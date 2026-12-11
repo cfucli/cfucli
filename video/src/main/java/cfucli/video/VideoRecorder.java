@@ -7,6 +7,9 @@ import module java.base;
 public final class VideoRecorder {
 
     final VideoOptions options;
+    final Supplier<Screen> source;
+    final Narration narration = new Narration();
+    final MediaClock clock = new MediaClock();
     final VideoResult result = new VideoResult();
     final CompletableFuture<Void> opened = new CompletableFuture<>();
     final CompletableFuture<VideoResult> finished = new CompletableFuture<>();
@@ -15,16 +18,26 @@ public final class VideoRecorder {
     volatile Layer caption;
     volatile TitleCard title;
     volatile int width, height;
-    volatile long startNanos;
     Path marker;
 
-    VideoRecorder(VideoOptions options) {
+    VideoRecorder(VideoOptions options, Supplier<Screen> source) {
+        this.source = source;
         this.options = options;
         this.thread = Thread.ofPlatform().daemon().name("video recorder").unstarted(this::run);
     }
 
     public static VideoRecorder start(VideoOptions options) {
-        var r = new VideoRecorder(options);
+        return start(options, Screen::open);
+    }
+
+    /** Records to exactly {@code out} (an .mp4), whatever the options say about folder and name. */
+    public static VideoRecorder start(Path out, VideoOptions options) {
+        return start(options.file(out.toString()), Screen::open);
+    }
+
+    /** As {@link #start(VideoOptions)} but the frames come from {@code source}: a synthetic screen in a test. */
+    public static VideoRecorder start(VideoOptions options, Supplier<Screen> source) {
+        var r = new VideoRecorder(options, source);
         r.thread.start();
         try {
             r.opened.get(60, TimeUnit.SECONDS);
@@ -44,7 +57,7 @@ public final class VideoRecorder {
         Screen screen;
         Encoder encoder;
         try {
-            screen = Screen.open();
+            screen = crop(source.get());
         } catch (RuntimeException e) {
             opened.completeExceptionally(new IllegalStateException("cannot read the screen: " + e.getMessage(), e));
             return;
@@ -61,7 +74,7 @@ public final class VideoRecorder {
         }
         result.file(encoder.file().toString()).encoder(encoder.kind()).capture(screen.kind()).width(width).height(height)
               .fps(fps()).startedAt(Instant.now().toString());
-        startNanos = System.nanoTime();
+        clock.start();
         if (options.title() != null && !options.title().isBlank()) title(options.title(), options.titleSeconds());
         if (options.caption() != null && !options.caption().isBlank()) caption(options.caption());
         marker = RecordingMarker.write(result.file());
@@ -80,7 +93,11 @@ public final class VideoRecorder {
         var limit = Duration.ofMinutes(options.maxMinutes() == null ? 240 : options.maxMinutes()).toNanos();
         var failures = 0;
         for (var slot = 0L; !stopping; ) {
-            var now = System.nanoTime() - startNanos;
+            if (clock.paused()) {
+                LockSupport.parkNanos(20_000_000L);
+                continue;
+            }
+            var now = clock.now();
             if (now > limit) break;
             try {
                 screen.grab(full);
@@ -96,13 +113,18 @@ public final class VideoRecorder {
                     break;
                 }
             }
-            slot = Math.max(slot + 1, (System.nanoTime() - startNanos) / period + 1);
-            var wait = startNanos + slot * period - System.nanoTime();
-            if (wait > 0) LockSupport.parkNanos(wait);
+            slot = Math.max(slot + 1, clock.now() / period + 1);
+            for (var wait = slot * period - clock.now(); wait > 0 && !stopping && !clock.paused(); wait = slot * period - clock.now())
+                LockSupport.parkNanos(Math.min(wait, 50_000_000L));
         }
     }
 
     void finish(Screen screen, Encoder encoder) {
+        try {
+            if (encoder.audio() && result.frames() > 0) encoder.narrate(narration, (long) (result.seconds() * 1e9) + 1_000_000_000L / fps());
+        } catch (RuntimeException e) {
+            result.error(Objects.requireNonNullElse(result.error(), "the narration could not be added: " + e.getMessage()));
+        }
         try {
             encoder.close();
         } catch (RuntimeException e) {
@@ -119,6 +141,32 @@ public final class VideoRecorder {
         } catch (IOException ignored) {
         }
         finished.complete(result);
+    }
+
+    /** Leaves the time from now until {@link #resume()} out of the file: no frames, and narration is placed on the shortened clock. */
+    public void pause() {
+        clock.pause();
+    }
+
+    public void resume() {
+        clock.resume();
+    }
+
+    public boolean paused() {
+        return clock.paused();
+    }
+
+    /** Lays this WAV (16-bit PCM, any rate) on the narration track starting at the current point of the recording. */
+    public void addNarration(Path wav) {
+        if (!Boolean.TRUE.equals(options.audio())) throw new IllegalStateException("the recording was started without audio(true)");
+        narration.add(clock.now(), Wav.read(wav));
+    }
+
+    Screen crop(Screen screen) {
+        var w = options.cropWidth();
+        var h = options.cropHeight();
+        return w == null || h == null || options.cropX() == null || options.cropY() == null ? screen
+                : new RegionScreen(screen, options.cropX(), options.cropY(), w, h);
     }
 
     int fps() {
