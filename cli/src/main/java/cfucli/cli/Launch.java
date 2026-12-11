@@ -57,11 +57,27 @@ public final class Launch {
         } catch (IOException e) {
             throw new AppDidNotStart(e.getMessage());
         }
-        var deadline = Instant.now().plus(NodeClient.START_TIMEOUT);
+        return awaitApp(p, c, EXIT_GRACE, NodeClient.START_TIMEOUT);
+    }
+
+    /** How long a process that ended (even with exit 0) is given for the node it left to another app to appear. */
+    static final Duration EXIT_GRACE = Duration.ofSeconds(10);
+
+    /** An app that exits quietly because another one holds the window lock is waited for only {@code grace}: when no node
+     *  is up by then, the lock is held by something that is not a cfucli app (review L1), and the caller falls back to
+     *  the headless node instead of waiting out {@code limit}. */
+    static NodeClient awaitApp(Process p, NodeClient c, Duration grace, Duration limit) {
+        var deadline = Instant.now().plus(limit);
+        Instant exited = null;
         while (Instant.now().isBefore(deadline)) {
             if (c.running()) return c;
-            if (!p.isAlive() && p.exitValue() != 0 && !c.running())
-                throw new AppDidNotStart("it exited with " + p.exitValue() + ", see " + log(c.node()));
+            if (!p.isAlive()) {
+                if (exited == null) exited = Instant.now();
+                if (p.exitValue() != 0)
+                    throw new AppDidNotStart("it exited with " + p.exitValue() + ", see " + log(c.node()));
+                if (Instant.now().isAfter(exited.plus(grace)))
+                    throw new AppDidNotStart("it exited at once and no node came up: another program holds run/window.lock or run/home.lock of this home");
+            }
             sleep(200);
         }
         throw new IllegalStateException("started the app but its node never opened its endpoint - see " + log(c.node()));
