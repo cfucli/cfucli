@@ -75,6 +75,17 @@ class JvmAgentsTest {
         assertDoesNotThrow(() -> JvmAgents.refuse(true));
     }
 
+    /** A program argument that starts with @ (a contact or file named @alice) is the program's, not an @argfile. */
+    @Test
+    void onlyTheJvmsOwnOptionsAreLookedAtNotTheProgramsArguments() {
+        var j = "C:\\Program Files\\jdk\\bin\\java.exe";
+        assertEquals(JvmAgents.Source.NONE, JvmAgents.classify(JvmAgents.jvmOptions(List.of("C:\\Program", "Files\\jdk\\bin\\java.exe", "-Xmx1g", "-cp", "a.jar", "cfucli.cli.CfuCli", "contact", "show", "@alice")), Map.of()));
+        assertEquals(JvmAgents.Source.NONE, JvmAgents.classify(JvmAgents.jvmOptions(List.of(j, "-jar", "cfucli.jar", "get", "@alice", "-javaagent:notmine")), Map.of()));
+        assertEquals(JvmAgents.Source.NONE, JvmAgents.classify(JvmAgents.jvmOptions(List.of("C:\\x\\cfucli.exe", "contact", "@alice")), Map.of()), "the jr exe: no java options on its command line");
+        assertEquals(JvmAgents.Source.COMMAND_LINE, JvmAgents.classify(JvmAgents.jvmOptions(List.of(j, "@C:/x/args.txt", "-cp", "a.jar", "cfucli.cli.CfuCli", "status")), Map.of()), "a real @argfile before the main class");
+        assertEquals(JvmAgents.Source.COMMAND_LINE, JvmAgents.classify(JvmAgents.jvmOptions(List.of("java", "-cp", "a.jar", "-javaagent:x.jar", "cfucli.cli.CfuCli")), Map.of()));
+    }
+
     @Test
     void aHomeFlagAloneIsNotAnAgent() {
         assertFalse(JvmAgents.present(List.of("java", "-Xmx512m", "-cp", "a.jar", "x.Main"), Map.of("JAVA_TOOL_OPTIONS", "-Duser.home=/scratch")));
