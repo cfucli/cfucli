@@ -17,18 +17,42 @@ public final class NodeHost implements AutoCloseable {
     final NodeService service;
     final NodeServer server;
 
-    NodeHost(String node, NodeService service, NodeServer server) {
+    final HomeLock lock;
+
+    NodeHost(String node, NodeService service, NodeServer server, HomeLock lock) {
         this.node = node;
         this.service = service;
         this.server = server;
+        this.lock = lock;
     }
 
     public static NodeHost open(String node) {
-        var held = NodeInfo.read(node).filter(NodeInfo::processAlive);
-        if (held.isPresent()) throw new NodeBusy(held.get());
-        var service = new NodeService(node, SettingsStore.load());
-        var server = NodeServer.start(node, service);
-        return new NodeHost(node, service, server);
+        return open(node, NodeInfo.APP);
+    }
+
+    /** The home lock first (it decides a race), then the port file of a node that does not know the lock (an older cfucli). */
+    public static NodeHost open(String node, String kind) {
+        return open(node, kind, s -> {});
+    }
+
+    /** {@code beforeDoor}: runs on the new service before its endpoint opens, so the consent gate and the approver are
+     *  in place from the first call that can reach it (review L3). */
+    public static NodeHost open(String node, String kind, Consumer<NodeService> beforeDoor) {
+        var lock = HomeLock.take(node);
+        try {
+            // A node of this version holds the home lock, which this process now holds: a live file that names a kind is
+            // a lie (a planted file, a crashed node whose pid was reused) and is simply replaced. Only an older node, which
+            // knows no lock, can hold the name with a file alone (review M3).
+            var held = NodeInfo.read(node).filter(NodeInfo::processAlive).filter(i -> i.kind() == null);
+            if (held.isPresent()) throw new NodeBusy(held.get());
+            var service = new NodeService(node, SettingsStore.load());
+            beforeDoor.accept(service);
+            var server = NodeServer.start(node, service, kind);
+            return new NodeHost(node, service, server, lock);
+        } catch (RuntimeException | Error e) {
+            lock.close();
+            throw e;
+        }
     }
 
     /** Ends whatever holds the name, then waits for the port file to go. Only ever on an explicit
@@ -76,6 +100,10 @@ public final class NodeHost implements AutoCloseable {
 
     @Override
     public void close() {
-        server.close();
+        try {
+            server.close();
+        } finally {
+            lock.close();
+        }
     }
 }

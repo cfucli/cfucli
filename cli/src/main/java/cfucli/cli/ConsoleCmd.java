@@ -25,8 +25,6 @@ public final class ConsoleCmd implements Callable<Integer> {
     @Option(names = "--cwd", description = "working directory for the shell")
     String cwd;
 
-    @Option(names = "--headless", description = "no window - useful where there is no display, but then nothing can be watched and screen has nothing to show")
-    boolean headless;
 
     @Option(names = "--relay", description = "also announce this session on the relay, so a remote viewer could join it")
     boolean relay;
@@ -34,8 +32,8 @@ public final class ConsoleCmd implements Callable<Integer> {
     @Override
     public Integer call() {
         if (Launch.nodeRunning(opts.node)) return already();
-        var jar = headless ? Optional.<Path>empty() : AppJar.find();
-        if (!headless && jar.isEmpty()) {
+        var jar = opts.headless ? Optional.<Path>empty() : AppJar.find();
+        if (!opts.headless && jar.isEmpty()) {
             Out.err("cfucli: no window jar found, opening a headless console instead - " + AppJar.whereItLooked());
         }
         var client = jar.isPresent() ? viaWindow(jar.get()) : viaNode();

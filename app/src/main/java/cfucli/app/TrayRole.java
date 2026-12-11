@@ -33,11 +33,17 @@ public final class TrayRole {
     final AtomicBoolean looking = new AtomicBoolean();
 
     public void start() {
+        start(false);
+    }
+
+    /** {@code background}: the tray icon only, the window stays hidden and no focus is taken (a cli started the app). */
+    public void start(boolean background) {
         started = true;
         Platform.setImplicitExit(false);
         manager = new MainWindow();
         manager.exit = this::quit;
-        if (!install()) {
+        var haveTray = install();
+        if (!haveTray) {
             // No tray on this desktop, so the window IS the app: its close is Exit, and Esc only minimises it.
             manager.hide = () -> manager.stage.setIconified(true);
             manager.stage.setOnCloseRequest(e -> {
@@ -45,7 +51,12 @@ public final class TrayRole {
                 ExitCfucli.from(manager);
             });
         }
-        manager.show();
+        // with no tray there is nowhere to find a hidden window: it iconifies instead of hiding (TrayRole, decision 2)
+        if (!background) manager.show();
+        else if (!haveTray) {
+            manager.stage.setIconified(true);
+            manager.stage.show();
+        }
     }
 
     boolean install() {

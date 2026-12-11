@@ -17,6 +17,14 @@ public final class SelfJvm {
             "-XX:+DisplayVMOutputToStderr", "-XX:+DisableAttachMechanism", "-XX:+PerfDisableSharedMem",
             "-XX:+UseSerialGC", "-Xms16m", "-Xmx512m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-XX:-ShrinkHeapInSteps");
 
+    /** What decides which code a JVM runs besides its command line: a program that only controls the environment of a
+     *  cfucli it asks to start the app or a node must not choose that code (review M4). Removed from the child; the
+     *  home of a native image goes in afterwards, by the one place that sets it (cli Self.inheritHome). */
+    public static ProcessBuilder scrub(ProcessBuilder pb) {
+        for (var k : List.of("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")) pb.environment().remove(k);
+        return pb;
+    }
+
     /** The jr exe that started this process, when it carries the cli (every cfucli.exe since 0.4) and can be given
      *  this home (see {@link #viaExe}). */
     public static Optional<Path> exe() {

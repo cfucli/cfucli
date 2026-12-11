@@ -18,6 +18,7 @@ final class NodeVault {
     volatile boolean held = Vault.everMade();
 
     void opened(Vault v) {
+        JvmAgents.refuse();
         open = v;
         held = true;
         Secrets.attach(v);
@@ -41,6 +42,7 @@ final class NodeVault {
         var pass = pass(a, "passphrase");
         try {
             if (open == null) {
+                JvmAgents.refuse();
                 var create = Wire.bool(a, "create", false);
                 if (!create && !Vault.exists()) throw new IllegalStateException(GONE);
                 opened(create ? Vault.create(pass) : guarded(() -> Vault.open(pass)));
@@ -63,6 +65,7 @@ final class NodeVault {
      *  that asks the passphrase also unlocks the node: the passphrase is typed once, not twice. */
     boolean prove(char[] pass) {
         if (open == null) {
+            JvmAgents.refuse();
             opened(guarded(() -> Vault.open(pass)));
             return true;
         }
@@ -77,7 +80,10 @@ final class NodeVault {
     /** Opened with the key another cfucli process handed over (VaultHandover); no passphrase. */
     synchronized void openWith(byte[] key) {
         try {
-            if (open == null) opened(Vault.openWithKey(key));
+            if (open == null) {
+                JvmAgents.refuse();
+                opened(Vault.openWithKey(key));
+            }
         } finally {
             Arrays.fill(key, (byte) 0);
         }

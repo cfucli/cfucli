@@ -27,6 +27,21 @@ class WindowCmdTest {
     }
 
     @Test
+    void theTrayIsStartedHiddenWithBackground() {
+        var cmd = new WindowCmd();
+        new CommandLine(cmd).parseArgs("--tray", "--background");
+        assertEquals(List.of("--tray", "--background"), cmd.args());
+    }
+
+    @Test
+    void theAppIsStartedAsTrayAndBackgroundWithTheHomeOfThisProcess() {
+        var cmd = Launch.appCommand();
+        assertTrue(cmd.containsAll(List.of("--tray", "--background")), cmd.toString());
+        assertTrue(cmd.contains(AppJar.MAIN), "run from a jar: java with the app's main class, " + cmd);
+        assertTrue(cmd.contains("-Duser.home=" + System.getProperty("user.home")));
+    }
+
+    @Test
     void everyRoleTheHomeScreenStartsIsKnown() {
         for (var role : List.of("--host", "--tray", "--join")) assertDoesNotThrow(() -> new CommandLine(new WindowCmd()).parseArgs(role, "--node", "default-2"));
     }

@@ -74,6 +74,7 @@ public final class FxApprover implements Approver {
         return new FxApprover("in-process " + service.nodeName(), p -> {
             try {
                 service.dispatch("vault", Wire.request("vault", Map.of("do", "verify", "passphrase", p)).get("args"));
+                AppNode.proved(service);
                 return true;
             } catch (RuntimeException e) {
                 return false;

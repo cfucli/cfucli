@@ -27,7 +27,7 @@ final class TrayStatus {
         var nodes = NodeScan.scan();
         var q = nodes.stream().filter(n -> !"unreachable".equals(n.role())).map(NodeCard::node).findFirst().orElse(null);
         if (q == null) return line(new MainWindow.Snapshot(nodes, null, null, null, null, null, null, null, null, null, null));
-        var c = new NodeClient(q).asWindow();
+        var c = MainWindow.link(q);
         var status = MainWindow.quiet(() -> c.call("status", Map.of(), MainWindow.CALL));
         var vault = status != null && MainWindow.text(status, "signedInAs") != null ? null
                 : MainWindow.quiet(() -> c.call("vault", Map.of("do", "status"), MainWindow.CALL));

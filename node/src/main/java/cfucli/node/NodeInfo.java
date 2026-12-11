@@ -9,9 +9,16 @@ import cfucli.relay.Home;
  *  pipe or socket every call goes through; {@code port} only answers older clients with a refusal.
  *  A file with no endpoint was written by an older node. {@code processStart} (epoch ms, as the OS
  *  reports it) lets a client tell the node from a later process that got its pid (NodePeer). */
-public record NodeInfo(String node, int port, long pid, long startedAt, String endpoint, long processStart) {
+public record NodeInfo(String node, int port, long pid, long startedAt, String endpoint, long processStart, String kind) {
+
+    /** The node inside the cfucli app, and the one a cli starts where there is no app. A file without it is from an older cfucli. */
+    public static final String APP = "app", HEADLESS = "headless";
 
     static final ObjectMapper JSON = new ObjectMapper();
+
+    public NodeInfo(String node, int port, long pid, long startedAt, String endpoint, long processStart) {
+        this(node, port, pid, startedAt, endpoint, processStart, null);
+    }
 
     public static Path path(String node) {
         return Home.subdir("run").resolve("node-" + node + ".json");
@@ -24,8 +31,10 @@ public record NodeInfo(String node, int port, long pid, long startedAt, String e
         var target = path(node);
         var tmp = target.resolveSibling(target.getFileName() + ".tmp");
         try {
-            JSON.writeValue(tmp.toFile(), Map.of(
+            var m = new LinkedHashMap<String, Object>(Map.of(
                     "node", node, "port", port, "pid", pid, "startedAt", startedAt, "endpoint", endpoint, "processStart", processStart));
+            if (kind != null) m.put("kind", kind);
+            JSON.writeValue(tmp.toFile(), m);
             try {
                 Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException e) {
@@ -45,7 +54,7 @@ public record NodeInfo(String node, int port, long pid, long startedAt, String e
             // null - so an unguarded dereference here is an NPE, not a caught IOException.
             if (m == null || !m.hasNonNull("pid")) return Optional.empty();
             return Optional.of(new NodeInfo(node, m.path("port").asInt(0), m.get("pid").asLong(),
-                    m.path("startedAt").asLong(0L), m.hasNonNull("endpoint") ? m.get("endpoint").asText() : null, m.path("processStart").asLong(0L)));
+                    m.path("startedAt").asLong(0L), m.hasNonNull("endpoint") ? m.get("endpoint").asText() : null, m.path("processStart").asLong(0L), m.hasNonNull("kind") ? m.get("kind").asText() : null));
         } catch (IOException e) {
             return Optional.empty();
         }
@@ -60,6 +69,10 @@ public record NodeInfo(String node, int port, long pid, long startedAt, String e
 
     static long ownStart() {
         return ProcessHandle.current().info().startInstant().map(Instant::toEpochMilli).orElse(0L);
+    }
+
+    public boolean isApp() {
+        return APP.equals(kind);
     }
 
     public boolean processAlive() {

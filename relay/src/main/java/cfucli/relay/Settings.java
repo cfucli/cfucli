@@ -38,4 +38,6 @@ public final class Settings extends Settings_A {
     /** The length of the last approval the person gave an AI agent (minutes): the next trust window offers it again. */
     Integer trustMinutes;
     String appJar;
+    /** auto (default) or never: never starts a headless node even where there is a desktop (a server). */
+    String app;
 }

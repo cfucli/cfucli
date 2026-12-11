@@ -21,7 +21,7 @@ public final class AppJar {
         var configured = SettingsStore.load().appJar();
         if (configured != null && !configured.isBlank()) {
             var p = Paths.get(configured.trim());
-            return Files.isRegularFile(p) ? Optional.of(p) : Optional.empty();
+            return Files.isRegularFile(p) && Self.besideRunning(p) ? Optional.of(p) : Optional.empty();
         }
         var here = Self.jar().toAbsolutePath();
         var dir = here.getParent();
