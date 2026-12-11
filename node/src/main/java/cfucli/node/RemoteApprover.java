@@ -58,15 +58,24 @@ final class RemoteApprover implements Approver {
             var n = chain.get(hop);
             if (n.pid() != a.get().path("anchorPid").asLong()) continue;
             if (!PassphraseLease.mine(n)) return refused("the process chosen as the anchor, " + n.imageName() + ", is not this user's");
-            var cap = DurationCaps.compute(CategoryClassifier.classify(n, hop, chain.size(), r.tree()),
-                    Hops.effective(chain, hop), n.descendantCount(), r.requested(), rules).minutes();
-            // the window offers no such row; an agent's own row is held to its tier's ceiling by the node (NodeGate)
-            if (cap <= 0 && !PassphraseLease.isAgent(n)) return refused("no approval can be anchored at " + n.imageName());
-            if (cap <= 0) cap = CfuRules.longest(r.requested().tier());
+            var cap = anchorCap(r, hop, rules);
+            if (cap <= 0) return refused("no approval can be anchored at " + n.imageName());
             var minutes = Math.clamp(a.get().path("minutes").asInt(0), 1, cap);
             return Optional.of(new Approval.Decision<>(n, minutes, cap, r.requested()));
         }
         return refused("the process chosen as the anchor is not one of the caller's");
+    }
+
+    /** The longest approval that may be anchored at hop {@code hop} of the request's chain, or 0 when none may (review L6:
+     *  the same check for the window over the pipe and for the one in the app's own process). The window offers no row for
+     *  an AI agent's own process, which the node holds to its tier's ceiling. */
+    static int anchorCap(Approval.Request<CfuScope> r, int hop, CfuRules rules) {
+        var chain = r.chain();
+        var n = chain.get(hop);
+        var cap = DurationCaps.compute(CategoryClassifier.classify(n, hop, chain.size(), r.tree()),
+                Hops.effective(chain, hop), n.descendantCount(), r.requested(), rules).minutes();
+        if (cap <= 0 && !PassphraseLease.isAgent(n)) return 0;
+        return cap <= 0 ? CfuRules.longest(r.requested().tier()) : cap;
     }
 
     <T> Optional<T> refused(String why) {

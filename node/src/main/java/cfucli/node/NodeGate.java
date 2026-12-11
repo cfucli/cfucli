@@ -153,6 +153,18 @@ public final class NodeGate {
      *  passphrase prompt does that, so an approval the node marked "passphrase" counts only with such a proof (N4). */
     final Map<Long, Instant> proved = new ConcurrentHashMap<>();
 
+    /** When the approver in this process last had a passphrase verified (FxApprover.inProcess calls {@link #localProved}). */
+    volatile Instant localProof;
+
+    public void localProved() {
+        localProof = Instant.now();
+    }
+
+    boolean localProofSince(Instant since) {
+        var at = localProof;
+        return at != null && !at.isBefore(since);
+    }
+
     void proved(PeerIdentity p) {
         if (windows.covers(p)) proved.put(p.pid(), Instant.now());
     }
@@ -204,14 +216,23 @@ public final class NodeGate {
         var asked = scope.tier() + (scope.passphrase() ? " (passphrase)" : "") + " " + scope.detail() + "; chain " + ApprovalLog.chain(chain);
         var approver = current();
         if (approver == null) return refuse(asked, "no cfucli window is open to approve this");
-        var d = approver.attest(new Approval.Request<>(Approval.Kind.ATTESTED, peer, chain, tree, scope, scope.detail(), null, null));
+        var question = Instant.now();
+        var request = new Approval.Request<>(Approval.Kind.ATTESTED, peer, chain, tree, scope, scope.detail(), null, null);
+        var d = approver.attest(request);
         if (d.isEmpty()) return refuse(asked, Objects.requireNonNullElse(approver.refusal(), "refused in the cfucli window"));
         var chosen = d.get().anchor();
         var hop = chosen == null ? -1 : IntStream.range(0, chain.size()).filter(i -> chain.get(i).pid() == chosen.pid()).findFirst().orElse(-1);
         if (hop < 0 || chosen.startInstant().isEmpty()) return refuse(asked, "the window's answer named no process of the caller's to hold it");
+        // The checks a window over the pipe gets from RemoteApprover, for the one in this process too (review L6): the anchor is this
+        // user's, may be anchored at all, and a request marked "passphrase" is taken only after the passphrase was proved since the question.
+        if (!PassphraseLease.mine(chosen)) return refuse(asked, "the process chosen as the anchor, " + chosen.imageName() + ", is not this user's");
+        var cap = RemoteApprover.anchorCap(request, hop, rules);
+        if (cap <= 0) return refuse(asked, "no approval can be anchored at " + chosen.imageName());
+        if (scope.passphrase() && approver == local && approver != this.approver && !localProofSince(question))
+            return refuse(asked, "the window approved without the passphrase this request needs");
         var agent = PassphraseLease.agentHop(chain);
         var anchor = agent > 0 && hop > agent ? chain.get(agent) : chosen;
-        var minutes = Math.clamp(d.get().durationMinutes(), 1, CfuRules.longest(scope.tier()));
+        var minutes = Math.clamp(d.get().durationMinutes(), 1, Math.min(cap, CfuRules.longest(scope.tier())));
         engine.grant(peer.imagePath(), anchor, minutes, rules.stored(scope));
         ApprovalLog.line("approved " + asked + "; chosen " + ApprovalLog.node(chosen) + (anchor == chosen ? ""
                 : ", above the AI agent, so held by " + ApprovalLog.node(anchor)) + ", " + minutes + " min");
