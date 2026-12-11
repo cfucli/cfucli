@@ -11,25 +11,23 @@ import static org.junit.jupiter.api.Assertions.*;
 class PlantedNodeFileTest {
 
     static String home;
-    static Process other;
+    static long other;
 
     @BeforeAll
     static void scratch() throws IOException {
         home = System.getProperty("user.home");
         System.setProperty("user.home", Files.createTempDirectory("planted-test").toString());
-        var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        other = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), "cfucli.node.IdleJvm").start();
+        other = ProcessHandle.current().parent().orElseThrow().pid();
     }
 
     @AfterAll
     static void restore() {
-        other.destroy();
         System.setProperty("user.home", home);
     }
 
     @Test
     void aLiveFileWithAKindAndNoLockIsALieAndTheNameIsTaken() {
-        new NodeInfo("planted", 1, other.pid(), 5, "cfucli-planted-x", 7, NodeInfo.APP).write();
+        new NodeInfo("planted", 1, other, 5, "cfucli-planted-x", 7, NodeInfo.APP).write();
         try (var host = NodeHost.open("planted")) {
             assertEquals(ProcessHandle.current().pid(), NodeInfo.read("planted").orElseThrow().pid(), "the real node wrote the file");
         }
@@ -37,7 +35,7 @@ class PlantedNodeFileTest {
 
     @Test
     void anOlderNodeThatKnowsNoLockStillHoldsTheNameByItsFile() {
-        new NodeInfo("older", 1, other.pid(), 5, "cfucli-older-x", 7).write();
+        new NodeInfo("older", 1, other, 5, "cfucli-older-x", 7).write();
         assertThrows(NodeBusy.class, () -> NodeHost.open("older"));
     }
 }

@@ -100,7 +100,7 @@ public final class NodeClient implements NodeLink {
         var cmd = nodeCommand(javaHome, jar, node);
         try {
             var log = cfucli.relay.Home.subdir("run").resolve("node-" + node + ".log").toFile();
-            new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log).start();
+            SelfJvm.scrub(new ProcessBuilder(cmd)).redirectErrorStream(true).redirectOutput(log).start();
         } catch (IOException e) {
             throw new UncheckedIOException("cannot start a node", e);
         }

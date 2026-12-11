@@ -49,7 +49,7 @@ public final class Relaunch {
                 ? SelfJvm.viaExe(exe.get(), Stream.concat(Stream.of("window"), rest.stream()).toList())
                 : SelfJvm.viaJava(null, true, List.of(), jar(), Main.class.getName(), rest);
         try {
-            var p = new ProcessBuilder(command).inheritIO().start();
+            var p = cfucli.relay.SelfJvm.scrub(new ProcessBuilder(command)).inheritIO().start();
             if (from != null) DelegatedUnlock.started(from, p.pid());
             return p;
         } catch (IOException e) {

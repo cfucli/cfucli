@@ -41,6 +41,7 @@ final class NodeVault {
         var pass = pass(a, "passphrase");
         try {
             if (open == null) {
+                JvmAgents.refuse();
                 var create = Wire.bool(a, "create", false);
                 if (!create && !Vault.exists()) throw new IllegalStateException(GONE);
                 opened(create ? Vault.create(pass) : guarded(() -> Vault.open(pass)));
