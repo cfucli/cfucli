@@ -23,7 +23,16 @@ final class JvmAgents {
     /** What decides, replaceable by a test. */
     static volatile Supplier<Source> source = JvmAgents::actual;
 
+    private static volatile Source cached;
+
+    /** Decided once: the command line and the environment of a JVM do not change while it runs. */
     static Source actual() {
+        var c = cached;
+        if (c == null) cached = c = compute();
+        return c;
+    }
+
+    static Source compute() {
         var args = new ArrayList<>(split(ProcessHandle.current().info().commandLine().orElse("")));
         try {
             // the launcher's own record of the options it gave the JVM: on the runner the process table gave no command line for
@@ -36,10 +45,27 @@ final class JvmAgents {
         return classify(args, System.getenv());
     }
 
+    /** The only thing cfucli lets the three variables carry: a home for a test or scratch copy. Anything else in them (an agent, a
+     *  {@code -XX:VMOptionsFile}, {@code --patch-module}, {@code -Xbootclasspath/a}, {@code -Djava.system.class.loader}, ...) can load
+     *  code into the JVM, and cfucli never needs them (it removes them from every JVM it starts), so it is an allow-list. */
+    static final java.util.regex.Pattern HOME_ONLY = java.util.regex.Pattern.compile("(?:\\s*-Duser\\.home=(?:\"[^\"]*\"|'[^']*'|\\S+))*\\s*");
+
+    /** The first of the three variables that holds anything but home options, or null. */
+    static String envOffender(Map<String, String> env) {
+        for (var k : VARIABLES) {
+            var v = env.get(k);
+            if (v != null && !v.isBlank() && !HOME_ONLY.matcher(v).matches()) return k;
+        }
+        return null;
+    }
+
+    /** On the command line: an @argfile or an options file the JVM reads (its own parser, not ours): unknown, so treated like an agent. */
+    static boolean unknownOnCommandLine(List<String> args) {
+        return args.stream().anyMatch(t -> (t.startsWith("@") && t.length() > 1) || t.contains("-XX:VMOptionsFile") || t.contains("-XX:Flags="));
+    }
+
     static Source classify(List<String> args, Map<String, String> env) {
-        var vars = new ArrayList<String>();
-        VARIABLES.forEach(k -> vars.addAll(split(env.getOrDefault(k, ""))));
-        return bad(vars, 0) ? Source.ENV : bad(args, 0) ? Source.COMMAND_LINE : Source.NONE;
+        return envOffender(env) != null ? Source.ENV : bad(args, 0) || unknownOnCommandLine(args) ? Source.COMMAND_LINE : Source.NONE;
     }
 
     static boolean present() {
@@ -78,9 +104,13 @@ final class JvmAgents {
     static void refuse(boolean testVault) {
         var s = source.get();
         if (s == Source.NONE || (s == Source.COMMAND_LINE && testVault)) return;
-        throw new IllegalStateException("this cfucli runs with a java agent" + (s == Source.ENV ? " named in the environment (JAVA_TOOL_OPTIONS or the like), which a test vault never excuses," : ",")
-                + " which could read the vault: it is not unlocked here."
-                + " Start cfucli without -javaagent, -agentlib, -agentpath, -Xrun, -Xdebug or JAVA_TOOL_OPTIONS naming one");
+        if (s == Source.ENV) {
+            var k = Objects.requireNonNullElse(envOffender(System.getenv()), "JAVA_TOOL_OPTIONS");
+            throw new IllegalStateException("the environment variable " + k + " holds JVM options, which can load code into cfucli (an agent among them) and could read the vault: it is not unlocked here, and a test vault does not excuse it."
+                    + " cfucli never needs it: remove it (unset " + k + ") and start cfucli again");
+        }
+        throw new IllegalStateException("this cfucli runs with a java agent (or JVM options read from a file), which could read the vault: it is not unlocked here."
+                + " Start cfucli without -javaagent, -agentlib, -agentpath, -Xrun, -Xdebug, an @argfile or -XX:VMOptionsFile");
     }
 
     private JvmAgents() {}

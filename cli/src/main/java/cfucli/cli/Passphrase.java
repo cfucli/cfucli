@@ -17,13 +17,22 @@ final class Passphrase {
     /** Before anything is asked or read (also from stdin): the node says whether its vault would be refused in its JVM (a java
      *  agent, review H1/M1), and whether an agent is there at all, so a person is told before typing and a script before piping. */
     static void guard() {
+        guard(() -> {
+            var c = new cfucli.node.NodeClient(node);
+            return c.running() ? c.call("vault", Map.of(), Duration.ofSeconds(5)) : null;
+        });
+    }
+
+    /** {@code status}: the node's vault status, or null when no node runs; a call that fails is a refusal (nothing is asked). */
+    static void guard(Supplier<com.fasterxml.jackson.databind.JsonNode> status) {
+        var own = cfucli.node.AgentRefusal.ownEnvRefusal();
+        if (own != null) throw new IllegalStateException(own);
         var here = cfucli.node.AgentRefusal.warning();
         com.fasterxml.jackson.databind.JsonNode st = null;
         try {
-            var c = new cfucli.node.NodeClient(node);
-            if (c.running()) st = c.call("vault", Map.of(), Duration.ofSeconds(5));
+            st = status.get();
         } catch (RuntimeException e) {
-            // no answer: the node's own checks still refuse
+            throw new IllegalStateException("the node did not say whether it would take a passphrase (" + e.getMessage() + "): nothing is asked");
         }
         if (st != null && st.hasNonNull("refused")) throw new IllegalStateException(st.path("refused").asText());
         var there = st != null && st.hasNonNull("agent") ? st.path("agent").asText() : null;

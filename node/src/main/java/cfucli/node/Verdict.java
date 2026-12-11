@@ -4,7 +4,7 @@ package cfucli.node;
  *  {@code passphrase} - ask the passphrase in the terminal and call again with it. */
 public sealed interface Verdict {
 
-    String PASSPHRASE = "passphrase", WRONG = "wrong-passphrase", NOT_APPROVED = "not-approved", NO_VAULT = "no-vault";
+    String PASSPHRASE = "passphrase", WRONG = "wrong-passphrase", NOT_APPROVED = "not-approved", NO_VAULT = "no-vault", AGENT = "agent-refused";
 
     Verdict ALLOW = new Allow();
 

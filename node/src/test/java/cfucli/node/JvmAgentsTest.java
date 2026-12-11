@@ -52,6 +52,29 @@ class JvmAgentsTest {
         assertEquals(JvmAgents.Source.NONE, JvmAgents.classify(List.of("java", "-Xmx1g"), Map.of("JAVA_TOOL_OPTIONS", "-Duser.home=/x")));
     }
 
+    /** N5: the environment is an allow-list (home options only); anything else can load code without any of the five flags. */
+    @Test
+    void anythingButHomeOptionsInTheEnvironmentIsRefusedAsEnv() {
+        for (var v : List.of("-XX:VMOptionsFile=C:/x/o.txt", "--patch-module java.base=C:/x", "-Xbootclasspath/a:C:/x.jar", "-Djava.system.class.loader=evil.Loader",
+                "-Duser.home=/x -Dfoo=1", "-Xmx9g", "@C:/x/args.txt"))
+            for (var k : JvmAgents.VARIABLES)
+                assertEquals(JvmAgents.Source.ENV, JvmAgents.classify(List.of("java"), Map.of(k, v)), k + "=" + v);
+        assertEquals("JDK_JAVA_OPTIONS", JvmAgents.envOffender(Map.of("JAVA_TOOL_OPTIONS", "-Duser.home=/x", "JDK_JAVA_OPTIONS", "-Xmx1g")));
+        for (var ok : List.of("", "   ", "-Duser.home=/scratch", "-Duser.home=\"C:/Users/A B/c\"", "-Duser.home=/a -Duser.home=/b"))
+            assertEquals(JvmAgents.Source.NONE, JvmAgents.classify(List.of("java", "-Xmx512m"), Map.of("JAVA_TOOL_OPTIONS", ok)), "[" + ok + "]");
+    }
+
+    /** N5: on the command line an @argfile or an options file is unknown, so refused for a real vault (a marked one may go on). */
+    @Test
+    void anArgfileOrVmOptionsFileOnTheCommandLineIsUnknown() {
+        assertEquals(JvmAgents.Source.COMMAND_LINE, JvmAgents.classify(List.of("java", "@C:/x/args.txt", "-jar", "c.jar"), Map.of()));
+        assertEquals(JvmAgents.Source.COMMAND_LINE, JvmAgents.classify(List.of("java", "-XX:VMOptionsFile=C:/x/o.txt"), Map.of()));
+        assertEquals(JvmAgents.Source.COMMAND_LINE, JvmAgents.classify(List.of("java", "-XX:Flags=.hotspotrc"), Map.of()));
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
+        assertThrows(IllegalStateException.class, () -> JvmAgents.refuse(false));
+        assertDoesNotThrow(() -> JvmAgents.refuse(true));
+    }
+
     @Test
     void aHomeFlagAloneIsNotAnAgent() {
         assertFalse(JvmAgents.present(List.of("java", "-Xmx512m", "-cp", "a.jar", "x.Main"), Map.of("JAVA_TOOL_OPTIONS", "-Duser.home=/scratch")));

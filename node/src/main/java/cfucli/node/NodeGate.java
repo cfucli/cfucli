@@ -172,6 +172,10 @@ public final class NodeGate {
             case GONE -> { return new Refuse(NO_VAULT, NO_VAULT_TEXT); }
             case PRESENT -> {}
         }
+        // N7: in a JVM that will not open the vault (an agent or injected options), no approval window and no passphrase prompt
+        // is raised: a person who thinks the vault is merely locked would type the passphrase into it
+        var refusal = AgentRefusal.reason();
+        if (refusal != null) return new Refuse(AGENT, refusal);
         var raw = rawChain.get();
         var detail = "cfucli " + verb;
         sync();
