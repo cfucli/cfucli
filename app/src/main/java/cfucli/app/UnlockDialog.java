@@ -18,11 +18,11 @@ final class UnlockDialog {
      *  unlocked or not. The dialog does not block, so whatever needs the vault must start from there. */
     static void showIfLocked(Window owner, NodeService service, Runnable then) {
         if (service.dispatch("vault", com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()).path("unlocked").asBoolean()) then.run();
-        else if (!Vault.exists()) new UnlockDialog(owner, service).stage.setOnHidden(e -> then.run());
         else if (cfucli.node.AgentRefusal.reason() != null) {
             Dialogs.error(owner, "cfucli", cfucli.node.AgentRefusal.reason());
             then.run();
-        } else {
+        } else if (!Vault.exists()) new UnlockDialog(owner, service).stage.setOnHidden(e -> then.run());
+        else {
             // an open cfucli window usually answers at once; the box appears only if it does not. While that window is
             // asking the human, the box waits for the answer: one question at a time, not a popup with a box on top
             var asking = new java.util.concurrent.atomic.AtomicBoolean();
@@ -90,6 +90,7 @@ final class UnlockDialog {
         Secrets.onEnter(again, submit);
         var root = vbox($ -> $.spacing(12).padding(18)).nodes(
                 label(create ? "Choose a passphrase for cfucli" : "Unlock cfucli").styleClass("title"),
+                FxConsentGate.wrapped(cfucli.node.AgentRefusal.warning() == null ? "" : cfucli.node.AgentRefusal.warning()),
                 FxConsentGate.wrapped(create
                         ? "It locks this machine's key, your contacts and your sign-in. It cannot be recovered: forgotten, all of that is lost."
                         : "Your contacts, approvals and sign-in open with it. Esc leaves cfucli locked; sessions by code still work."),

@@ -21,7 +21,7 @@ class TestVaultTest {
 
     @AfterEach
     void restore() {
-        JvmAgents.detect = JvmAgents::present;
+        JvmAgents.source = JvmAgents::actual;
         System.setProperty("user.home", home);
     }
 
@@ -32,7 +32,7 @@ class TestVaultTest {
     @Test
     void aRealVaultIsRefusedInAnAgentJvmByEveryWayItOpens() {
         var key = Vault.create(PASS.toCharArray()).handoverKey();
-        JvmAgents.detect = () -> true;
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
         var v = new NodeVault();
         var unlock = assertThrows(IllegalStateException.class, () -> v.unlock(args("unlock", Map.of("passphrase", PASS, "create", false))));
         assertTrue(unlock.getMessage().contains("java agent"), unlock.getMessage());
@@ -47,7 +47,7 @@ class TestVaultTest {
     void aTestVaultIsLetInAnAgentJvmByEveryWayItOpens() {
         var made = Vault.create(PASS.toCharArray(), true);
         var key = made.handoverKey();
-        JvmAgents.detect = () -> true;
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
         var a = new NodeVault();
         var st = a.unlock(args("unlock", Map.of("passphrase", PASS, "create", false)));
         assertTrue(st.path("unlocked").asBoolean());
@@ -63,14 +63,14 @@ class TestVaultTest {
     @Test
     void aRealVaultShowsNoMark() {
         Vault.create(PASS.toCharArray());
-        JvmAgents.detect = () -> false;
+        JvmAgents.source = () -> JvmAgents.Source.NONE;
         var st = new NodeVault().unlock(args("unlock", Map.of("passphrase", PASS, "create", false)));
         assertFalse(st.has("testVault"));
     }
 
     @Test
     void makingAVaultUnderAnAgentNeedsTheTestFlag() {
-        JvmAgents.detect = () -> true;
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
         var real = assertThrows(IllegalStateException.class, () -> new NodeVault().unlock(args("unlock", Map.of("passphrase", PASS, "create", true))));
         assertTrue(real.getMessage().contains("java agent"), real.getMessage());
         assertFalse(Vault.exists(), "no real vault was written under an agent");
@@ -81,18 +81,18 @@ class TestVaultTest {
     @Test
     void markingNeedsThePassphraseAndOnlyThenAnAgentIsLetIn() {
         Vault.create(PASS.toCharArray());
-        JvmAgents.detect = () -> false;
+        JvmAgents.source = () -> JvmAgents.Source.NONE;
         var nv = new NodeVault();
         nv.unlock(args("unlock", Map.of("passphrase", PASS, "create", false)));
         assertThrows(SecurityException.class, () -> nv.op(args("vault", Map.of("do", "mark-test", "passphrase", "not the passphrase"))));
         assertThrows(SecurityException.class, () -> nv.op(args("vault", Map.of("do", "mark-test", "passphrase", ""))));
         assertFalse(nv.open.isTest(), "a wrong passphrase marks nothing");
-        JvmAgents.detect = () -> true;
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
         assertThrows(IllegalStateException.class, () -> new NodeVault().prove(PASS.toCharArray()), "still a real vault");
-        JvmAgents.detect = () -> false;
+        JvmAgents.source = () -> JvmAgents.Source.NONE;
         var st = nv.op(args("vault", Map.of("do", "mark-test", "passphrase", PASS)));
         assertTrue(st.path("testVault").asBoolean());
-        JvmAgents.detect = () -> true;
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
         assertNotNull(assertDoesNotThrow(() -> {
             var other = new NodeVault();
             other.prove(PASS.toCharArray());
@@ -111,14 +111,14 @@ class TestVaultTest {
     void theMarkSurvivesAPassphraseChangeAndOtherSecretsBeingWritten() {
         var v = Vault.create(PASS.toCharArray());
         v.markTest();
-        JvmAgents.detect = () -> false;
+        JvmAgents.source = () -> JvmAgents.Source.NONE;
         var nv = new NodeVault();
         nv.unlock(args("unlock", Map.of("passphrase", PASS, "create", false)));
         nv.op(args("vault", Map.of("do", "passphrase", "passphrase", PASS, "newPassphrase", "another long phrase")));
         // what an older cfucli does with a secret it does not know: it writes its own and keeps the rest
         nv.open.change(d -> d.withSecret("other", Map.of("a", "b")));
         nv.open.change(d -> d.withSecret("other", null));
-        JvmAgents.detect = () -> true;
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
         var later = new NodeVault();
         later.unlock(args("unlock", Map.of("passphrase", "another long phrase", "create", false)));
         assertTrue(later.open.isTest(), "the mark is inside the re-encrypted contents");
@@ -137,11 +137,11 @@ class TestVaultTest {
     void aMarkForgedOntoARealVaultFailsToOpen() throws IOException {
         Vault.create(PASS.toCharArray());
         editHeader(n -> n.put("test", true));
-        JvmAgents.detect = () -> true;
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
         var nv = new NodeVault();
         assertThrows(SecurityException.class, () -> nv.unlock(args("unlock", Map.of("passphrase", PASS, "create", false))), "the header says test, the tag says it is not");
         assertNull(nv.open);
-        JvmAgents.detect = () -> false;
+        JvmAgents.source = () -> JvmAgents.Source.NONE;
         assertThrows(SecurityException.class, () -> Vault.open(PASS.toCharArray()));
     }
 
@@ -156,7 +156,7 @@ class TestVaultTest {
     @Test
     void aRealVaultUnderAnAgentIsRefusedBeforeAnyKeyIsDerived() {
         Vault.create(PASS.toCharArray());
-        JvmAgents.detect = () -> true;
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
         assertNotNull(AgentRefusal.reason());
         var nv = new NodeVault();
         assertTrue(nv.status().path("refused").asText().contains("java agent"), "status says why before a passphrase is asked");
@@ -166,10 +166,51 @@ class TestVaultTest {
         assertThrows(IllegalStateException.class, () -> nv.openWith(new byte[32]));
     }
 
+    /** H1: an agent from the environment is refused whatever the file says, before any prompt: a mark forged onto the file,
+     *  or a real test vault, gets no exemption. The passphrase is never used (a wrong one would otherwise say "not right"). */
+    @Test
+    void anAgentFromTheEnvironmentIsRefusedBeforeAnyPromptWhateverTheHeaderSays() throws IOException {
+        Vault.create(PASS.toCharArray());
+        editHeader(n -> n.put("test", true));
+        JvmAgents.source = () -> JvmAgents.Source.ENV;
+        assertNotNull(AgentRefusal.reason(), "the unlock screens see the refusal first");
+        var nv = new NodeVault();
+        assertTrue(nv.status().path("refused").asText().contains("environment"));
+        assertTrue(nv.status().has("agent"), "and a warning that an agent is there");
+        var e = assertThrows(IllegalStateException.class, () -> nv.unlock(args("unlock", Map.of("passphrase", "x-not-the-passphrase", "create", false))));
+        assertTrue(e.getMessage().contains("environment"), e.getMessage());
+        assertThrows(IllegalStateException.class, () -> nv.prove(PASS.toCharArray()));
+        assertNull(nv.open);
+    }
+
+    @Test
+    void aGenuineTestVaultIsStillRefusedWhenTheAgentComesFromTheEnvironment() {
+        Vault.create(PASS.toCharArray(), true);
+        JvmAgents.source = () -> JvmAgents.Source.ENV;
+        assertNotNull(AgentRefusal.reason());
+        assertThrows(IllegalStateException.class, () -> new NodeVault().unlock(args("unlock", Map.of("passphrase", PASS, "create", false))));
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
+        assertNull(AgentRefusal.reason(), "the same vault with the agent on the command line");
+        assertNotNull(AgentRefusal.warning());
+        assertDoesNotThrow(() -> new NodeVault().unlock(args("unlock", Map.of("passphrase", PASS, "create", false))));
+    }
+
+    /** M1: with no vault file the create dialog and a creating unlock are refused too, before a new passphrase is typed. */
+    @Test
+    void theCreateDialogIsRefusedInAnAgentJvmBeforeAPassphraseIsTyped() {
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
+        assertFalse(Vault.exists());
+        assertNotNull(AgentRefusal.reason());
+        assertTrue(new NodeVault().status().has("refused"));
+        JvmAgents.source = () -> JvmAgents.Source.NONE;
+        assertNull(AgentRefusal.reason());
+        assertNull(AgentRefusal.warning());
+    }
+
     @Test
     void aMarkedHeaderIsAskedAndOpened() {
         Vault.create(PASS.toCharArray(), true);
-        JvmAgents.detect = () -> true;
+        JvmAgents.source = () -> JvmAgents.Source.COMMAND_LINE;
         assertNull(AgentRefusal.reason());
         assertFalse(new NodeVault().status().has("refused"));
         assertThrows(SecurityException.class, () -> new NodeVault().prove("x-not-the-passphrase".toCharArray()), "it asks, and checks");
