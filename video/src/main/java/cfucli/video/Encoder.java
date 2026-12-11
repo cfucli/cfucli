@@ -17,6 +17,16 @@ public interface Encoder extends AutoCloseable {
 
     Path file();
 
+    /** True when {@link #narrate} will be called before close: the file was opened with a narration track. */
+    default boolean audio() {
+        return false;
+    }
+
+    /** Writes the narration track, {@code nanos} long, once, after the last frame and before close. */
+    default void narrate(Narration narration, long nanos) {
+        throw new UnsupportedOperationException(kind() + " has no narration track");
+    }
+
     /** The encoders this machine can try, best first: the system's own, then ffmpeg, then MJPEG in AVI, which always works. */
     static List<String> order(String wanted) {
         var os = System.getProperty("os.name", "").toLowerCase();
@@ -34,10 +44,19 @@ public interface Encoder extends AutoCloseable {
     }
 
     static Encoder open(String kind, Path file, int width, int height, int fps) {
+        return open(kind, file, width, height, fps, false);
+    }
+
+    /** Whether this encoder can carry a narration track (AVFoundation and MJPEG cannot yet). */
+    static boolean supportsAudio(String kind) {
+        return "media-foundation".equals(kind) || "ffmpeg".equals(kind);
+    }
+
+    static Encoder open(String kind, Path file, int width, int height, int fps, boolean audio) {
         return switch (kind) {
-            case "media-foundation" -> new MfEncoder(file, width, height, fps);
+            case "media-foundation" -> new MfEncoder(file, width, height, fps, audio);
             case "avfoundation" -> new AvfEncoder(file, width, height, fps);
-            case "ffmpeg" -> FfmpegEncoder.open(file, width, height, fps);
+            case "ffmpeg" -> FfmpegEncoder.open(file, width, height, fps, audio);
             case "mjpeg-avi" -> new MjpegAvi(file, width, height, fps);
             default -> throw new IllegalArgumentException("unknown encoder " + kind + " - one of media-foundation, avfoundation, ffmpeg, mjpeg-avi");
         };

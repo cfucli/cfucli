@@ -10,11 +10,17 @@ final class FfmpegEncoder implements Encoder {
     final OutputStream in;
     final Path file;
     final String codec;
+    final Path video;
+    final boolean audio;
+    Narration narration;
+    long narrationNanos;
     final Pace pace;
     final byte[] row;
     final StringBuilder errors = new StringBuilder();
 
-    FfmpegEncoder(Process process, Path file, String codec, int width, int fps) {
+    FfmpegEncoder(Process process, Path file, Path video, String codec, int width, int fps, boolean audio) {
+        this.video = video;
+        this.audio = audio;
         this.process = process;
         this.in = new BufferedOutputStream(process.getOutputStream(), 1 << 20);
         this.file = file;
@@ -30,13 +36,18 @@ final class FfmpegEncoder implements Encoder {
     }
 
     static Encoder open(Path file, int width, int height, int fps) {
+        return open(file, width, height, fps, false);
+    }
+
+    static Encoder open(Path file, int width, int height, int fps, boolean audio) {
+        var video = audio ? file.resolveSibling(file.getFileName() + ".silent.mp4") : file;
         var codec = codec().orElseThrow(() -> new IllegalStateException("no ffmpeg with an H.264 encoder on the PATH"));
         var cmd = List.of("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra",
                 "-s", width + "x" + height, "-framerate", String.valueOf(fps), "-i", "-",
                 "-c:v", codec, "-pix_fmt", "yuv420p", "-b:v", String.valueOf(Encoder.bitrate(width, height, fps)),
-                "-movflags", "+faststart", file.toString());
+                "-movflags", "+faststart", video.toString());
         try {
-            return new FfmpegEncoder(new ProcessBuilder(cmd).start(), file, codec, width, fps);
+            return new FfmpegEncoder(new ProcessBuilder(cmd).start(), file, video, codec, width, fps, audio);
         } catch (IOException e) {
             throw new IllegalStateException("cannot start ffmpeg: " + e.getMessage(), e);
         }
@@ -88,11 +99,37 @@ final class FfmpegEncoder implements Encoder {
             in.close();
             if (!process.waitFor(60, TimeUnit.SECONDS)) process.destroyForcibly();
             if (process.exitValue() != 0) throw new IllegalStateException("ffmpeg failed: " + errors.toString().strip());
+            if (audio) mux();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             process.destroyForcibly();
+        }
+    }
+
+    @Override public boolean audio() { return audio; }
+
+    @Override
+    public void narrate(Narration narration, long nanos) {
+        this.narration = narration;
+        this.narrationNanos = nanos;
+    }
+
+    /** The silent video and the narration as a WAV beside it, into the final file: the video stream is copied, the voice becomes AAC. */
+    void mux() throws IOException, InterruptedException {
+        var wav = file.resolveSibling(file.getFileName() + ".narration.wav");
+        try {
+            var total = (int) Narration.samples(narrationNanos);
+            Wav.write(wav, narration == null ? new short[total] : narration.render(0, total), Narration.RATE);
+            var p = new ProcessBuilder("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", video.toString(), "-i", wav.toString(),
+                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", file.toString())
+                    .redirectErrorStream(true).start();
+            var text = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (!p.waitFor(120, TimeUnit.SECONDS) || p.exitValue() != 0) throw new IllegalStateException("ffmpeg could not add the narration: " + text.strip());
+        } finally {
+            Files.deleteIfExists(wav);
+            Files.deleteIfExists(video);
         }
     }
 
