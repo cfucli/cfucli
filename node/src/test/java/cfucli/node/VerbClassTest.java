@@ -27,7 +27,7 @@ class VerbClassTest {
         assertEquals(CONTENT, of("tail", Map.of()));
         assertEquals(CONTENT, of("screen", Map.of()));
         assertEquals(CONTENT, of("wait", Map.of()));
-        assertEquals(READ, of("show", Map.of()));
+        assertEquals(FULL, of("show", Map.of()), "raising and focusing the user's window: an agent with a read lease must not (review L4)");
         assertEquals(FULL, of("hide", Map.of()), "hiding the window hides the REC mark (M3)");
         assertEquals(READ, of("contact", Map.of()));
         assertEquals(READ, of("contact", Map.of("do", "list")));
