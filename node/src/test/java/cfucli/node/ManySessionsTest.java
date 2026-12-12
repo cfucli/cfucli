@@ -80,6 +80,21 @@ class ManySessionsTest {
     }
 
     @Test
+    void aLabelIsPlainShortTextAndNeverAnId() {
+        assertThrows(IllegalArgumentException.class, () -> host("123456789"));
+        assertThrows(IllegalArgumentException.class, () -> host("two\nlines"));
+        assertThrows(IllegalArgumentException.class, () -> host("x".repeat(41)));
+        assertDoesNotThrow(() -> host("build box-1"));
+    }
+
+    @Test
+    void aNodeHoldsAtMostSixteenSessions() {
+        for (var i = 0; i < NodeService.MAX_SESSIONS; i++) host(null);
+        var e = assertThrows(IllegalStateException.class, () -> host(null));
+        assertTrue(e.getMessage().contains("16"), e.getMessage());
+    }
+
+    @Test
     void statusNamesTheSessionItIsAskedAbout() {
         var one = host("alpha");
         var two = host("beta");

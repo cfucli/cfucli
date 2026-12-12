@@ -215,7 +215,7 @@ final class NodeKnocks implements AutoCloseable {
             JsonNode started;
             synchronized (answering) {
                 if (service.endHostFor(to.from())) System.err.println("[node] ended the earlier session opened for " + contact.name() + ": they came back");
-                else if (service.endIdleHost()) System.err.println("[node] ended the idle session this node was hosting, for " + contact.name());
+
                 started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp(), KnockAnswer.keyedVisitor(to.payload()), to.from());
             }
             reply(t, box, to, KnockAnswer.accepted(started));

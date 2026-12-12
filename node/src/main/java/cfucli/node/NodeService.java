@@ -139,6 +139,20 @@ public final class NodeService implements AutoCloseable {
     }
 
     /** A label may name one session at a time: a second {@code --node work} must not quietly take over the first. */
+    static final int MAX_SESSIONS = 16;
+    static final java.util.regex.Pattern LABEL = java.util.regex.Pattern.compile("[\\w .-]{1,40}");
+
+    /** Room for one more session, and a label that is plain text: short, no line breaks (an agent reads it in messages), and
+     *  never an id (a label that reads as a session id would be taken for that session). */
+    void requireRoom(String label) {
+        if (slots.size() >= MAX_SESSIONS) throw new IllegalStateException("this node already holds " + MAX_SESSIONS + " sessions; end one first");
+        if (label != null && !label.isBlank()) {
+            if (!LABEL.matcher(label.trim()).matches()) throw new IllegalArgumentException("a label is up to 40 letters, digits, spaces, dots, dashes and underscores");
+            if (Ids.isSessionId(Ids.normalise(label))) throw new IllegalArgumentException("a label cannot look like a session id");
+        }
+        requireFreeLabel(label);
+    }
+
     void requireFreeLabel(String label) {
         if (label == null || label.isBlank()) return;
         for (var s : slots) if (s.label != null && s.label.equalsIgnoreCase(label.trim()))
@@ -544,7 +558,7 @@ public final class NodeService implements AutoCloseable {
      *  replaces it ({@link #endHostFor}). */
     JsonNode startHost(JsonNode a, ConsentGate gate, Boolean contactHideIp, boolean keyed, String contact) {
         var label = labelOf(a);
-        requireFreeLabel(label);
+        requireRoom(label);
         var shell = Wire.str(a, "shell", settings.defaultShell());
         var cwd = Wire.str(a, "cwd", null);
         var localOnly = Wire.bool(a, "local", false) && !keyed;
@@ -590,7 +604,7 @@ public final class NodeService implements AutoCloseable {
         replaceSilentViewer(sessionId);
         if (slotOfViewer(sessionId) != null) throw new IllegalStateException("this node is already viewing session " + sessionId);
         var label = labelOf(a);
-        requireFreeLabel(label);
+        requireRoom(label);
         // a sealed answer's pairing (KnockAnswer), or the password a person read out
         var pairing = a.hasNonNull("pairing") ? Pairing.keyed(Wire.str(a, "pairing", ""), Wire.str(a, "hostKey", ""))
                 : Pairing.password(Ids.normalise(Wire.str(a, "password", "")), sessionId);
@@ -938,19 +952,6 @@ public final class NodeService implements AutoCloseable {
             n.put("hostClosed", true);
         }
         return true;
-    }
-
-    /** Ends the sessions this node opened for a knock when nobody is connected to them, so an approved contact can have
-     *  a fresh one (a contact whose viewer went away, or a window that was restarted, must not be shut out by the session
-     *  it left behind). A session someone is in, and one a person started by hand, are left alone. */
-    boolean endIdleHost() {
-        var any = false;
-        for (var s : hostSlots()) {
-            if (s.contact == null || s.host.connected()) continue;
-            if (endSlot(s, Wire.obj())) any = true;
-        }
-        if (any) sessionChanged();
-        return any;
     }
 
     /** Records which contact's knock a hosted session answers. */
