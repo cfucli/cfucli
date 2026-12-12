@@ -79,13 +79,23 @@ public final class MainWindow {
     /** One viewed session this window holds itself: the viewer on the app's node and its real terminal (PRP 0019, 001C 3b). */
     static final class OwnView {
         final cfucli.node.ViewerSession session;
+        /** Set instead of {@code session} for a session this machine shares. */
+        final cfucli.node.HostSession hosted;
         final TerminalView view;
         /** Shrinks the terminal's font while the tab is too small for the host's columns, so lines never wrap (PRP 19). */
         final HostFit fit;
         boolean sized;
 
+        OwnView(cfucli.node.HostSession hosted, TerminalView view) {
+            this.session = null;
+            this.hosted = hosted;
+            this.view = view;
+            this.fit = null;
+        }
+
         OwnView(cfucli.node.ViewerSession session, TerminalView view, HostFit fit) {
             this.session = session;
+            this.hosted = null;
             this.view = view;
             this.fit = fit;
         }
@@ -362,7 +372,7 @@ public final class MainWindow {
     boolean fkey(FKey f) {
         switch (f) {
             case UPDATE -> checkUpdates();
-            case SHARE -> spawn("--host");
+            case SHARE -> share();
             case CONNECT -> spawn("--join");
             case ADD_PERSON -> {
                 if (!"home".equals(outer)) return false;
@@ -457,6 +467,7 @@ public final class MainWindow {
                     // seconds; so only when something actually changed.
                     if (s.key().equals(snap.key()) && !snap.nodes().isEmpty() && !RecordControl.changed(s.nodes())) return;
                     snap = s;
+                    pruneHosted(s);
                     if (isConn() && s.node(outer).isEmpty() && !s.nodes().isEmpty()) outer = "home";
                     render();
                 });
@@ -961,7 +972,7 @@ public final class MainWindow {
         box.getChildren().add(scroll(cards));
         box.getChildren().add(row(10,
                 button(FKey.ADD_PERSON.on("Add person"), false, () -> addContact()),
-                button(FKey.SHARE.on("Share this machine"), false, () -> spawn("--host")),
+                button(FKey.SHARE.on("Share this machine"), false, this::share),
                 button(FKey.CONNECT.on("Connect by session id"), false, () -> spawn("--join"))));
         return box;
     }
@@ -1147,6 +1158,84 @@ public final class MainWindow {
         later.play();
     }
 
+    /** F9: shares this machine as a tab on the app's own node (an app with no node of its own still opens a window). */
+    void share() {
+        var main = AppNode.host();
+        if (main == null) {
+            spawn("--host");
+            return;
+        }
+        var service = main.service();
+        UnlockDialog.showIfLocked(stage, service, () -> Busy.run("Sharing this machine", "Starting a shell and announcing it.",
+                () -> service.dispatch("host", cfucli.node.Wire.request("host", Map.of()).get("args")),
+                started -> adoptOwnHost(main, started.path("sessionId").asText("")),
+                failure -> {
+                    message.setText(Dialogs.reason(failure));
+                    Dialogs.error(stage, "Could not share this machine", Dialogs.reason(failure));
+                }));
+    }
+
+    void adoptOwnHost(NodeHost host, String sessionId) {
+        var hs = host.service().hostOf(sessionId);
+        if (hs == null) return;
+        var view = new TerminalView(new HostTty(hs), hs.columns(), hs.rows(), Fonts.remembered(host));
+        var own = new OwnView(hs, view);
+        var conn = host.node() + "#" + sessionId;
+        hs.snapshot(view::screen);
+        hs.onChange(() -> Platform.runLater(() -> {
+            if (owns.get(sessionId) == own && isConn() && outer.equals(conn)) render();
+        }));
+        owns.put(sessionId, own);
+        message.setText("sharing - copy the invite and send it to whoever is joining");
+        outer = conn;
+        inner = "term";
+        stage.show();
+        stage.toFront();
+        refresh();
+        render();
+        view.focus();
+    }
+
+    /** A hosted session whose node no longer lists it ended (expiry, End elsewhere): its tab goes. */
+    void pruneHosted(Snapshot s) {
+        var main = AppNode.host();
+        if (main == null || s.nodes().isEmpty()) return;
+        var live = new HashSet<String>();
+        for (var n : s.nodes()) live.add(String.valueOf(n.sessionId()));
+        for (var e : List.copyOf(owns.entrySet())) {
+            if (e.getValue().hosted != null && !live.contains(e.getKey())) dropOwn(main, e.getKey());
+        }
+    }
+
+    /** The shell this machine shares, as a tab: the real terminal, the invite and the two switches over it. */
+    Node hostedTerminal(OwnView own) {
+        var box = content();
+        var hs = own.hosted;
+        var invite = button(FKey.COPY_INVITE.on("Copy invite"), true, () -> {
+            Ui.copy(cfucli.relay.Invite.format(hs.sessionId(), hs.password()));
+            message.setText(hs.localOnly() ? "copied - but this console is local-only" : "invite copied - send it to whoever is joining");
+        });
+        var lock = button(FKey.LOCK.on(hs.locked() ? "Unlock remote" : "Lock remote"), false, () -> {
+            hs.locked(!hs.locked());
+            render();
+        });
+        var viewOnly = button(hs.viewOnly() ? "Allow typing" : "View only", false, () -> {
+            hs.viewOnly(!hs.viewOnly());
+            render();
+        });
+        var head = new HBox(12, h1("Sharing this machine"), grow(new Region()), invite, lock, viewOnly,
+                button(FKey.SHELL_KEYS.on(shellKeys ? "Keys back from the shell" : "Keys to the shell"), shellKeys, () -> shellKeys(!shellKeys)));
+        head.setAlignment(Pos.CENTER_LEFT);
+        var pane = own.view.pane();
+        VBox.setVgrow(pane, Priority.ALWAYS);
+        box.getChildren().addAll(head,
+                sub(hs.pty().command() + "  ·  session " + cfucli.relay.Ids.prettySessionId(hs.sessionId()) + "  ·  "
+                    + (hs.connected() ? "a viewer is connected" : "nobody connected yet")),
+                pane);
+        Platform.runLater(own.view::focus);
+        return box;
+    }
+
     boolean ownTerminalShowing() {
         return current() != null && inner.equals("term");
     }
@@ -1154,7 +1243,7 @@ public final class MainWindow {
     /** Sizes the window so the terminal shows the columns and rows the host reports; the host owns the geometry. */
     void matchHost() {
         var own = current();
-        if (own == null) return;
+        if (own == null || own.session == null) return;
         var remote = own.session.remote();
         var pane = own.view.pane();
         if (!remote.known() || pane.getWidth() <= 0 || own.view.columns() <= 0 || own.view.rows() <= 0) return;
@@ -1495,6 +1584,7 @@ public final class MainWindow {
     Node ownTerminal(NodeCard c) {
         var box = content();
         var own = current();
+        if (own.hosted != null) return hostedTerminal(own);
         var remote = own.session.remote();
         var head = new HBox(12, h1("Human-visible terminal"), sub(c == null || c.shell() == null ? "" : c.shell()), grow(new Region()),
                 button(FKey.MATCH_HOST.on("Match host size"), false, this::matchHost),
@@ -1601,10 +1691,14 @@ public final class MainWindow {
 
     /** Ends the session of that node, after asking unless it was already confirmed. */
     void endSession(String node, boolean confirmed) {
-        if (!confirmed) {
-            var answer = Dialogs.choose(stage, "End this session?",
-                    "Ending the session closes the connection. The shell on the far machine keeps running.",
-                    List.of("Keep it", "End the session"), Icons.TRAY_ACCENT);
+        var own = owns.get(String.valueOf(sessionOf(node)));
+        // leaving a session you joined needs no question (the far shell keeps running); ending one you share asks (PRP 001C)
+        if (!confirmed && (own == null || own.hosted != null)) {
+            var sharing = own != null;
+            var answer = Dialogs.choose(stage, sharing ? "End sharing?" : "End this session?",
+                    sharing ? "Ending stops the sharing and locks any viewer out. The shell closes with it."
+                            : "Ending the session closes the connection. The shell on the far machine keeps running.",
+                    List.of(sharing ? "Keep sharing" : "Keep it", sharing ? "End sharing" : "End the session"), Icons.TRAY_ACCENT);
             if (answer != 1) return;
         }
         call(node, "end", "session ended");

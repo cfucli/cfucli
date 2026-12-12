@@ -132,6 +132,12 @@ public final class NodeService implements AutoCloseable {
         return s == null ? null : s.viewer;
     }
 
+    /** The session this node hosts with that id, or null. */
+    public HostSession hostOf(String sessionId) {
+        for (var s : slots) if (s.host != null && s.id.equals(sessionId)) return s.host;
+        return null;
+    }
+
     /** A label may name one session at a time: a second {@code --node work} must not quietly take over the first. */
     void requireFreeLabel(String label) {
         if (label == null || label.isBlank()) return;
