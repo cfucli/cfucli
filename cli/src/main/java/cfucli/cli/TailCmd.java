@@ -18,9 +18,7 @@ public final class TailCmd implements Callable<Integer> {
     @Option(names = "--streams", description = "shell (default) | all | out | err | in | control, comma separated")
     String streams;
 
-    @Option(names = "--session", description = "session id, when this node holds more than one")
-    String session;
-
+    
     @Option(names = "--raw", description = "keep terminal escape sequences")
     boolean raw;
 
@@ -42,7 +40,7 @@ public final class TailCmd implements Callable<Integer> {
         var args = new LinkedHashMap<String, Object>();
         args.put("n", n);
         args.put("streams", wanted);
-        if (session != null) args.put("sessionId", session);
+        if (opts.session != null) args.put("sessionId", opts.session);
         var r = client.call("tail", args);
         if (opts.json) {
             Out.json(r);
@@ -65,7 +63,7 @@ public final class TailCmd implements Callable<Integer> {
             more.put("from", last + 1);
             more.put("limit", 2000);
             more.put("streams", wanted);
-            if (session != null) more.put("sessionId", session);
+            if (opts.session != null) more.put("sessionId", opts.session);
             for (var e : client.call("events", more)) {
                 System.out.print(text(e));
                 last = Math.max(last, e.path("seq").asLong());

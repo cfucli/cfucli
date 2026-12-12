@@ -11,14 +11,12 @@ public final class JobCmd implements Callable<Integer> {
     @Parameters(index = "0", description = "job id")
     String jobId;
 
-    @Option(names = "--session", description = "only look in this session; without it, any session in this node's store")
-    String session;
-
+    
     @Override
     public Integer call() {
         var args = new LinkedHashMap<String, Object>();
         args.put("jobId", jobId);
-        if (session != null) args.put("sessionId", session);
+        if (opts.session != null) args.put("sessionId", opts.session);
         var r = opts.client().call("job", args);
         if (opts.json) {
             Out.json(r);

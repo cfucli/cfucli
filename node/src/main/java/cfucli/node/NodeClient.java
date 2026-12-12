@@ -18,6 +18,7 @@ public final class NodeClient implements NodeLink {
     final String node;
     Passphrases passphrases;
     boolean force, window;
+    String session, label;
     Consumer<String> onWaiting = w -> {};
 
     public NodeClient(String node) {
@@ -38,6 +39,18 @@ public final class NodeClient implements NodeLink {
     /** This caller is a cfucli window: a passphrase it proves trusts its own process for its life. */
     public NodeClient asWindow() {
         window = true;
+        return this;
+    }
+
+    /** Which session of the node the calls mean (id, pretty id or label), unless a call names one itself. */
+    public NodeClient session(String s) {
+        session = s == null || s.isBlank() ? null : s;
+        return this;
+    }
+
+    /** The label a session this client starts gets ({@code --node work} on a node that holds many sessions). */
+    public NodeClient label(String l) {
+        label = l == null || l.isBlank() ? null : l;
         return this;
     }
 
@@ -65,6 +78,11 @@ public final class NodeClient implements NodeLink {
                 .orElseThrow(() -> new IllegalStateException("no node '" + node + "' is running"));
         if (info.older()) throw new NodeException("node '" + node + "' (pid " + info.pid() + ") runs an older cfucli that this one"
                 + " cannot talk to: end that process, or close the older window, and run this again");
+        if (session != null || label != null) {
+            args = args == null ? new LinkedHashMap<>() : new LinkedHashMap<>(args);
+            if (session != null) args.putIfAbsent("session", session);
+            if (label != null) args.putIfAbsent("label", label);
+        }
         var req = Wire.request(verb, args);
         var lease = req.putObject("lease");
         if (force) lease.put("force", true);

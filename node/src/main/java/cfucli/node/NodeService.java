@@ -1056,9 +1056,10 @@ public final class NodeService implements AutoCloseable {
 
     String sessionIdArg(JsonNode a) {
         var explicit = Ids.normalise(Wire.str(a, "sessionId", null));
-        if (explicit != null && !explicit.isBlank()) return explicit;
+        if (explicit != null && Ids.isSessionId(explicit)) return explicit;
         // --session: a live session's id or label, or the id of an old one that is only in the store
         var ref = Wire.str(a, "session", null);
+        if (ref == null || ref.isBlank()) ref = Wire.str(a, "sessionId", null);
         if (ref != null && !ref.isBlank()) {
             var live = lookup(ref);
             if (live != null) return live.id;

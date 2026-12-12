@@ -12,8 +12,7 @@ final class EventsCmd implements Callable<Integer> {
     @Option(names = "--to") Long to;
     @Option(names = "--streams") String streams;
     @Option(names = "--limit") int limit = 500;
-    @Option(names = "--session") String session;
-    @Option(names = "--raw", description = "keep terminal escape sequences") boolean raw;
+        @Option(names = "--raw", description = "keep terminal escape sequences") boolean raw;
 
     /** --limit takes the first N from where the slice starts; what you almost always want when
      *  looking at a session that is still running is the last N, the same as tail -n. */
@@ -26,7 +25,7 @@ final class EventsCmd implements Callable<Integer> {
         if (from != null) args.put("from", from);
         if (to != null) args.put("to", to);
         if (streams != null) args.put("streams", streams);
-        if (session != null) args.put("sessionId", session);
+        if (opts.session != null) args.put("sessionId", opts.session);
         args.put("limit", limit);
         var r = opts.client().call("events", args);
         if (opts.json) {
@@ -51,13 +50,11 @@ final class ForgetCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
 
-    @Option(names = "--session", description = "session id (default: the one on this node)")
-    String session;
-
+    
     @Override
     public Integer call() {
         var args = new LinkedHashMap<String, Object>();
-        if (session != null) args.put("sessionId", session);
+        if (opts.session != null) args.put("sessionId", opts.session);
         var r = opts.client().call("forget", args);
         if (opts.json) Out.json(r);
         else Out.line("removed " + r.path("eventsRemoved").asLong() + " recorded chunks");
@@ -70,12 +67,11 @@ final class ScrubCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
 
-    @Option(names = "--session") String session;
-
+    
     @Override
     public Integer call() {
         var args = new LinkedHashMap<String, Object>();
-        if (session != null) args.put("sessionId", session);
+        if (opts.session != null) args.put("sessionId", opts.session);
         var r = opts.client().call("scrub", args);
         if (opts.json) Out.json(r);
         else Out.line("blanked " + r.path("eventsScrubbed").asLong() + " recorded chunks");

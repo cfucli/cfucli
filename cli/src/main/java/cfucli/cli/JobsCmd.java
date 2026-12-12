@@ -18,15 +18,14 @@ public final class JobsCmd implements Callable<Integer> {
 
     @Option(names = "--limit") int limit = 200;
 
-    @Option(names = "--session") String session;
-
+    
     @Override
     public Integer call() {
         var args = new LinkedHashMap<String, Object>();
         args.put("failed", failed);
         args.put("limit", limit);
         if (exitCode != null) args.put("exitCode", exitCode);
-        if (session != null) args.put("sessionId", session);
+        if (opts.session != null) args.put("sessionId", opts.session);
         var r = opts.client().call("jobs", args);
         if (opts.json) {
             Out.json(r);

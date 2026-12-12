@@ -8,12 +8,11 @@ public final class SummaryCmd implements Callable<Integer> {
 
     @Mixin CommonOpts opts;
 
-    @Option(names = "--session") String session;
-
+    
     @Override
     public Integer call() {
         var args = new LinkedHashMap<String, Object>();
-        if (session != null) args.put("sessionId", session);
+        if (opts.session != null) args.put("sessionId", opts.session);
         var r = opts.client().call("summary", args);
         if (opts.json) {
             Out.json(r);

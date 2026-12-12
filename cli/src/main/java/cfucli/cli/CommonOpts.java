@@ -9,6 +9,10 @@ public final class CommonOpts {
     @Option(names = "--node", description = "which local node to talk to (default: ${DEFAULT-VALUE})")
     public String node = "default";
 
+    @Option(names = "--session", description = "which session of the node a command means: its id, the id as read out, or its label"
+            + " (needed only when the node holds more than one)")
+    public String session;
+
     @Option(names = "--json", description = "print the node's answer as JSON")
     public boolean json;
 
@@ -41,9 +45,18 @@ public final class CommonOpts {
 
     /** The node's client, set up to ask the passphrase here when no window can approve the call. */
     public NodeClient existing() {
-        Passphrase.node = node;
+        // One process holds many sessions: no node named X runs, but the home's node does - then X is a session label there.
+        var target = node;
+        String asLabel = null;
+        if (!"default".equals(node) && !new NodeClient(node).running() && new NodeClient("default").running()) {
+            target = "default";
+            asLabel = node;
+        }
+        Passphrase.node = target;
         var forced = askPassphrase || "1".equals(System.getenv("CFUCLI_ASK_PASSPHRASE"));
-        return new NodeClient(node)
+        return new NodeClient(target)
+                .session(session != null ? session : asLabel)
+                .label(asLabel)
                 .forcePassphrase(forced)
                 .passphrases(why -> {
                     // asked for (--ask-passphrase): no reason to give; otherwise said as what happens, not as an error

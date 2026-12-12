@@ -22,8 +22,7 @@ public final class GrepCmd implements Callable<Integer> {
     @Option(names = "--limit", description = "maximum matches (default: ${DEFAULT-VALUE})")
     int limit = 200;
 
-    @Option(names = "--session") String session;
-
+    
     @Override
     public Integer call() {
         var args = new LinkedHashMap<String, Object>();
@@ -32,7 +31,7 @@ public final class GrepCmd implements Callable<Integer> {
         args.put("context", context);
         args.put("limit", limit);
         if (streams != null) args.put("streams", streams);
-        if (session != null) args.put("sessionId", session);
+        if (opts.session != null) args.put("sessionId", opts.session);
         var r = opts.client().call("grep", args);
         if (opts.json) {
             Out.json(r);
