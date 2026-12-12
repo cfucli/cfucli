@@ -216,8 +216,7 @@ final class NodeKnocks implements AutoCloseable {
             synchronized (answering) {
                 if (service.endHostFor(to.from())) System.err.println("[node] ended the earlier session opened for " + contact.name() + ": they came back");
                 else if (service.endIdleHost()) System.err.println("[node] ended the idle session this node was hosting, for " + contact.name());
-                started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp(), KnockAnswer.keyedVisitor(to.payload()));
-                service.hostContact = to.from();
+                started = service.startHost(LocalWire.obj(), ConsentGate.PASSWORD_IS_CONSENT, contact.hideIp(), KnockAnswer.keyedVisitor(to.payload()), to.from());
             }
             reply(t, box, to, KnockAnswer.accepted(started));
             queue.answered(to);
@@ -366,6 +365,7 @@ final class NodeKnocks implements AutoCloseable {
         if (!answer.path("accepted").asBoolean()) throw new IllegalStateException(contact.name() + " said no: " + answer.path("reason").asText());
         var join = KnockAnswer.joinArgs(answer);
         if (a.hasNonNull("hideIp")) join.set("hideIp", a.get("hideIp"));
+        if (a.hasNonNull("label")) join.set("label", a.get("label"));
         return service.join(join, contact.hideIp());
     }
 

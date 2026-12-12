@@ -65,7 +65,7 @@ class DoorFreshnessTest {
     void fresh() {
         asked.clear();
         window = d -> Grant.ONCE;
-        if (service.host != null) service.dispatch("end", Wire.obj());
+        if (service.host() != null) service.dispatch("end", Wire.obj());
     }
 
     static String me() {
@@ -116,7 +116,7 @@ class DoorFreshnessTest {
         assertNull(await(late, Duration.ofSeconds(12)));
         HostSession.sleep(Duration.ofSeconds(1));
         assertEquals(1, asked.size());
-        assertNull(service.host, "no session for a visitor who had stopped waiting");
+        assertNull(service.host(), "no session for a visitor who had stopped waiting");
     }
 
     @Test

@@ -41,6 +41,11 @@ public final class HostExec implements AutoCloseable {
         return jobId;
     }
 
+    /** Whether this session started that job and has not been asked for its result yet. */
+    public boolean tracking(String jobId) {
+        return pending.containsKey(jobId);
+    }
+
     public ExecResult await(String jobId, Duration wait) {
         var f = pending.get(jobId);
         if (f == null) throw new NoSuchElementException("no job " + jobId + " is running on this node");

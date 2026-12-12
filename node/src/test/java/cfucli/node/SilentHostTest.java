@@ -71,7 +71,7 @@ class SilentHostTest {
         s.admitted = true;
         link.start(s::onFrame, e -> { });
         s.heartbeat = ViewerHeartbeat.start(s, ViewerHeartbeat.defaultEvery(true));
-        service.viewer = s;
+        service.adoptViewer(s, null, null);
         service.onSessionChange(() -> { });
         s.onGiveUp(() -> service.viewerGaveUp(s));
         return s;
@@ -107,7 +107,7 @@ class SilentHostTest {
         var ended = service.dispatch("end", Wire.obj());
         assertTrue(Duration.ofNanos(System.nanoTime() - asked).toMillis() < 1000, "end does not wait on the dead path");
         assertTrue(ended.path("viewerClosed").asBoolean());
-        assertNull(service.viewer);
+        assertNull(service.viewer());
         t.thaw();
     }
 
@@ -118,7 +118,7 @@ class SilentHostTest {
         var notes = new CopyOnWriteArrayList<String>();
         v.onActivity(notes::add);
         t.freeze();
-        assertTrue(until(Duration.ofSeconds(10), () -> service.viewer == null), "the node forgot the viewer");
+        assertTrue(until(Duration.ofSeconds(10), () -> service.viewer() == null), "the node forgot the viewer");
         assertTrue(until(Duration.ofSeconds(5), v::closed));
         assertTrue(notes.stream().anyMatch(n -> n.contains("session is closed")), notes.toString());
         t.thaw();
@@ -143,8 +143,8 @@ class SilentHostTest {
         var v = joined(t, "855416139");
         t.freeze();
         assertTrue(until(Duration.ofSeconds(3), () -> !v.pathAnswering()));
-        service.replaceSilentViewer();
-        assertNull(service.viewer, "the quiet viewer is gone without an end");
+        service.replaceSilentViewer(v.sessionId());
+        assertNull(service.viewer(), "the quiet viewer is gone without an end");
         assertTrue(until(Duration.ofSeconds(5), v::closed));
         t.thaw();
     }
@@ -159,7 +159,7 @@ class SilentHostTest {
         var second = joined(fresh, "855416138");
         dead.thaw();
         Thread.sleep(500);
-        assertSame(second, service.viewer, "the first end closing late must leave the new session alone");
+        assertSame(second, service.viewer(), "the first end closing late must leave the new session alone");
         assertFalse(second.closed());
         assertTrue(until(Duration.ofSeconds(3), first::closed));
         service.dispatch("end", Wire.obj());

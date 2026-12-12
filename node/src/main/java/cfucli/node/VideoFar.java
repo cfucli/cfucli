@@ -27,9 +27,10 @@ final class VideoFar {
 
     /** The viewer's side. */
     ObjectNode ask(String action, JsonNode a) {
-        var v = video.service.viewer;
+        var vs = video.service.pick(a, NodeService.Want.VIEWER);
+        var v = vs == null ? null : vs.viewer;
         if (v == null) {
-            if (video.service.host != null) return Wire.obj().put("error", "only the side that joined can ask the other side to record; record this machine with --here");
+            if (video.service.host() != null) return Wire.obj().put("error", "only the side that joined can ask the other side to record; record this machine with --here");
             return Wire.obj().put("error", "no session on this node, so there is no far side to record");
         }
         if (action.equals("status")) return state(v.remote());

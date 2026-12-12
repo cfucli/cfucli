@@ -69,7 +69,7 @@ class HostConsentTest {
                 return false;
             }
             for (var i = 0; i < 100; i++) {
-                if (host.host != null && host.host.connected()) return true;
+                if (host.host() != null && host.host().connected()) return true;
                 Thread.sleep(100);
             }
             return false;

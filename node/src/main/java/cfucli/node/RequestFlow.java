@@ -54,8 +54,7 @@ final class RequestFlow {
                 + FirstContact.KNOCK_WAIT.toMinutes() + " minutes; ask them to send the request again");
         var p = arrived.pinned();
         Function<Boolean, JsonNode> go = compared -> {
-            var session = FirstContact.open(arrived, () -> svc.startHost(hostArgs, svc.consent, null, true));
-            svc.hostContact = arrived.from();
+            var session = FirstContact.open(arrived, () -> svc.startHost(hostArgs, svc.consent, null, true, arrived.from()));
             var out = FirstContact.settle(pins, who, p, arrived.from(), compared, me, Wire.obj().put("approved", true).put("requesterIdentity", who));
             return out.set("session", session);
         };

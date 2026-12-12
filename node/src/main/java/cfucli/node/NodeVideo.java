@@ -44,7 +44,8 @@ final class NodeVideo {
     /** --whole-session or --record on join/connect: this side now, the other side asked, both ending with the session. */
     JsonNode afterJoin(JsonNode a, JsonNode joined) {
         if (!Wire.bool(a, "record", false) || !(joined instanceof ObjectNode o)) return joined;
-        var v = service.viewer;
+        var vs = service.slotOfViewer(joined.path("sessionId").asText(""));
+        var v = vs == null ? null : vs.viewer;
         var req = Wire.obj().put("action", "start").put("title", Wire.str(a, "recordTitle", null));
         var rec = Wire.obj();
         try {
@@ -60,9 +61,8 @@ final class NodeVideo {
     /** A recording started here for its own sake is not tied to a session, unless --whole-session says so. */
     String sessionHere(JsonNode a) {
         if (!Wire.bool(a, "wholeSession", false)) return null;
-        var v = service.viewer;
-        var h = service.host;
-        return v != null ? v.sessionId() : h != null ? h.sessionId() : null;
+        var s = service.pick(a, NodeService.Want.ANY);
+        return s == null ? null : s.id;
     }
 
     synchronized ObjectNode start(JsonNode a, String forSession, String asker) {
@@ -127,8 +127,7 @@ final class NodeVideo {
     }
 
     void announce() {
-        var h = service.host;
-        if (h != null) h.announceState();
+        for (var s : service.hostSlots()) s.host.announceState();
         service.sessionChanged();
     }
 
@@ -138,7 +137,7 @@ final class NodeVideo {
     }
 
     String role() {
-        return service.host != null ? "host" : service.viewer != null ? "viewer" : "here";
+        return service.host() != null ? "host" : service.viewer() != null ? "viewer" : "here";
     }
 
     synchronized ObjectNode status() {

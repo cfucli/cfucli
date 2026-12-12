@@ -67,17 +67,17 @@ class RequestFlowTest {
         var bobCompares = asked.get(60, TimeUnit.SECONDS);
         assertTrue(bobCompares.path("compare").asBoolean(), bobCompares.toString());
         assertEquals("first", bobCompares.path("state").asText());
-        assertNull(alice.host, "nothing is started before the keys are compared");
+        assertNull(alice.host(), "nothing is started before the keys are compared");
         var bobGoesOn = CompletableFuture.supplyAsync(() -> bob.dispatch("request", Wire.obj().put("ticket", bobCompares.path("ticket").asText()).put("confirmed", true).put("passphrase", PASS)));
         var aliceCompares = approved.get(60, TimeUnit.SECONDS);
         assertTrue(aliceCompares.path("compare").asBoolean(), aliceCompares.toString());
         assertEquals(bobCompares.path("yourKey").asText(), aliceCompares.path("theirKey").asText(), "each sees the key the other has");
-        assertNull(alice.host, "still nothing started: alice has not answered yet");
+        assertNull(alice.host(), "still nothing started: alice has not answered yet");
         var shown = alice.dispatch("approve", Wire.obj().put("ticket", aliceCompares.path("ticket").asText()).put("confirmed", true).put("passphrase", PASS));
         var joined = bobGoesOn.get(60, TimeUnit.SECONDS);
-        assertTrue(alice.host.keyed(), "the session is keyed: its password opens nothing");
-        assertEquals(alice.host.sessionId(), joined.path("sessionId").asText());
-        assertNotNull(bob.viewer, "bob is joined");
+        assertTrue(alice.host().keyed(), "the session is keyed: its password opens nothing");
+        assertEquals(alice.host().sessionId(), joined.path("sessionId").asText());
+        assertNotNull(bob.viewer(), "bob is joined");
         assertTrue(joined.path("firstUse").asBoolean());
         assertTrue(shown.path("firstUse").asBoolean());
         assertFalse(shown.path("session").has("pairing"), "alice's cli never sees what opens the session");
@@ -96,7 +96,7 @@ class RequestFlowTest {
         assertTrue(compares.path("compare").asBoolean());
         var stopped = bob.dispatch("request", Wire.obj().put("ticket", compares.path("ticket").asText()));
         assertTrue(stopped.path("stopped").asBoolean());
-        assertNull(bob.viewer);
+        assertNull(bob.viewer());
         assertThrows(NoSuchElementException.class, () -> bob.dispatch("request", Wire.obj().put("ticket", compares.path("ticket").asText()).put("confirmed", true)),
                 "a ticket is answered once");
     }
@@ -113,7 +113,7 @@ class RequestFlowTest {
         var e = assertThrows(SecurityException.class, () -> bob.dispatch("request", Wire.obj().put("ticket", compares.path("ticket").asText())
                 .put("confirmed", true)));
         assertTrue(e.getMessage().contains("passphrase"), e.getMessage());
-        assertNull(bob.viewer, "nothing joined");
+        assertNull(bob.viewer(), "nothing joined");
         assertThrows(NoSuchElementException.class, () -> bob.dispatch("request", Wire.obj().put("ticket", compares.path("ticket").asText())
                 .put("confirmed", true).put("passphrase", PASS)), "the ticket is over");
     }
@@ -133,7 +133,7 @@ class RequestFlowTest {
         relay.putMeta(Channels.reply("bob", id2), Map.of("accepted", "1", "sessionId", "123456789", "password", "ABCDEFGH"), Presence.REPLY_TTL);
         var e2 = assertThrows(ExecutionException.class, () -> again.get(30, TimeUnit.SECONDS));
         assertTrue(e2.getCause().getMessage().contains("not joining"), e2.getCause().getMessage());
-        assertNull(bob.viewer);
+        assertNull(bob.viewer());
     }
 
     @Test
@@ -156,7 +156,7 @@ class RequestFlowTest {
         assertEquals("0", reply.get("accepted"), "it reads as a refusal to a 0.8.6 requester");
         assertTrue(reply.get("reason").contains("cfucli update"), reply.get("reason"));
         for (var k : List.of("box", "epk", "sessionId", "password")) assertFalse(reply.containsKey(k), k);
-        assertNull(alice.host, "nothing was started for it");
+        assertNull(alice.host(), "nothing was started for it");
     }
 
     static String pending(String to, String from, String not) throws InterruptedException {

@@ -2,6 +2,7 @@ package cfucli.node;
 
 import module java.base;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import cfucli.record.*;
 import cfucli.relay.*;
 
@@ -28,9 +29,9 @@ public final class NodeService implements AutoCloseable {
         if (vault.prove(pass)) unlocked(vault.status());
     });
 
-    volatile TransportChoice transport, viewerTransport;
-    volatile HostSession host;
-    volatile ViewerSession viewer;
+    volatile TransportChoice transport;
+    /** Every live session of this node, hosted or joined, in the order they started. */
+    final List<SessionSlot> slots = new CopyOnWriteArrayList<>();
     volatile Runnable shutdownHook;
     volatile ConsentGate consent = ConsentGate.PASSWORD_IS_CONSENT;
     volatile WindowControl window;
@@ -60,11 +61,81 @@ public final class NodeService implements AutoCloseable {
 
     Set<String> liveSessions() {
         var live = new LinkedHashSet<String>();
-        var h = host;
-        var v = viewer;
-        if (h != null) live.add(h.sessionId());
-        if (v != null) live.add(v.sessionId());
+        for (var s : slots) live.add(s.id);
         return live;
+    }
+
+    /** Which sessions a verb may mean when it names none. */
+    enum Want { ANY, HOST, VIEWER }
+
+    List<SessionSlot> hostSlots() {
+        return slots.stream().filter(s -> s.host != null).toList();
+    }
+
+    List<SessionSlot> viewerSlots() {
+        return slots.stream().filter(s -> s.viewer != null).toList();
+    }
+
+    SessionSlot lookup(String ref) {
+        for (var s : slots) if (s.matches(ref)) return s;
+        return null;
+    }
+
+    SessionSlot slotOfViewer(String sessionId) {
+        for (var s : slots) if (s.viewer != null && s.id.equals(sessionId)) return s;
+        return null;
+    }
+
+    /** The session a verb acts on: the one named by {@code session} (id as typed or read out, or label), else the only
+     *  one it could mean. Null when there is none; an error that lists them when there are several, because guessing which
+     *  of a person's open sessions an agent meant is how the wrong shell gets a command. */
+    SessionSlot pick(JsonNode a, Want want) {
+        var ref = Wire.str(a, "session", null);
+        if (ref != null && !ref.isBlank()) {
+            var s = lookup(ref);
+            if (s == null) throw new NoSuchElementException("no live session '" + ref + "' on this node" + listing(slots));
+            if (want == Want.HOST && s.host == null) throw new IllegalStateException("session " + s.id + " is one this node joined, not one it hosts");
+            if (want == Want.VIEWER && s.viewer == null) throw new IllegalStateException("session " + s.id + " is one this node hosts, not one it joined");
+            return s;
+        }
+        var candidates = switch (want) {
+            case HOST -> hostSlots();
+            case VIEWER -> viewerSlots();
+            case ANY -> {
+                var v = viewerSlots();
+                yield v.isEmpty() ? hostSlots() : v;
+            }
+        };
+        if (candidates.size() > 1) throw new IllegalStateException("this node has " + candidates.size() + " sessions; say which with --session"
+                + " (its id or its label):" + listing(candidates));
+        return candidates.isEmpty() ? null : candidates.getFirst();
+    }
+
+    static String listing(List<SessionSlot> list) {
+        return list.stream().map(s -> System.lineSeparator() + "  " + s.describe()).collect(Collectors.joining());
+    }
+
+    /** The latest session this node hosts: what single-session callers (the window of a node with one session) mean by "the host". */
+    public HostSession host() {
+        var h = hostSlots();
+        return h.isEmpty() ? null : h.getLast().host;
+    }
+
+    public ViewerSession viewer() {
+        var v = viewerSlots();
+        return v.isEmpty() ? null : v.getLast().viewer;
+    }
+
+    /** A label may name one session at a time: a second {@code --node work} must not quietly take over the first. */
+    void requireFreeLabel(String label) {
+        if (label == null || label.isBlank()) return;
+        for (var s : slots) if (s.label != null && s.label.equalsIgnoreCase(label.trim()))
+            throw new IllegalStateException("this node already has a session labelled '" + label.trim() + "' (" + s.id + "); end it or pick another label");
+    }
+
+    static String labelOf(JsonNode a) {
+        var l = Wire.str(a, "label", null);
+        return l == null || l.isBlank() ? null : l.trim();
     }
 
     public void onShutdown(Runnable r) {
@@ -99,14 +170,6 @@ public final class NodeService implements AutoCloseable {
      *  up when the agent runs join against the same node. */
     public void onSessionChange(Runnable r) {
         sessionWatcher = r;
-    }
-
-    public HostSession host() {
-        return host;
-    }
-
-    public ViewerSession viewer() {
-        return viewer;
     }
 
     public Settings settings() {
@@ -198,13 +261,13 @@ public final class NodeService implements AutoCloseable {
             case "exec" -> exec(a);
             case "wait" -> waitFor(a);
             case "cancel" -> cancel(a);
-            case "screen" -> screen();
+            case "screen" -> screen(a);
             case "put" -> put(a);
             case "get" -> get(a);
             case "locals" -> locals();
             case "lock" -> setLock(a);
             case "viewonly" -> setViewOnly(a);
-            case "end" -> end();
+            case "end" -> end(a);
             case "sessions" -> sessions(a);
             case "summary" -> summary(a);
             case "tail" -> tail(a);
@@ -231,9 +294,9 @@ public final class NodeService implements AutoCloseable {
      *  readable, while the people it talks to were on the shared relay (seen 2026-12-06). */
     RelayTransport relay() {
         var stamp = AccountStore.stamp();
-        if (transport == null || (stamp != transportStamp && host == null && viewer == null)) {
+        if (transport == null || (stamp != transportStamp && slots.isEmpty())) {
             synchronized (this) {
-                if (transport != null && stamp != transportStamp && host == null && viewer == null) {
+                if (transport != null && stamp != transportStamp && slots.isEmpty()) {
                     var old = transport;
                     transport = null;
                     try {
@@ -258,7 +321,7 @@ public final class NodeService implements AutoCloseable {
 
     String transportName() {
         if (transport != null) return transport.description();
-        var h = host;
+        var h = host();
         return h != null && h.localOnly() ? "not opened - this session is local only" : "unopened";
     }
 
@@ -293,57 +356,82 @@ public final class NodeService implements AutoCloseable {
             choice.notes().forEach(notes::add);
             n.set("transportNotes", notes);
         }
-        var h = host;
-        var v = viewer;
-        if (h != null) {
-            var hn = Wire.obj();
-            hn.put("sessionId", h.sessionId());
-            hn.put("prettyId", Ids.prettySessionId(h.sessionId()));
-            hn.put("connected", h.connected());
-            hn.put("locked", h.locked());
-            hn.put("viewOnly", h.viewOnly());
-            hn.put("shell", h.pty().command());
-            hn.put("shellAlive", h.pty().alive());
-            hn.put("columns", h.columns());
-            hn.put("rows", h.rows());
-            hn.put("localOnly", h.localOnly());
-            hn.put("localPort", h.localPort());
-            hn.put("idleSeconds", Duration.between(h.lastActivity(), Instant.now()).toSeconds());
-            hn.put("busy", h.busy());
-            if (h.expiryNote() == null) hn.putNull("expires"); else hn.put("expires", h.expiryNote());
-            hn.put("sharedExchange", FileStage.available(settings));
-            hn.put("linkTransport", h.linkTransportName() == null ? "none" : h.linkTransportName());
-            hn.put("directLink", h.directLink());
-            // Only when asked for. It is the host's own machine and their own password, but it
-            // should never land in a transcript just because someone ran status.
-            if (h.keyed()) hn.put("keyed", true);
-            else if (Wire.bool(a, "showPassword", false)) {
-                hn.put("password", h.password());
-                hn.put("prettyPassword", Ids.prettyPassword(h.password()));
-            }
-            n.set("host", hn);
-        } else {
-            n.putNull("host");
+        // Every live session, then the one a single-session reader means by "host" and "viewer": the one named by
+        // --session, else the latest of each kind (with one session that is simply it).
+        var all = Wire.JSON.createArrayNode();
+        for (var s : slots) {
+            all.add(s.host != null ? hostStatus(s, a) : viewerStatus(s));
         }
-        if (v != null) {
-            var vn = Json.status(v.statusNow());
-            vn.put("sessionId", v.sessionId());
-            vn.put("path", v.path());
-            vn.put("pathAnswering", v.pathAnswering());
-            vn.put("quietSeconds", v.quietSeconds());
-            if (v.remote().recording() != null) vn.put("farRecording", v.remote().recording());
-            var vt = viewerTransport;
-            if (vt != null) {
-                vn.put("transport", vt.description());
-                vn.put("local", vt.transport().local());
-                vn.put("direct", vt.transport().direct());
-            }
-            if (v.peekRefusal() != null) vn.put("lastRefusal", v.peekRefusal());
-            n.set("viewer", vn);
+        n.set("sessions", all);
+        var ref = Wire.str(a, "session", null);
+        SessionSlot hs, vs;
+        if (ref != null && !ref.isBlank()) {
+            var named = lookup(ref);
+            if (named == null) throw new NoSuchElementException("no live session '" + ref + "' on this node" + listing(slots));
+            hs = named.host != null ? named : null;
+            vs = named.viewer != null ? named : null;
         } else {
-            n.putNull("viewer");
+            var hosts = hostSlots();
+            var viewers = viewerSlots();
+            hs = hosts.isEmpty() ? null : hosts.getLast();
+            vs = viewers.isEmpty() ? null : viewers.getLast();
         }
+        n.set("host", hs == null ? Wire.JSON.nullNode() : hostStatus(hs, a));
+        n.set("viewer", vs == null ? Wire.JSON.nullNode() : viewerStatus(vs));
         return n;
+    }
+
+    ObjectNode hostStatus(SessionSlot s, JsonNode a) {
+        var h = s.host;
+        var hn = Wire.obj();
+        hn.put("sessionId", h.sessionId());
+        hn.put("prettyId", Ids.prettySessionId(h.sessionId()));
+        hn.put("role", "host");
+        if (s.label != null) hn.put("label", s.label);
+        hn.put("connected", h.connected());
+        hn.put("locked", h.locked());
+        hn.put("viewOnly", h.viewOnly());
+        hn.put("shell", h.pty().command());
+        hn.put("shellAlive", h.pty().alive());
+        hn.put("columns", h.columns());
+        hn.put("rows", h.rows());
+        hn.put("localOnly", h.localOnly());
+        hn.put("localPort", h.localPort());
+        hn.put("idleSeconds", Duration.between(h.lastActivity(), Instant.now()).toSeconds());
+        hn.put("busy", h.busy());
+        if (h.expiryNote() == null) hn.putNull("expires"); else hn.put("expires", h.expiryNote());
+        hn.put("sharedExchange", FileStage.available(settings));
+        hn.put("linkTransport", h.linkTransportName() == null ? "none" : h.linkTransportName());
+        hn.put("directLink", h.directLink());
+        // Only when asked for. It is the host's own machine and their own password, but it
+        // should never land in a transcript just because someone ran status.
+        if (h.keyed()) hn.put("keyed", true);
+        else if (Wire.bool(a, "showPassword", false)) {
+            hn.put("password", h.password());
+            hn.put("prettyPassword", Ids.prettyPassword(h.password()));
+        }
+        return hn;
+    }
+
+    ObjectNode viewerStatus(SessionSlot s) {
+        var v = s.viewer;
+        var vn = Json.status(v.statusNow());
+        vn.put("sessionId", v.sessionId());
+        vn.put("prettyId", Ids.prettySessionId(v.sessionId()));
+        vn.put("role", "viewer");
+        if (s.label != null) vn.put("label", s.label);
+        vn.put("path", v.path());
+        vn.put("pathAnswering", v.pathAnswering());
+        vn.put("quietSeconds", v.quietSeconds());
+        if (v.remote().recording() != null) vn.put("farRecording", v.remote().recording());
+        var vt = s.viewerTransport;
+        if (vt != null) {
+            vn.put("transport", vt.description());
+            vn.put("local", vt.transport().local());
+            vn.put("direct", vt.transport().direct());
+        }
+        if (v.peekRefusal() != null) vn.put("lastRefusal", v.peekRefusal());
+        return vn;
     }
 
     /** {@code local} means this session is never announced anywhere off this machine: no relay
@@ -437,20 +525,29 @@ public final class NodeService implements AutoCloseable {
     /** {@code keyed}: for a machine whose knock is answered sealed (audit M4); the answer then carries the session's
      *  pairing and key instead of a password ({@link KnockAnswer}), and nothing returned here can open it by password. */
     JsonNode startHost(JsonNode a, ConsentGate gate, Boolean contactHideIp, boolean keyed) {
-        if (host != null) throw new IllegalStateException("this node is already hosting session " + host.sessionId());
-        hostContact = null;
+        return startHost(a, gate, contactHideIp, keyed, null);
+    }
+
+    /** {@code contact}: the public key of the contact whose knock this session answers, so that contact coming back
+     *  replaces it ({@link #endHostFor}). */
+    JsonNode startHost(JsonNode a, ConsentGate gate, Boolean contactHideIp, boolean keyed, String contact) {
+        var label = labelOf(a);
+        requireFreeLabel(label);
         var shell = Wire.str(a, "shell", settings.defaultShell());
         var cwd = Wire.str(a, "cwd", null);
         var localOnly = Wire.bool(a, "local", false) && !keyed;
         var relay = localOnly ? null : relay();
-        host = HostSession.start(store.db(), node, shell, cwd == null ? null : Paths.get(cwd), relay,
+        var host = HostSession.start(store.db(), node, shell, cwd == null ? null : Paths.get(cwd), relay,
                 localOnly ? null : transportName(), HideIp.apply(settings, hideIp(a), contactHideIp), withPrograms(gate), keyed);
-        host.onExpiry(why -> expired(why));
+        var slot = SessionSlot.hosting(host, label, contact);
+        slots.add(slot);
+        host.onExpiry(why -> expired(slot, why));
         host.onVideoRequest(video.far::handle, video::state);
         sessionChanged();
         var n = Wire.obj();
         n.put("sessionId", host.sessionId());
         n.put("prettyId", Ids.prettySessionId(host.sessionId()));
+        if (label != null) n.put("label", label);
         if (keyed) {
             var p = host.pairing();
             var enc = Base64.getEncoder();
@@ -476,32 +573,35 @@ public final class NodeService implements AutoCloseable {
     }
 
     JsonNode join(JsonNode a, Boolean contactHideIp) {
-        replaceSilentViewer();
-        if (viewer != null) throw new IllegalStateException("this node is already viewing session " + viewer.sessionId());
         var sessionId = Ids.normalise(Wire.str(a, "sessionId", ""));
         if (!Ids.isSessionId(sessionId)) throw new IllegalArgumentException("session id must be nine digits");
+        replaceSilentViewer(sessionId);
+        if (slotOfViewer(sessionId) != null) throw new IllegalStateException("this node is already viewing session " + sessionId);
+        var label = labelOf(a);
+        requireFreeLabel(label);
         // a sealed answer's pairing (KnockAnswer), or the password a person read out
         var pairing = a.hasNonNull("pairing") ? Pairing.keyed(Wire.str(a, "pairing", ""), Wire.str(a, "hostKey", ""))
                 : Pairing.password(Ids.normalise(Wire.str(a, "password", "")), sessionId);
         var s = HideIp.apply(settings, hideIp(a), contactHideIp);
         var choice = TransportFactory.forViewer(s, sessionId);
-        viewerTransport = choice;
+        ViewerSession joined;
         try {
-            viewer = ViewerSession.join(choice.transport(), store.db(), sessionId, pairing, choice.description(),
+            joined = ViewerSession.join(choice.transport(), store.db(), sessionId, pairing, choice.description(),
                     s);
         } catch (RuntimeException e) {
-            closeViewerTransport();
+            closeViewerTransport(choice);
             // Not signed in, this machine looked on Upstash; a host on the shared relay is invisible from there.
             if (choice.notes().contains(TransportFactory.SIGN_IN)) throw new IllegalStateException(e.getMessage()
                     + " - this machine is not signed in, so it looked on " + choice.description()
                     + " and not on the shared relay; if the host is on the shared relay, sign in first: cfucli login", e);
             throw e;
         }
-        var joined = viewer;
+        slots.add(SessionSlot.viewing(joined, choice, label));
         joined.onGiveUp(() -> viewerGaveUp(joined));
         sessionChanged();
         var n = Wire.obj();
         n.put("sessionId", sessionId);
+        if (label != null) n.put("label", label);
         n.put("transport", choice.description());
         n.put("local", choice.transport().local());
         if (!choice.notes().isEmpty()) {
@@ -626,19 +726,17 @@ public final class NodeService implements AutoCloseable {
 
     JsonNode keys(JsonNode a) {
         var text = Wire.str(a, "text", "");
-        var v = viewer;
-        var h = host;
+        var s = pick(a, Want.ANY);
         var n = Wire.obj();
         n.put("sent", text.length());
-        if (v != null) {
-            var refusal = v.sendKeys(text, Duration.ofMillis(Wire.l(a, "confirmMs", 500)));
+        if (s == null) throw new IllegalStateException("no session on this node - run host, or join one");
+        if (s.viewer != null) {
+            var refusal = s.viewer.sendKeys(text, Duration.ofMillis(Wire.l(a, "confirmMs", 500)));
             n.put("accepted", refusal == null);
             if (refusal != null) n.put("refused", refusal);
-        } else if (h != null) {
-            h.typeLocally(text.getBytes(StandardCharsets.UTF_8));
-            n.put("accepted", true);
         } else {
-            throw new IllegalStateException("no session on this node - run host, or join one");
+            s.host.typeLocally(text.getBytes(StandardCharsets.UTF_8));
+            n.put("accepted", true);
         }
         return n;
     }
@@ -653,7 +751,9 @@ public final class NodeService implements AutoCloseable {
         var stdin = Wire.str(a, "stdin", null);
         var detach = Wire.bool(a, "detach", false);
         var timeout = Duration.ofMillis(Wire.l(a, "timeoutMs", ExecRunner.DEFAULT_TIMEOUT.toMillis()));
-        var v = viewer;
+        var s = pick(a, Want.ANY);
+        if (s == null) throw new IllegalStateException("no session on this node - start one with host, or join one");
+        var v = s.viewer;
         if (v != null) {
             if (detach) return Wire.obj().put("jobId", v.execDetached(command, cwd, timeout, stdin)).put("detached", true);
             var result = Json.exec(v.exec(command, cwd, timeout, stdin));
@@ -661,8 +761,7 @@ public final class NodeService implements AutoCloseable {
             if (refusal != null) result.put("refused", refusal);
             return result;
         }
-        var h = host;
-        if (h == null) throw new IllegalStateException("no session on this node - start one with host, or join one");
+        var h = s.host;
         if (detach) {
             return Wire.obj().put("jobId", h.exec().submit(command, cwd, timeout, stdin, "agent"))
                     .put("detached", true).put("where", "host");
@@ -675,29 +774,42 @@ public final class NodeService implements AutoCloseable {
         var jobId = Wire.str(a, "jobId", "");
         if (jobId.isBlank()) throw new IllegalArgumentException("wait needs a job id");
         var wait = Duration.ofMillis(Wire.l(a, "waitMs", Duration.ofMinutes(5).toMillis()));
-        var v = viewer;
-        if (v != null && v.tracking(jobId)) return Json.exec(v.await(jobId, wait));
-        var h = host;
-        if (h != null) return Json.exec(h.exec().await(jobId, wait)).put("where", "host");
+        var s = jobSession(a, jobId);
+        if (s != null && s.viewer != null) return Json.exec(s.viewer.await(jobId, wait));
+        if (s != null) return Json.exec(s.host.exec().await(jobId, wait)).put("where", "host");
         throw new NoSuchElementException("no job " + jobId + " is being tracked on this node");
+    }
+
+    /** The session that started a detached job: the one named by --session, else whichever one is tracking that job id
+     *  (ids are unique), so a script that detached a job in one tab can pick it up without knowing the tab. */
+    SessionSlot jobSession(JsonNode a, String jobId) {
+        var ref = Wire.str(a, "session", null);
+        if (ref != null && !ref.isBlank()) return pick(a, Want.ANY);
+        for (var s : slots) {
+            if (s.viewer != null && s.viewer.tracking(jobId)) return s;
+            if (s.host != null && s.host.exec().tracking(jobId)) return s;
+        }
+        return null;
     }
 
     JsonNode cancel(JsonNode a) {
         var jobId = Wire.str(a, "jobId", "");
-        var v = viewer;
-        if (v != null) {
-            v.cancel(jobId);
+        var s = jobSession(a, jobId);
+        if (s == null) s = pick(a, Want.ANY);
+        if (s != null && s.viewer != null) {
+            s.viewer.cancel(jobId);
             return Wire.obj().put("cancelled", true);
         }
-        var h = requireHost();
-        return Wire.obj().put("cancelled", h.exec().cancel(jobId));
+        if (s == null) throw new IllegalStateException("this node is not hosting a session");
+        return Wire.obj().put("cancelled", s.host.exec().cancel(jobId));
     }
 
     /** The screen as it is rendered right now, which is what an agent should look at before it
      *  reads a transcript. Only a window has an emulator, so a headless node says so. */
-    JsonNode screen() {
-        var h = host;
-        var v = viewer;
+    JsonNode screen(JsonNode a) {
+        var s = pick(a, Want.ANY);
+        var h = s == null ? null : s.host;
+        var v = s == null ? null : s.viewer;
         var text = h != null ? h.screen() : v != null ? v.screen() : null;
         var n = Wire.obj();
         if (h == null && v == null) throw new IllegalStateException("no session on this node");
@@ -720,13 +832,13 @@ public final class NodeService implements AutoCloseable {
      *  The route is chosen by size and by what both ends can reach, and the answer says which was
      *  taken - a transfer that quietly went the expensive way is worse than one that refused. */
     JsonNode put(JsonNode a) {
-        var v = requireFarEnd("put");
+        var v = requireFarEnd("put", a);
         return v.files().put(Wire.str(a, "local", null), Wire.str(a, "remote", null), Wire.str(a, "via", null),
                 Wire.bool(a, "force", false), waitOf(a));
     }
 
     JsonNode get(JsonNode a) {
-        var v = requireFarEnd("get");
+        var v = requireFarEnd("get", a);
         return v.files().get(Wire.str(a, "remote", null), Wire.str(a, "local", null), Wire.str(a, "via", null),
                 Wire.bool(a, "force", false), waitOf(a));
     }
@@ -735,10 +847,11 @@ public final class NodeService implements AutoCloseable {
         return Duration.ofMillis(Wire.l(a, "waitMs", FileMover.DEFAULT_WAIT.toMillis()));
     }
 
-    ViewerSession requireFarEnd(String verb) {
-        var v = viewer;
-        if (v != null) return v;
-        if (host != null) {
+    ViewerSession requireFarEnd(String verb, JsonNode a) {
+        var named = Wire.str(a, "session", null);
+        var s = named != null && !named.isBlank() ? pick(a, Want.ANY) : pick(a, Want.VIEWER);
+        if (s != null && s.viewer != null) return s.viewer;
+        if (s != null || !hostSlots().isEmpty()) {
             throw new IllegalStateException("this node hosts the session, so both of its ends are this machine -"
                     + " " + verb + " moves a file between two machines. Copy it here with exec, or run " + verb
                     + " on the node that joined.");
@@ -748,10 +861,10 @@ public final class NodeService implements AutoCloseable {
 
     /** The idle or maximum-lifetime limit ran out. The session closes itself as far as it can and
      *  this clears it off the node, which the session cannot do for itself. */
-    void expired(String why) {
+    void expired(SessionSlot s, String why) {
         System.out.println("[node] " + node + ": " + why);
         try {
-            end();
+            if (endSlot(s, Wire.obj())) sessionChanged();
         } catch (RuntimeException ignored) {
         }
     }
@@ -768,36 +881,29 @@ public final class NodeService implements AutoCloseable {
     }
 
     JsonNode setLock(JsonNode a) {
-        var h = requireHost();
+        var h = requireHost(a);
         h.locked(Wire.bool(a, "value", true));
         return Wire.obj().put("locked", h.locked());
     }
 
     JsonNode setViewOnly(JsonNode a) {
-        var h = requireHost();
+        var h = requireHost(a);
         h.viewOnly(Wire.bool(a, "value", true));
         return Wire.obj().put("viewOnly", h.viewOnly());
     }
 
-    JsonNode end() {
+    /** Ends the session named by {@code session}; with none named, the only one, and with several it refuses and lists them
+     *  ({@code all} ends every session of this node: a person's tidy-up, not an agent's guess). */
+    JsonNode end(JsonNode a) {
         var n = Wire.obj();
-        var v = viewer;
-        var h = host;
-        if (v != null) {
-            // Detached first and closed afterwards, on its own thread: closing a dead path can wait,
-            // and the end must not. Taking the fields here (and not after the close) also means a
-            // close that finishes late cannot clear a viewer that joined in the meantime.
-            var vt = viewerTransport;
-            viewer = null;
-            viewerTransport = null;
-            Thread.ofVirtual().name("viewer close").start(() -> closeViewer(v, vt));
-            n.put("viewerClosed", true);
-        }
-        if (h != null) {
-            h.close();
-            host = null;
-            hostContact = null;
-            n.put("hostClosed", true);
+        if (Wire.bool(a, "all", false)) {
+            for (var s : List.copyOf(slots)) endSlot(s, n);
+        } else {
+            var named = Wire.str(a, "session", null);
+            if ((named == null || named.isBlank()) && slots.size() > 1) throw new IllegalStateException("this node has "
+                    + slots.size() + " sessions; say which one to end with --session (its id or its label), or end them all with --all:" + listing(slots));
+            var s = pick(a, Want.ANY);
+            if (s != null) endSlot(s, n);
         }
         // nothing to end is not a failure: a script that cleans up asks "end" without knowing (video agent's D8)
         if (n.isEmpty()) return n.put("ended", false).put("detail", "no session on this node: nothing to end");
@@ -805,33 +911,53 @@ public final class NodeService implements AutoCloseable {
         return n.put("ended", true);
     }
 
-    /** Ends the session this node hosts when nobody is connected to it, so an approved contact can have
-     *  a fresh one (a contact whose viewer went away, or a window that was restarted, must not be shut
-     *  out by the session it left behind). A session with a viewer in it is left alone. */
-    boolean endIdleHost() {
-        var h = host;
-        if (h == null || h.connected()) return false;
-        h.close();
-        host = null;
-        hostContact = null;
-        sessionChanged();
+    /** Takes the session off the node, then closes it. Off first and closed afterwards, on its own thread for a viewer:
+     *  closing a dead path can wait, and the end must not; and a close that finishes late cannot clear a session
+     *  that joined in the meantime. False when it was already gone. */
+    boolean endSlot(SessionSlot s, ObjectNode n) {
+        if (!slots.remove(s)) return false;
+        if (s.viewer != null) {
+            var v = s.viewer;
+            var vt = s.viewerTransport;
+            Thread.ofVirtual().name("viewer close").start(() -> closeViewer(v, vt));
+            n.put("viewerClosed", true);
+        } else {
+            s.host.close();
+            n.put("hostClosed", true);
+        }
         return true;
     }
 
-    /** The public key of the contact the session this node hosts was opened for, when it was a knock. */
-    volatile String hostContact;
+    /** Ends the sessions this node opened for a knock when nobody is connected to them, so an approved contact can have
+     *  a fresh one (a contact whose viewer went away, or a window that was restarted, must not be shut out by the session
+     *  it left behind). A session someone is in, and one a person started by hand, are left alone. */
+    boolean endIdleHost() {
+        var any = false;
+        for (var s : hostSlots()) {
+            if (s.contact == null || s.host.connected()) continue;
+            if (endSlot(s, Wire.obj())) any = true;
+        }
+        if (any) sessionChanged();
+        return any;
+    }
+
+    /** Records which contact's knock a hosted session answers. */
+    void hostedFor(String sessionId, String contactKey) {
+        for (var s : hostSlots()) if (s.id.equals(sessionId)) s.contact = contactKey;
+    }
 
     /** A contact coming back replaces the session this node opened for that same contact, whatever its
      *  link still says: their earlier viewer is gone (it came back), and a dead link can take hours to
      *  time out - which locked people out of machines whose session they had left behind. */
     boolean endHostFor(String contactKey) {
-        var h = host;
-        if (h == null || !Objects.equals(hostContact, contactKey)) return false;
-        h.close();
-        host = null;
-        hostContact = null;
-        sessionChanged();
-        return true;
+        if (contactKey == null) return false;
+        var any = false;
+        for (var s : hostSlots()) {
+            if (!Objects.equals(s.contact, contactKey)) continue;
+            if (endSlot(s, Wire.obj())) any = true;
+        }
+        if (any) sessionChanged();
+        return any;
     }
 
     JsonNode sessions(JsonNode a) {
@@ -931,10 +1057,17 @@ public final class NodeService implements AutoCloseable {
     String sessionIdArg(JsonNode a) {
         var explicit = Ids.normalise(Wire.str(a, "sessionId", null));
         if (explicit != null && !explicit.isBlank()) return explicit;
-        var v = viewer;
-        if (v != null) return v.sessionId();
-        var h = host;
-        if (h != null) return h.sessionId();
+        // --session: a live session's id or label, or the id of an old one that is only in the store
+        var ref = Wire.str(a, "session", null);
+        if (ref != null && !ref.isBlank()) {
+            var live = lookup(ref);
+            if (live != null) return live.id;
+            var id = Ids.normalise(ref);
+            if (Ids.isSessionId(id)) return id;
+            throw new NoSuchElementException("no live session '" + ref + "' on this node" + listing(slots));
+        }
+        var s = pick(a, Want.ANY);
+        if (s != null) return s.id;
         throw new IllegalStateException(noSession());
     }
 
@@ -952,24 +1085,10 @@ public final class NodeService implements AutoCloseable {
                         .collect(Collectors.joining());
     }
 
-    ViewerSession requireViewer() {
-        var v = viewer;
-        if (v == null) throw new IllegalStateException("this node is not viewing a session - join one first");
-        return v;
-    }
-
-    HostSession requireHost() {
-        var h = host;
-        if (h == null) throw new IllegalStateException("this node is not hosting a session");
-        return h;
-    }
-
-    /** Only when it is the viewer's own - a local session opens one per join, where the relay is
-     *  shared with the host and outlives any one viewer. */
-    void closeViewerTransport() {
-        var vt = viewerTransport;
-        viewerTransport = null;
-        closeViewerTransport(vt);
+    HostSession requireHost(JsonNode a) {
+        var s = pick(a, Want.HOST);
+        if (s == null) throw new IllegalStateException("this node is not hosting a session");
+        return s.host;
     }
 
     void closeViewer(ViewerSession v, TransportChoice vt) {
@@ -983,24 +1102,28 @@ public final class NodeService implements AutoCloseable {
 
     /** A viewer whose host has gone quiet is not a session worth protecting: a new join replaces it,
      *  so nobody has to run end first. */
-    synchronized void replaceSilentViewer() {
-        var v = viewer;
+    synchronized void replaceSilentViewer(String sessionId) {
+        var s = slotOfViewer(sessionId);
+        if (s == null) return;
+        var v = s.viewer;
         // a viewer the host did not let in is replaced by a new join, like one whose host went silent (D14)
-        if (v == null || v.pathAnswering() && !v.notLetIn()) return;
-        var vt = viewerTransport;
-        viewer = null;
-        viewerTransport = null;
-        Thread.ofVirtual().name("viewer close").start(() -> closeViewer(v, vt));
+        if (v.pathAnswering() && !v.notLetIn()) return;
+        endSlot(s, Wire.obj());
     }
 
     /** The host stayed silent, and the viewer closed itself: forget it, unless a newer one has taken its place. */
     synchronized void viewerGaveUp(ViewerSession v) {
-        if (viewer != v) return;
-        var vt = viewerTransport;
-        viewer = null;
-        viewerTransport = null;
-        Thread.ofVirtual().name("viewer close").start(() -> closeViewer(v, vt));
-        sessionChanged();
+        for (var s : slots) {
+            if (s.viewer != v) continue;
+            endSlot(s, Wire.obj());
+            sessionChanged();
+            return;
+        }
+    }
+
+    /** A viewer already built (a test's, or another route in) becomes a session of this node. */
+    void adoptViewer(ViewerSession v, TransportChoice transport, String label) {
+        slots.add(SessionSlot.viewing(v, transport, label));
     }
 
     void closeViewerTransport(TransportChoice vt) {
@@ -1042,22 +1165,26 @@ public final class NodeService implements AutoCloseable {
         } catch (Throwable t) {
             System.err.println("[node] closing the directory link failed: " + t);
         }
-        try {
-            var v = viewer;
-            if (v != null) v.close();
-        } catch (Throwable t) {
-            System.err.println("[node] closing the viewer failed: " + t);
-        }
-        try {
-            closeViewerTransport();
-        } catch (Throwable t) {
-            System.err.println("[node] closing the viewer transport failed: " + t);
-        }
-        try {
-            var h = host;
-            if (h != null) h.close();
-        } catch (Throwable t) {
-            System.err.println("[node] closing the host session failed: " + t);
+        for (var s : List.copyOf(slots)) {
+            slots.remove(s);
+            if (s.viewer != null) {
+                try {
+                    s.viewer.close();
+                } catch (Throwable t) {
+                    System.err.println("[node] closing the viewer failed: " + t);
+                }
+                try {
+                    closeViewerTransport(s.viewerTransport);
+                } catch (Throwable t) {
+                    System.err.println("[node] closing the viewer transport failed: " + t);
+                }
+            } else {
+                try {
+                    s.host.close();
+                } catch (Throwable t) {
+                    System.err.println("[node] closing the host session failed: " + t);
+                }
+            }
         }
         try {
             if (transport != null) transport.transport().close();
