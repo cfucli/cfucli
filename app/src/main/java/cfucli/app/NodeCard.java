@@ -32,4 +32,10 @@ public final class NodeCard extends NodeCard_A {
     String farRecording;
     /** A viewer not let in yet: "waiting for <host> to let you in", or "<host> did not let you in" (D14); null once in. */
     String admission;
+    /** What a window addresses this row by: "node#session" for a session of a node, the node name for a node with none. */
+    String conn;
+
+    public String connId() {
+        return conn != null ? conn : node;
+    }
 }

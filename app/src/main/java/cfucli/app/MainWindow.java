@@ -76,12 +76,40 @@ public final class MainWindow {
     boolean activityOpen = true;
 
     /** The session this window holds itself (PRP 0019): its own in-process node, the viewer on it and the real terminal. */
-    NodeHost ownHost;
-    cfucli.node.ViewerSession ownSession;
-    TerminalView ownView;
-    /** Shrinks the terminal's font while the tab is too small for the host's columns, so lines never wrap (PRP 19). */
-    HostFit ownFit;
-    boolean ownStarting, ownSized;
+    /** One viewed session this window holds itself: the viewer on the app's node and its real terminal (PRP 0019, 001C 3b). */
+    static final class OwnView {
+        final cfucli.node.ViewerSession session;
+        final TerminalView view;
+        /** Shrinks the terminal's font while the tab is too small for the host's columns, so lines never wrap (PRP 19). */
+        final HostFit fit;
+        boolean sized;
+
+        OwnView(cfucli.node.ViewerSession session, TerminalView view, HostFit fit) {
+            this.session = session;
+            this.view = view;
+            this.fit = fit;
+        }
+    }
+
+    /** The sessions this window views itself, by session id; touched on the FX thread only. */
+    final Map<String, OwnView> owns = new LinkedHashMap<>();
+
+    /** The session id in a connection id ({@code node#session}), or null for a bare node name. */
+    static String sessionOf(String conn) {
+        var at = conn == null ? -1 : conn.indexOf('#');
+        return at < 0 ? null : conn.substring(at + 1);
+    }
+
+    static String nodeOf(String conn) {
+        var at = conn == null ? -1 : conn.indexOf('#');
+        return at < 0 ? conn : conn.substring(0, at);
+    }
+
+    /** The session the open tab shows, when this window views it itself. */
+    OwnView current() {
+        var sid = sessionOf(outer);
+        return sid == null ? null : owns.get(sid);
+    }
     /** F11: the embedded terminal passes the function keys to the far shell. */
     boolean shellKeys;
 
@@ -121,7 +149,7 @@ public final class MainWindow {
 
         /** What the view shows, so an unchanged refresh can be skipped. */
         String key() {
-            var cards = nodes.stream().map(n -> String.join("|", n.node(), String.valueOf(n.role()), String.valueOf(n.sessionId()),
+            var cards = nodes.stream().map(n -> String.join("|", n.connId(), String.valueOf(n.role()), String.valueOf(n.sessionId()),
                     String.valueOf(n.connected()), String.valueOf(n.locked()), String.valueOf(n.viewOnly()),
                     String.valueOf(n.transport()), String.valueOf(n.detail()), String.valueOf(n.recording()), String.valueOf(n.farRecording()))).toList();
             // not the whole status: it carries counters that change every call and would redraw the window for nothing
@@ -135,7 +163,7 @@ public final class MainWindow {
         }
 
         Optional<NodeCard> node(String name) {
-            return nodes.stream().filter(n -> n.node().equals(name)).findFirst();
+            return nodes.stream().filter(n -> n.connId().equals(name)).findFirst();
         }
 
         List<NodeCard> connections() {
@@ -149,11 +177,13 @@ public final class MainWindow {
 
     public MainWindow() {
         Shutdown.beforeExit = () -> {
-            ownHost = null;
-            try {
-                if (ownView != null) ownView.close();
-            } catch (RuntimeException ignored) {
+            for (var o : List.copyOf(owns.values())) {
+                try {
+                    o.view.close();
+                } catch (RuntimeException ignored) {
+                }
             }
+            owns.clear();
         };
         // -Dcfucli.window.open=<outer>[:<inner>] opens on a given tab: for screenshots and support.
         var open = System.getProperty("cfucli.window.open");
@@ -374,7 +404,7 @@ public final class MainWindow {
 
     List<String> outerOrder() {
         var order = new ArrayList<>(List.of("home", "set", "appr"));
-        snap.connections().forEach(c -> order.add(c.node()));
+        snap.connections().forEach(c -> order.add(c.connId()));
         return order;
     }
 
@@ -485,7 +515,7 @@ public final class MainWindow {
             String terminal = "", error = null;
             try {
                 jobs = c.call("jobs", Map.of("limit", cap), CALL);
-                if (want.equals("term") && !(ownHost != null && node.equals(ownHost.node()))) {
+                if (want.equals("term") && !owns.containsKey(String.valueOf(sessionOf(node)))) {
                     var rows = c.call("tail", Map.of("streams", "shell", "n", 80), CALL);
                     var sb = new StringBuilder();
                     rows.forEach(r -> sb.append(text(r, "plain") != null ? text(r, "plain") : Objects.toString(text(r, "text"), "")));
@@ -563,7 +593,7 @@ public final class MainWindow {
         rail.getChildren().add(group("CONNECTIONS" + (conns.isEmpty() ? "" : " (" + conns.size() + ")")));
         for (var c : conns) {
             var live = Boolean.TRUE.equals(c.connected());
-            var t = tabWith(c.node(), dot(live ? "on" : "away"), connTitle(c), connSub(c));
+            var t = tabWith(c.connId(), dot(live ? "on" : "away"), connTitle(c), connSub(c));
             // The cross ends the session, as the user asked: the basic control is on the tab itself (F8 does the same).
             var x = new Label("✕");
             x.getStyleClass().add("tabx");
@@ -571,7 +601,7 @@ public final class MainWindow {
             x.setTooltip(new Tooltip("End this session (F8)"));
             x.setOnMouseClicked(e -> {
                 e.consume();
-                endSession(c.node(), false);
+                endSession(c.connId(), false);
             });
             t.getChildren().addAll(grow(new Region()), x);
             rail.getChildren().add(t);
@@ -1035,10 +1065,10 @@ public final class MainWindow {
     }
 
     void connect(String contact) {
-        // A node holds one session: the first connect lives in this window on the app's node, a second one (or any while
-        // the node already hosts or views one, or when the app holds no node) still gets its own window.
+        // Every connect is a tab of this window on the app's own node (PRP 001C 3b); only an app with no node of its own
+        // (it could not start one) still gets a window of its own.
         var main = AppNode.host();
-        if (main == null || ownHost != null || ownStarting || main.service().host() != null || main.service().viewer() != null) {
+        if (main == null) {
             spawnConnect(contact);
             message.setText("knocking on " + contact + " - a window opens when they let you in");
             return;
@@ -1046,52 +1076,47 @@ public final class MainWindow {
         connectHere(contact);
     }
 
-    /** Runs the session in this process, on a node of its own, and shows it as a tab with the real terminal. */
+    /** Runs the session in this process, on the app's node, and shows it as a tab with the real terminal. */
     void connectHere(String contact) {
         var host = AppNode.host();
-        ownHost = host;
-        ownStarting = true;
         var service = host.service();
 
         message.setText("knocking on " + contact);
         UnlockDialog.showIfLocked(stage, service, () -> Busy.run("Knocking on " + contact, "Waiting for them to let you in.",
                 () -> service.dispatch("connect", cfucli.node.Wire.request("connect", Map.of("name", contact, "waitMs", 120_000L)).get("args")),
-                ignored -> adoptOwn(host),
+                joined -> adoptOwn(host, joined.path("sessionId").asText("")),
                 failure -> {
-                    dropOwn(host);
                     message.setText(Dialogs.reason(failure));
                     Dialogs.error(stage, "Could not connect to " + contact, Dialogs.reason(failure));
                 }));
     }
 
-    void adoptOwn(NodeHost host) {
-        var session = host.service().viewer();
-        if (ownHost != host || session == null || session.closed()) {
-            dropOwn(host);
+    void adoptOwn(NodeHost host, String sessionId) {
+        var session = host.service().viewerOf(sessionId);
+        if (session == null || session.closed()) {
+            dropOwn(host, sessionId);
             return;
         }
         var remote = session.remote();
         var view = new TerminalView(new ViewerTty(session), remote.columns(), remote.rows(), Fonts.remembered(host));
         var fit = new HostFit(view, session::remote, Fonts.remembered(host));
+        var own = new OwnView(session, view, fit);
+        var conn = host.node() + "#" + sessionId;
         session.snapshot(view::screen);
         session.onChange(() -> Platform.runLater(() -> {
-            if (session.closed()) dropOwn(host);
-            else if (ownHost == host) {
+            if (session.closed()) dropOwn(host, sessionId);
+            else if (owns.get(sessionId) == own) {
                 fit.soon();
-                if (session.remote().known() && !ownSized) {
-                    ownSized = true;
-                    matchHost();
+                if (session.remote().known() && !own.sized) {
+                    own.sized = true;
+                    if (conn.equals(outer)) matchHost();
                 }
-                if (isConn() && outer.equals(host.node())) render();
+                if (isConn() && outer.equals(conn)) render();
             }
         }));
-        ownSession = session;
-        ownView = view;
-        ownFit = fit;
-        ownStarting = false;
-        ownSized = false;
+        owns.put(sessionId, own);
         message.setText("connected");
-        outer = host.node();
+        outer = conn;
         inner = "term";
         stage.show();
         stage.toFront();
@@ -1100,29 +1125,21 @@ public final class MainWindow {
         view.focus();
     }
 
-    /** The session ended or never came: the node goes with it, so its name and its history are free again. */
-    void dropOwn(NodeHost host) {
-        if (ownHost != host) return;
-        var view = ownView;
-        ownHost = null;
-        ownSession = null;
-        ownView = null;
-        ownFit = null;
-        ownStarting = false;
+    /** The session ended or never came: its tab goes, the node (the app's own) and its other sessions stay. */
+    void dropOwn(NodeHost host, String sessionId) {
+        var own = owns.remove(sessionId);
         shellKeys = false;
-        if (view != null) {
+        if (own != null) {
             try {
-                view.close();
+                own.view.close();
             } catch (RuntimeException ignored) {
             }
         }
-        // the node is the app's own and stays: only the viewer on it ends
         try {
-            var s = host.service().viewer();
-            if (s != null) host.service().dispatch("end", cfucli.node.Wire.request("end", Map.of()).get("args"));
+            if (own != null) host.service().dispatch("end", cfucli.node.Wire.request("end", Map.of("session", sessionId)).get("args"));
         } catch (RuntimeException ignored) {
         }
-        if (isConn() && outer.equals(host.node())) outer = "home";
+        if (isConn() && outer.equals(host.node() + "#" + sessionId)) outer = "home";
         refresh();
         render();
         var later = new PauseTransition(javafx.util.Duration.millis(1500));
@@ -1131,19 +1148,20 @@ public final class MainWindow {
     }
 
     boolean ownTerminalShowing() {
-        return ownView != null && ownHost != null && outer.equals(ownHost.node()) && inner.equals("term");
+        return current() != null && inner.equals("term");
     }
 
     /** Sizes the window so the terminal shows the columns and rows the host reports; the host owns the geometry. */
     void matchHost() {
-        if (ownSession == null || ownView == null) return;
-        var remote = ownSession.remote();
-        var pane = ownView.pane();
-        if (!remote.known() || pane.getWidth() <= 0 || ownView.columns() <= 0 || ownView.rows() <= 0) return;
+        var own = current();
+        if (own == null) return;
+        var remote = own.session.remote();
+        var pane = own.view.pane();
+        if (!remote.known() || pane.getWidth() <= 0 || own.view.columns() <= 0 || own.view.rows() <= 0) return;
         // the cells at the person's own font size, which the fit may have shrunk while the tab was small
-        var scale = ownFit == null ? 1 : ownFit.scaleToBase();
-        var cellWidth = pane.getWidth() / ownView.columns() * scale;
-        var cellHeight = pane.getHeight() / ownView.rows() * scale;
+        var scale = own.fit == null ? 1 : own.fit.scaleToBase();
+        var cellWidth = pane.getWidth() / own.view.columns() * scale;
+        var cellHeight = pane.getHeight() / own.view.rows() * scale;
         var screen = javafx.stage.Screen.getPrimary().getVisualBounds();
         var wantW = stage.getWidth() + (remote.columns() - pane.getWidth() / cellWidth) * cellWidth;
         var wantH = stage.getHeight() + (remote.rows() - pane.getHeight() / cellHeight) * cellHeight;
@@ -1154,8 +1172,9 @@ public final class MainWindow {
 
     /** Whether a key event comes from the terminal widget, which then owns the keys a shell needs. */
     boolean inOwnTerminal(KeyEvent e) {
-        if (ownView == null || !(e.getTarget() instanceof Node n)) return false;
-        for (Node p = n; p != null; p = p.getParent()) if (p == ownView.pane()) return true;
+        var own = current();
+        if (own == null || !(e.getTarget() instanceof Node n)) return false;
+        for (Node p = n; p != null; p = p.getParent()) if (p == own.view.pane()) return true;
         return false;
     }
 
@@ -1475,23 +1494,24 @@ public final class MainWindow {
     /** The real terminal (jeditermfx), the same widget the session window uses, as the body of the tab. */
     Node ownTerminal(NodeCard c) {
         var box = content();
-        var remote = ownSession.remote();
+        var own = current();
+        var remote = own.session.remote();
         var head = new HBox(12, h1("Human-visible terminal"), sub(c == null || c.shell() == null ? "" : c.shell()), grow(new Region()),
                 button(FKey.MATCH_HOST.on("Match host size"), false, this::matchHost),
                 button(FKey.SHELL_KEYS.on(shellKeys ? "Keys back from the shell" : "Keys to the shell"), shellKeys, () -> shellKeys(!shellKeys)));
         head.setAlignment(Pos.CENTER_LEFT);
-        var pane = ownView.pane();
+        var pane = own.view.pane();
         VBox.setVgrow(pane, Priority.ALWAYS);
         box.getChildren().addAll(head,
                 sub((remote.hostName() == null ? "the host" : remote.hostName()) + "  ·  " + remote.columns() + "x" + remote.rows()
                     + (remote.viewOnly() ? "  ·  view only, you cannot type" : "")),
                 pane);
-        Platform.runLater(ownView::focus);
+        Platform.runLater(own.view::focus);
         return box;
     }
 
     Node terminal(NodeCard c) {
-        if (ownView != null && ownHost != null && outer.equals(ownHost.node())) return ownTerminal(c);
+        if (current() != null) return ownTerminal(c);
         var box = content();
         var head = new HBox(12, h1("Human-visible terminal"), sub(c == null || c.shell() == null ? "" : c.shell()), grow(new Region()),
                 button("Open its window to type", true, this::showSessionWindow));
@@ -1741,7 +1761,10 @@ public final class MainWindow {
     /** The node the window talks to: straight into this process for the app's own, over the pipe for any other. */
     static cfucli.node.NodeLink link(String node) {
         var h = AppNode.host();
-        return h != null && h.node().equals(node) ? new InProcessNode(h.service()) : new ForeignNodeGuard(node, new NodeClient(node).asWindow());
+        var name = nodeOf(node);
+        var sid = sessionOf(node);
+        cfucli.node.NodeLink base = h != null && h.node().equals(name) ? new InProcessNode(h.service()) : new ForeignNodeGuard(name, new NodeClient(name).asWindow());
+        return sid == null ? base : new SessionLink(base, sid);
     }
 
     /** Google sign-in: the browser opens, the passphrase (asked first, here) keeps the result in the vault. */

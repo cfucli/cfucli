@@ -20,21 +20,39 @@ public final class NodeScan {
                 var name = f.getFileName().toString();
                 if (!name.startsWith("node-") || !name.endsWith(".json")) continue;
                 var node = name.substring("node-".length(), name.length() - ".json".length());
-                NodeInfo.read(node).filter(NodeInfo::processAlive).map(NodeScan::describe).ifPresent(out::add);
+                NodeInfo.read(node).filter(NodeInfo::processAlive).map(NodeScan::describe).ifPresent(out::addAll);
             }
         } catch (IOException ignored) {
         }
         return out;
     }
 
-    static NodeCard describe(NodeInfo info) {
+    static List<NodeCard> describe(NodeInfo info) {
         var card = new NodeCard().node(info.node()).port(info.port()).pid(info.pid());
         try {
             var status = new NodeClient(info.node()).call("status", Map.of(), Duration.ofSeconds(4));
-            return fill(card, status);
+            return rows(info, status);
         } catch (RuntimeException e) {
-            return card.role("unreachable").detail("running but not answering - " + Dialogs.reason(e));
+            return List.of(card.role("unreachable").detail("running but not answering - " + Dialogs.reason(e)));
         }
+    }
+
+    /** One row per live session of the node (a node holds several since 0.9.2); a node with none is one idle row, and a node
+     *  that does not list its sessions (an older one) is one row from its host and viewer fields. */
+    static List<NodeCard> rows(NodeInfo info, JsonNode status) {
+        var sessions = status.path("sessions");
+        if (!sessions.isArray() || sessions.isEmpty())
+            return List.of(fill(new NodeCard().node(info.node()).port(info.port()).pid(info.pid()), status));
+        var out = new ArrayList<NodeCard>();
+        for (var s : sessions) {
+            var one = (com.fasterxml.jackson.databind.node.ObjectNode) status.deepCopy();
+            var host = "host".equals(s.path("role").asText());
+            one.set("host", host ? s : one.nullNode());
+            one.set("viewer", host ? one.nullNode() : s);
+            var card = fill(new NodeCard().node(info.node()).port(info.port()).pid(info.pid()), one);
+            out.add(card.conn(info.node() + "#" + s.path("sessionId").asText()));
+        }
+        return out;
     }
 
     static NodeCard fill(NodeCard card, JsonNode status) {

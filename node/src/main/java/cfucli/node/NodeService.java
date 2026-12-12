@@ -126,6 +126,12 @@ public final class NodeService implements AutoCloseable {
         return v.isEmpty() ? null : v.getLast().viewer;
     }
 
+    /** The session this node joined with that id, or null (a window showing it asks for it by id). */
+    public ViewerSession viewerOf(String sessionId) {
+        var s = slotOfViewer(sessionId);
+        return s == null ? null : s.viewer;
+    }
+
     /** A label may name one session at a time: a second {@code --node work} must not quietly take over the first. */
     void requireFreeLabel(String label) {
         if (label == null || label.isBlank()) return;

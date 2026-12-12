@@ -27,7 +27,7 @@ final class RecordControl {
         var mine = MainWindow.button(FKey.RECORD.on(on ? "Stop recording" : "Record this screen"), false, () -> toggle(c, say, refresh));
         if (on) mine.getStyleClass().add("rec");
         box.getChildren().add(mine);
-        if (c.role().equals("viewer") && !on) box.getChildren().add(MainWindow.button("Record both screens", false, () -> call(c.node(), "start", "both", say, refresh)));
+        if (c.role().equals("viewer") && !on) box.getChildren().add(MainWindow.button("Record both screens", false, () -> call(c.connId(), "start", "both", say, refresh)));
         if (c.farRecording() != null) {
             var far = new Label("● they are recording their screen");
             far.getStyleClass().add("rec");
@@ -39,7 +39,7 @@ final class RecordControl {
     static void toggle(NodeCard c, Consumer<String> say, Runnable refresh) {
         if (c == null) return;
         var both = "viewer".equals(c.role()) && c.farRecording() != null;
-        call(c.node(), Boolean.TRUE.equals(c.recording()) ? "stop" : "start", Boolean.TRUE.equals(c.recording()) && both ? "both" : "here", say, refresh);
+        call(c.connId(), Boolean.TRUE.equals(c.recording()) ? "stop" : "start", Boolean.TRUE.equals(c.recording()) && both ? "both" : "here", say, refresh);
     }
 
     static void call(String node, String action, String side, Consumer<String> say, Runnable refresh) {
