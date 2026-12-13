@@ -6,7 +6,7 @@ import org.junit.jupiter.api.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Audit M7 and I2 (PRP 0016, 2026-12-11): a new passphrase has at least ten characters, an older and
+/** Audit M7 and I2 (PRP 0016, 2026-12-11): a new passphrase has at least six characters, an older and
  *  shorter one keeps opening, and the key settings in the vault file are bounded so a crafted file
  *  cannot make unlock allocate gigabytes. Scratch home. */
 class VaultPassphraseRulesTest {
@@ -25,11 +25,10 @@ class VaultPassphraseRulesTest {
     }
 
     @Test
-    void newPassphraseNeedsTenCharacters() {
-        assertThrows(IllegalArgumentException.class, () -> Vault.checkNew("mango7".toCharArray()));
-        assertThrows(IllegalArgumentException.class, () -> Vault.checkNew("mango tre".toCharArray()), "nine");
+    void newPassphraseNeedsSixCharacters() {
+        assertThrows(IllegalArgumentException.class, () -> Vault.checkNew("mang7".toCharArray()), "five");
+        Vault.checkNew("mango7".toCharArray());
         Vault.checkNew("mango tree 7".toCharArray());
-        Vault.checkNew("mango tree".toCharArray());
     }
 
     @Test

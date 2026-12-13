@@ -77,10 +77,10 @@ public final class Vault {
         }
     }
 
-    /** Shortest passphrase accepted for a NEW vault or a changed passphrase (audit M7, 2026-12-11:
+    /** Shortest passphrase accepted for a NEW vault or a changed passphrase (audit M7, 2026-12-11; user 2026-12-13: back to 6, ten was too long to type:
      *  6 was within reach of an offline attack on a stolen vault file). A vault made earlier with a
      *  shorter one keeps opening: this is checked only when a passphrase is chosen. */
-    public static final int MIN_LENGTH = 10;
+    public static final int MIN_LENGTH = 6;
 
     /** The rule for a new passphrase (user, 2026-12-05; length raised 2026-12-11): at least
      *  {@link #MIN_LENGTH} characters and not too easy to guess (littlejlib-weakpass: not blank, no
