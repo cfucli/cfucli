@@ -21,12 +21,16 @@ public final class UnlockBackoff {
     }
 
     /** Refuses with the time left when a wait is due. */
-    public static synchronized void check() {
+    public static void check() {
+        var left = secondsLeft();
+        if (left > 0) throw new IllegalStateException("Too many wrong passphrases. Try again in " + human(left) + ".");
+    }
+
+    /** How long the next try still has to wait; 0 when it may be made now. */
+    public static synchronized long secondsLeft() {
         var s = read();
         var wait = waitSeconds(s[0]);
-        if (wait == 0) return;
-        var left = s[1] / 1000 + wait - Instant.now().getEpochSecond();
-        if (left > 0) throw new IllegalStateException("Too many wrong passphrases. Try again in " + human(left) + ".");
+        return wait == 0 ? 0 : Math.max(0, s[1] / 1000 + wait - Instant.now().getEpochSecond());
     }
 
     public static synchronized void failed() {

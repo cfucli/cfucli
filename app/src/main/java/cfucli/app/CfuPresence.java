@@ -1,6 +1,8 @@
 package cfucli.app;
 
 import module java.base;
+import cfucli.relay.UnlockBackoff;
+import javafx.application.Platform;
 import leasegate.core.access.PassphraseGate;
 import leasegate.core.access.Presence;
 import leasegate.frame.SecretField;
@@ -25,15 +27,34 @@ final class CfuPresence {
         return GATE;
     }
 
+    /** leasegate's prompt can only say "wrong passphrase", so a right one typed during the wait that follows wrong ones
+     *  (UnlockBackoff) is held until it may be tried, the prompt saying "checking…", instead of being called wrong. */
+    static final long LONGEST_WAIT_SECONDS = 35;
+
     static boolean check(String passphrase) {
+        awaitTurn();
         var right = false;
         for (var c : List.copyOf(CHECKS.values())) right |= c.test(passphrase);
         return right;
     }
 
+    static void awaitTurn() {
+        var left = UnlockBackoff.secondsLeft();
+        if (left == 0 || left > LONGEST_WAIT_SECONDS || Platform.isFxApplicationThread()) return;
+        try {
+            Thread.sleep(Duration.ofSeconds(left));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     /** A passphrase cfucli itself asked for was right: presence starts if every key of it was pressed by hand. */
     static void typed(SecretField field) {
-        HumanPresence.passphraseTyped(GATE, field.typedByHand());
+        typed(field.typedByHand());
+    }
+
+    static void typed(boolean byHand) {
+        HumanPresence.passphraseTyped(GATE, byHand);
     }
 
     /** For the window's status line: short, so it fits beside the keys at 1024 px. */

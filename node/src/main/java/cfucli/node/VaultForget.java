@@ -24,6 +24,7 @@ public final class VaultForget {
     static JsonNode op(NodeService s, JsonNode a) {
         return switch (Wire.str(a, "do", "")) {
             case "forget" -> forget(s, a);
+            case "verify" -> s.unlocked(s.vault.op(a));
             case "reset" -> stopHolders(s.node, (ObjectNode) s.vault.op(a), Wire.str(a, "passphrase", null));
             default -> s.vault.op(a);
         };

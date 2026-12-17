@@ -268,6 +268,7 @@ public final class MainWindow {
         scene.getStylesheets().add(MainWindow.class.getResource("/cfucli/app/window.css").toExternalForm());
         Keys.noMnemonics(root);
         scene.addEventFilter(KeyEvent.KEY_PRESSED, this::key);
+        typed = new HandTyped(scene, pass1, pass2);
 
         stage.initStyle(StageStyle.EXTENDED);
         Ui.icons(stage, Icons.TRAY_ACCENT);
@@ -286,6 +287,7 @@ public final class MainWindow {
         ticker.setCycleCount(Animation.INDEFINITE);
         stage.showingProperty().addListener((o, was, is) -> {
             if (is) ticker.play(); else ticker.stop();
+            typed.watch(is && asksPassphrase(shownGate));
         });
         render();
     }
@@ -704,7 +706,13 @@ public final class MainWindow {
     final SecretField pass1 = Secrets.field("");
     final SecretField pass2 = Secrets.field("");
     final Label passProblem = new Label("");
+    /** Whether what is in those two was typed by hand here, which is what starts presence. */
+    HandTyped typed;
     Gate shownGate = Gate.NONE;
+
+    static boolean asksPassphrase(Gate g) {
+        return g == Gate.SETUP || g == Gate.UNLOCK;
+    }
 
     /** What the sign-in screen must say now (user, 2026-12-05): with no relay at all, signing in is
      *  required; with Upstash or an own relay set but no sign-in, it is strongly suggested and can be
@@ -725,13 +733,14 @@ public final class MainWindow {
     void renderGate() {
         var g = gateNow();
         gate.setVisible(g != Gate.NONE);
+        typed.watch(stage.isShowing() && asksPassphrase(g));
         if (g == Gate.NONE) {
             gate.getChildren().clear();
             shownGate = g;
             return;
         }
         // Re-drawing the passphrase screen would lose what is being typed into it.
-        if (g == shownGate && (g == Gate.SETUP || g == Gate.UNLOCK)) return;
+        if (g == shownGate && asksPassphrase(g)) return;
         shownGate = g;
         var box = new VBox(10);
         box.getStyleClass().add("dlg");
@@ -793,7 +802,7 @@ public final class MainWindow {
             }
         }
         gate.getChildren().setAll(box);
-        if (g == Gate.SETUP || g == Gate.UNLOCK) {
+        if (asksPassphrase(g)) {
             passProblem.getStyleClass().setAll("label", "warn");
             Secrets.onEnter(pass1, () -> {
                 if (pass2.isVisible()) pass2.requestFocus(); else submitPassphrase();
@@ -804,7 +813,7 @@ public final class MainWindow {
         if (g == Gate.UNLOCK) StdinPassphrase.take().ifPresent(p -> {
             var text = new String(p);
             Arrays.fill(p, '\0');
-            unlockWith(text, false);
+            unlockWith(text, false, false);
         });
     }
 
@@ -823,10 +832,12 @@ public final class MainWindow {
                 return;
             }
         }
-        unlockWith(p, create);
+        unlockWith(p, create, typed.byHand(pass1) && (!create || typed.byHand(pass2)));
     }
 
-    void unlockWith(String p, boolean create) {
+    /** {@code byHand}: every key of it was pressed on this computer's keyboard, so once the node finds it right the person
+     *  is known to be here and an approval already waiting takes F2 alone (001J). */
+    void unlockWith(String p, boolean create, boolean byHand) {
         var node = snap.queryNode();
         passProblem.setText(create ? "Creating…" : "Unlocking…");
         Thread.ofPlatform().daemon().start(() -> {
@@ -846,6 +857,7 @@ public final class MainWindow {
                     pass1.requestFocus();
                     return;
                 }
+                CfuPresence.typed(byHand);
                 pass1.clear();
                 pass2.clear();
                 passProblem.setText("");
@@ -887,7 +899,7 @@ public final class MainWindow {
             forgotPassphrase();
             e.consume();
         }
-        if (g == Gate.SETUP || g == Gate.UNLOCK) return;
+        if (asksPassphrase(g)) return;
         if (e.isControlDown() || e.getCode() == KeyCode.F5) return;
         gateAct(g, e.getCode());
         e.consume();

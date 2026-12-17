@@ -69,6 +69,7 @@ final class NodeVault {
      *  that asks the passphrase also unlocks the node: the passphrase is typed once, not twice. */
     boolean prove(char[] pass) {
         if (open == null) {
+            if (!Vault.exists()) throw new IllegalStateException(GONE);
             JvmAgents.refuse(Vault.headerTest());
             opened(guarded(() -> Vault.open(pass)));
             return true;
@@ -175,7 +176,13 @@ final class NodeVault {
                 yield status();
             }
             case "verify" -> {
-                changing(a);
+                // what an approval window asks; on a locked vault it opens it, or a right passphrase would read as wrong (001J)
+                var pass = pass(a, "passphrase");
+                try {
+                    prove(pass);
+                } finally {
+                    Arrays.fill(pass, '\0');
+                }
                 yield status();
             }
             default -> status();
